@@ -1,0 +1,18 @@
+# Credit red-flag rules. AREA 4 owns this folder.
+#
+# PLACEHOLDERS. The two rules below show the format only. The finance team must
+# replace them with real rules, and every rule needs a source we can cite
+# (a regulator guideline, a textbook, a bank policy the team is allowed to use).
+# Do not treat the thresholds as final.
+
+- rule_id: interest_cover_low
+  title: Low interest cover
+  description: EBIT divided by interest expense below the threshold means the borrower may struggle to pay interest.
+  threshold: "placeholder, finance team to set"
+  source: "placeholder, add a citable source"
+
+- rule_id: revenue_vs_receivables
+  title: Receivables growing faster than revenue
+  description: Trade receivables rising much faster than revenue can point to weak collection or aggressive revenue recognition.
+  threshold: "placeholder, finance team to set"
+  source: "placeholder, add a citable source"

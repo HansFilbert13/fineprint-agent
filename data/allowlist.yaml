@@ -1,0 +1,40 @@
+# Sites the web lane may read. Tier shows how much weight a source gets in the memo.
+# tier1 = official or regulator, tier2 = news, tier3 = commercial databases.
+#
+# Only sites we actually opened and found readable are listed (tested 21 Dec 2026).
+# NOT listed on purpose:
+#   hkexnews.hk   waiting for the organizers to say whether HKEX data may be used
+#   legalref.judiciary.gov.hk   page failed to load, terms of use unchecked
+#   crunchbase.com, dealstreetasia.com   data is behind a login or paywall
+# Company investor pages are added per company when a case needs one.
+# Ask the team before adding a domain, and read the site's terms first.
+
+tier1:
+  - domain: hkma.gov.hk
+    note: HIBOR and rates, free JSON API
+  - domain: afrc.org.hk
+    note: auditor discipline and inspection findings
+  - domain: sfc.hk
+    note: enforcement news, disqualification orders
+  - domain: data.gov.hk
+    note: government datasets, some with an API
+  - domain: oro.gov.hk
+    note: Official Receiver info pages (the search itself is paid)
+  - domain: cr.gov.hk
+    note: Companies Registry info pages (search needs a login)
+  - domain: startmeup.hk
+    note: government funding schemes
+  - domain: hkstp.org
+    note: tenant directory, company blurb only
+  - domain: research.hktdc.com
+    note: market profiles and industry pages
+
+tier2:
+  - domain: scmp.com
+  - domain: rthk.hk
+  - domain: hkej.com
+  - domain: mingpao.com
+
+tier3:
+  - domain: dealroom.co
+    note: public ranked lists, funding and investors

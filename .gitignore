@@ -1,0 +1,13 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+.DS_Store
+
+# Uploaded and fetched material stays local. The folders are kept by .gitkeep.
+data/uploads/*
+data/snapshots/*
+!data/uploads/.gitkeep
+!data/snapshots/.gitkeep
