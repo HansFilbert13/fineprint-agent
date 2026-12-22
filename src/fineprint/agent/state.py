@@ -2,7 +2,7 @@
 from __future__ import annotations
 from typing import Literal
 from pydantic import BaseModel, Field
-from fineprint.contract import Citation
+from fineprint.contract import Citation, Finding, Status
 
 Status = Literal["verified", "single_source", "contradicted", "unverifiable"]
 Verdict = Literal["supports", "partly_supports", "does_not_support", "conflicts"]
@@ -36,3 +36,5 @@ class RunState(BaseModel):
     plan: list[str] = Field(default_factory=list)
     claims: list[Claim] = Field(default_factory=list)
     tool_calls: int = 0
+    documents_read: list[str] = Field(default_factory=list)
+    findings: list[Finding] = Field(default_factory=list)

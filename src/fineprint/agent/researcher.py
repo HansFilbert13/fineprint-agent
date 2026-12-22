@@ -101,6 +101,9 @@ def run_tool(call: ToolCall, tools: dict, sources: list[Source]) -> str:
         )
     return "\n".join(parts)
 
+def list_read(sources: list[Source]) -> list[str]:
+    """Every document or page that was read, without repeats."""
+    return list(dict.fromkeys(s.citation.source_id for s in sources))
 
 def build_claims(found: list[FoundClaim], sources: list[Source]) -> list[Claim]:
     """Keep only quotes that are really in their source, then label each claim."""
@@ -154,4 +157,5 @@ def research(state: RunState, llm: LLM, tools: dict) -> dict:
         "plan": plan,
         "claims": build_claims(answer.claims, sources),
         "tool_calls": MAX_TOOL_CALLS,
+        "documents_read": list_read(sources),
     }
