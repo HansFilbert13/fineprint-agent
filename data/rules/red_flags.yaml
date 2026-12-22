@@ -7,7 +7,7 @@
   inputs: [current_assets, current_liabilities]
   threshold: "< 1.0"
   severity: medium
-  source: "ASA 570 (Australian equivalent of ISA 570), paragraph A7: a net current liability position is a going concern warning example."
+  source: "HKSA 570 (Revised), Going Concern, paragraph A3: a net current liability position is an example of a going concern warning."
 
 - rule_id: gearing_high
   title: High gearing
