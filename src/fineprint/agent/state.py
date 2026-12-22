@@ -1,10 +1,7 @@
 """Data passed between the steps of the agent. AREA 1 owns this file."""
 from __future__ import annotations
-
 from typing import Literal
-
 from pydantic import BaseModel, Field
-
 from fineprint.contract import Citation
 
 Status = Literal["verified", "single_source", "contradicted", "unverifiable"]
