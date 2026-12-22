@@ -25,6 +25,7 @@ class Claim(BaseModel):
     evidence: list[Evidence] = Field(default_factory=list)
     status: Status = "unverifiable"
     skeptic_verdict: Verdict | None = None
+    skeptic_note: str = ""
     human_decision: Decision | None = None
 
 
