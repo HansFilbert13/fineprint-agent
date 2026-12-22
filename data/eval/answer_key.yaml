@@ -1,0 +1,61 @@
+# Answer key for the synthetic test package. AREA 5 owns this folder.
+# Never give this file to the agent. Only the scorer reads it.
+
+planted_errors:
+  - id: E1
+    check: C01
+    summary: Revenue overstated (212,000 claimed, 184,000 audited)
+    claim: {doc: loan_application.pdf, page: 1}
+    evidence: [{doc: annual_report.pdf, page: 3}]
+  - id: E2
+    check: C02
+    summary: Borrowings understated (78,000 claimed, 110,000 audited)
+    claim: {doc: loan_application.pdf, page: 1}
+    evidence: [{doc: annual_report.pdf, page: 4}, {doc: annual_report.pdf, page: 6}]
+  - id: E3
+    check: C03
+    summary: Mr Demo Lee is listed as a director but is not in the annual report
+    claim: {doc: loan_application.pdf, page: 1}
+    evidence: [{doc: annual_report.pdf, page: 1}]
+  - id: E4
+    check: C04
+    summary: Audit described as clean, but there is a material uncertainty on going concern
+    claim: {doc: loan_application.pdf, page: 1}
+    evidence: [{doc: annual_report.pdf, page: 2}]
+  - id: E5
+    check: C05
+    summary: Says no assets are pledged, but property of 55,000 is charged to a bank
+    claim: {doc: loan_application.pdf, page: 1}
+    evidence: [{doc: annual_report.pdf, page: 6}]
+  - id: E6
+    check: C06
+    summary: Says profit grew, but it fell from 6,012 to 1,586
+    claim: {doc: loan_application.pdf, page: 1}
+    evidence: [{doc: annual_report.pdf, page: 3}]
+  - id: E7
+    check: C07
+    summary: Going concern basis and application ignore the loss of the largest customer
+    claim: {doc: annual_report.pdf, page: 6}
+    evidence: [{doc: announcement.pdf, page: 1}]
+  - id: E8
+    check: C08
+    summary: 16,000 due from a director's company is not mentioned in the application
+    claim: {doc: loan_application.pdf, page: 1}
+    evidence: [{doc: annual_report.pdf, page: 6}]
+
+# Real red flags. Reporting these is correct, so they are not false alarms.
+expected_rule_flags:
+  - {rule_id: current_ratio_low, value: 0.92}
+  - {rule_id: gearing_high, value: 0.68}
+  - {rule_id: interest_cover_low, value: 1.34}
+  - {rule_id: cash_conversion_weak, value: -10.9}
+  - {rule_id: inventory_outpacing_revenue, value: 0.361}
+  - {rule_id: related_party_exposure_high, value: 0.086}
+  - {rule_id: going_concern_doubt}
+  - {rule_id: assets_pledged}
+  - {rule_id: adverse_subsequent_event}
+
+# These must not be flagged.
+should_not_flag:
+  - {rule_id: receivables_outpacing_revenue, value: 1.419}
+  - {rule_id: audit_opinion_modified}
