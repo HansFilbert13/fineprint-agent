@@ -8,3 +8,21 @@
   threshold: "< 1.0"
   severity: medium
   source: "Team assumption: below 1.0, current liabilities exceed current assets."
+
+- rule_id: gearing_high
+  title: High gearing
+  description: Borrowings are more than half of borrowings plus equity, so the borrower relies heavily on lenders. Negative equity is always a red flag, whatever the ratio shows.
+  formula: "total_borrowings / (total_borrowings + total_equity)"
+  inputs: [total_borrowings, total_equity]
+  threshold: "> 0.5"
+  severity: medium
+  source: "The Open University, OpenLearn, Financial statement analysis and interpretation, section 5.3.3 Gearing ratio: highly geared above 50%."
+
+- rule_id: interest_cover_low
+  title: Low interest cover
+  description: Operating profit covers interest expense less than 1.5 times, leaving little room for a fall in profit.
+  formula: "ebit / interest_expense"
+  inputs: [ebit, interest_expense]
+  threshold: "< 1.5"
+  severity: medium
+  source: "Damodaran, NYU Stern, ratings table for smaller non-financial service companies (data as of January 2017): cover below 1.5 maps to CCC or lower."

@@ -81,7 +81,7 @@ def load_rules() -> dict[str, Rule]:
 def lookup_rule(rule_id: str) -> ToolResult:
     """Return one credit red-flag rule from the rule library. data: Rule.
 
-    Available rule_id values: current_ratio_low.
+        Available rule_id values: current_ratio_low, gearing_high, interest_cover_low.
     """
     rules = load_rules()
     if rule_id not in rules:
