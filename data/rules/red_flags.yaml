@@ -7,4 +7,86 @@
   inputs: [current_assets, current_liabilities]
   threshold: "< 1.0"
   severity: medium
-  source: "Team assumption: below 1.0, current liabilities exceed current assets."
+  source: "HKSA 570 (Revised), Going Concern, paragraph A3: a net current liability position is an example of a going concern warning."
+
+- rule_id: gearing_high
+  title: High gearing
+  description: Borrowings are more than half of borrowings plus equity, so the borrower relies heavily on lenders. Negative equity is always a red flag, whatever the ratio shows.
+  formula: "total_borrowings / (total_borrowings + total_equity)"
+  inputs: [total_borrowings, total_equity]
+  threshold: "> 0.5"
+  severity: medium
+  source: "The Open University, OpenLearn, Financial statement analysis and interpretation, section 5.3.3 Gearing ratio: highly geared above 50%."
+
+- rule_id: interest_cover_low
+  title: Low interest cover
+  description: Operating profit covers interest expense less than 1.5 times, leaving little room for a fall in profit.
+  formula: "ebit / interest_expense"
+  inputs: [ebit, interest_expense]
+  threshold: "< 1.5"
+  severity: medium
+  source: "Damodaran, NYU Stern, ratings table for smaller non-financial service companies (data as of January 2017): cover below 1.5 maps to CCC or lower."
+
+- rule_id: cash_conversion_weak
+  title: Weak cash conversion
+  description: Operating cash flow is lower than net profit, so profit is not fully turning into cash. Apply only when net profit is positive. Negative operating cash flow is a concern on its own.
+  formula: "operating_cash_flow / net_profit"
+  inputs: [operating_cash_flow, net_profit]
+  threshold: "< 1.0"
+  severity: medium
+  source: "Princeton Review, FSA accounting warning signs (CFA prep): operating cash flow to net income below 1 or falling."
+
+- rule_id: receivables_outpacing_revenue
+  title: Receivables outpacing revenue
+  description: Receivables relative to revenue rose sharply against last year. Looser credit terms can also cause this, so ask the borrower why.
+  formula: "(receivables / revenue) / (prior_receivables / prior_revenue)"
+  inputs: [receivables, revenue, prior_receivables, prior_revenue]
+  threshold: "> 1.465"
+  severity: medium
+  source: "Beneish (1999) via Journal of Accountancy (2001): mean index 1.465 for manipulators against 1.031 for non-manipulators. Averages, not a cut-off."
+
+- rule_id: inventory_outpacing_revenue
+  title: Inventory outpacing revenue
+  description: Inventory grew faster than revenue. This is a weak signal, so use it as a prompt for a question, not as a conclusion.
+  formula: "(inventory - prior_inventory) / prior_inventory - (revenue - prior_revenue) / prior_revenue"
+  inputs: [inventory, prior_inventory, revenue, prior_revenue]
+  threshold: "> 0"
+  severity: low
+  source: "Inventory signal based on Lev and Thiagarajan (1993). A later replication found it did not significantly predict earnings or returns."
+
+- rule_id: related_party_exposure_high
+  title: High related party exposure
+  description: Amounts due from related parties and guarantees given for them are large relative to total assets.
+  formula: "related_party_exposure / total_assets"
+  inputs: [related_party_exposure, total_assets]
+  threshold: "> 0.08"
+  severity: medium
+  source: "HKEX Main Board Listing Rule 13.16: 8% disclosure trigger for financial assistance to affiliated companies. Borrowed as a screening level, not a lending limit."
+
+- rule_id: going_concern_doubt
+  title: Going concern doubt
+  description: The auditor or the notes report a material uncertainty about the company continuing as a going concern.
+  threshold: null
+  severity: high
+  source: "HKSA 570, Going Concern."
+
+- rule_id: audit_opinion_modified
+  title: Modified audit opinion
+  description: The audit opinion is qualified, adverse or a disclaimer of opinion.
+  threshold: null
+  severity: high
+  source: "HKSA 705, Modifications to the Opinion in the Independent Auditor's Report."
+
+- rule_id: adverse_subsequent_event
+  title: Adverse event after year end
+  description: A serious adverse event happened after the reporting date, such as a lost major customer, a default or a large claim.
+  threshold: null
+  severity: high
+  source: "IAS 10, Events after the Reporting Period: material non-adjusting events must be disclosed."
+
+- rule_id: assets_pledged
+  title: Assets pledged as security
+  description: Assets are charged or pledged to another lender, which reduces what is left to secure a new loan.
+  threshold: null
+  severity: medium
+  source: "HKFRS 7 paragraph 14: disclose financial assets pledged as collateral. HKAS 16 paragraph 74(a) covers property pledged as security."
