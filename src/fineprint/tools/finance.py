@@ -12,7 +12,10 @@ from __future__ import annotations
 import ast
 import operator
 
-from fineprint.contract import ToolResult, failure, success
+import yaml
+
+from fineprint import config
+from fineprint.contract import Rule, ToolResult, failure, success
 
 _BIN = {
     ast.Add: operator.add,
@@ -60,6 +63,27 @@ def calculate(expression: str, variables: dict[str, float] | None = None) -> Too
     return success({"expression": expression, "result": result})
 
 
+def load_rules() -> dict[str, Rule]:
+    """Read every data/rules/*.yaml file. Reject rules without a real source."""
+    rules: dict[str, Rule] = {}
+    for path in sorted(config.RULES_DIR.glob("*.yaml")):
+        for entry in yaml.safe_load(path.read_text(encoding="utf-8")) or []:
+            rule = Rule(**entry)
+            source = rule.source.strip().lower()
+            if not source or source.startswith(("placeholder", "tbd")):
+                raise ValueError(f"rule {rule.rule_id} has no source")
+            if rule.rule_id in rules:
+                raise ValueError(f"duplicate rule_id {rule.rule_id}")
+            rules[rule.rule_id] = rule
+    return rules
+
+
 def lookup_rule(rule_id: str) -> ToolResult:
-    """Return one credit red-flag rule from the rule library. data: Rule."""
-    raise NotImplementedError("area 4")
+    """Return one credit red-flag rule from the rule library. data: Rule.
+
+    Available rule_id values: current_ratio_low.
+    """
+    rules = load_rules()
+    if rule_id not in rules:
+        return failure(f"unknown rule_id '{rule_id}'. Available: {', '.join(rules)}")
+    return success(rules[rule_id])
