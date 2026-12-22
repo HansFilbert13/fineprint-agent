@@ -149,6 +149,7 @@ def research(state: RunState, llm: LLM, tools: dict) -> dict:
                 "plan": plan,
                 "claims": build_claims(step.claims, sources),
                 "tool_calls": tool_calls,
+                "documents_read": list_read(sources),
             }
         prompt += "\n\n" + run_tool(step.tool_call, tools, sources)
 

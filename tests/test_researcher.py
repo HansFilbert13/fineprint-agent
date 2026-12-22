@@ -65,7 +65,4 @@ def test_stops_at_the_tool_limit(monkeypatch):
     result, _ = run(READ_LOAN, READ_LOAN, Answer(claims=claim_with(BORROWER)))
     assert result["tool_calls"] == 2
     assert result["claims"][0].status == "single_source"
-
-def list_read(sources: list[Source]) -> list[str]:
-    """Every document or page that was read, without repeats."""
-    return list(dict.fromkeys(s.citation.source_id for s in sources))
+    

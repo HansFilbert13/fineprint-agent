@@ -4,7 +4,6 @@ from typing import Literal
 from pydantic import BaseModel, Field
 from fineprint.contract import Citation, Finding, Status
 
-Status = Literal["verified", "single_source", "contradicted", "unverifiable"]
 Verdict = Literal["supports", "partly_supports", "does_not_support", "conflicts"]
 Decision = Literal["confirmed", "rejected"]
 

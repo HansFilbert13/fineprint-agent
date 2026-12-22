@@ -8,10 +8,11 @@ from fineprint.agent.researcher import research
 from fineprint.agent.review import human_review
 from fineprint.agent.skeptic import challenge
 from fineprint.agent.state import RunState
+from fineprint.agent.writer import write
 
 """
 The LangGraph workflow
-Researcher -> Skeptic -> human review. The Writer comes next.
+Researcher -> Skeptic -> human review -> Writer 
 """
 
 def build_graph(llm: LLM, tools: dict):
@@ -20,9 +21,11 @@ def build_graph(llm: LLM, tools: dict):
     graph.add_node("researcher", lambda state: research(state, llm, tools))
     graph.add_node("skeptic", lambda state: challenge(state, llm))
     graph.add_node("human_review", human_review)
+    graph.add_node("writer", lambda state: write(state, llm))
 
     graph.add_edge(START, "researcher")
     graph.add_edge("researcher", "skeptic")
     graph.add_edge("skeptic", "human_review")
-    graph.add_edge("human_review", END)
+    graph.add_edge("human_review", "writer")
+    graph.add_edge("writer", END)
     return graph.compile(checkpointer=InMemorySaver())

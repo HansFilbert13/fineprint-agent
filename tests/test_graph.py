@@ -7,6 +7,7 @@ from fineprint.agent.researcher import FoundClaim, FoundQuote, NextStep, Plan, T
 from fineprint.agent.review import priority
 from fineprint.agent.skeptic import Review
 from fineprint.agent.state import Claim, RunState
+from fineprint.agent.writer import Draft
 
 CONFIG = {"configurable": {"thread_id": "test-run"}}
 
@@ -40,6 +41,15 @@ def start():
                 Review(reason="Same number", verdict="supports"),
                 Review(reason="The auditor says 95", verdict="conflicts"),
             ],
+            "writer": [
+                Draft(
+                    type="contradiction",
+                    check_id="C01",
+                    title="Revenue does not match",
+                    explanation="The borrower says 120 but the auditor says 95.",
+                    follow_up="Why is the revenue different?",
+                )
+            ],
         }
     )
     app = build_graph(llm, FAKE_TOOLS)
@@ -58,12 +68,14 @@ def test_pauses_with_the_contradiction_first():
 
 def test_continues_after_the_analyst_decides():
     app, _ = start()
-    result = app.invoke(Command(resume={"c1": "confirmed", "c2": "rejected"}), CONFIG)
+    result = app.invoke(Command(resume={"c1": "rejected", "c2": "confirmed"}), CONFIG)
     assert "__interrupt__" not in result
     assert {c.claim_id: c.human_decision for c in result["claims"]} == {
-        "c1": "confirmed",
-        "c2": "rejected",
+        "c1": "rejected",
+        "c2": "confirmed",
     }
+    assert [f.title for f in result["findings"]] == ["Revenue does not match"]
+    assert result["findings"][0].documents_searched == ["loan-application", "annual-report"]
 
 
 def test_asks_again_until_every_claim_has_a_valid_decision():
