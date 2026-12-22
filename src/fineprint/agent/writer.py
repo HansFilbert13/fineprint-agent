@@ -13,18 +13,8 @@ from fineprint.agent.llm import LLM
 from fineprint.agent.state import Claim, RunState
 from fineprint.contract import Finding, FindingType, Rule, Severity
 from fineprint.tools.finance import load_rules
+from fineprint.agent.checks import CHECKS
 
-# Short names for the checks in docs/contradiction_checks.md.
-CHECKS = {
-    "C01": "Revenue",
-    "C02": "Borrowings",
-    "C03": "Directors",
-    "C04": "Audit opinion vs management's description",
-    "C05": "Pledged assets",
-    "C06": "Profit trend",
-    "C07": "Events after year end",
-    "C08": "Related party balances",
-}
 # Used until every check has its own severity (issue #4).
 DEFAULT_SEVERITY: Severity = "medium"
 SEVERITY_ORDER = {"high": 0, "medium": 1, "low": 2}

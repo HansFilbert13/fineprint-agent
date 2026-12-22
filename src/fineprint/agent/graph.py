@@ -2,12 +2,14 @@ from __future__ import annotations
 
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 
+from fineprint.contract import Citation, Finding
 from fineprint.agent.llm import LLM
 from fineprint.agent.researcher import research
 from fineprint.agent.review import human_review
 from fineprint.agent.skeptic import challenge
-from fineprint.agent.state import RunState
+from fineprint.agent.state import Claim, Evidence, RunState
 from fineprint.agent.writer import write
 
 """
@@ -28,4 +30,5 @@ def build_graph(llm: LLM, tools: dict):
     graph.add_edge("skeptic", "human_review")
     graph.add_edge("human_review", "writer")
     graph.add_edge("writer", END)
-    return graph.compile(checkpointer=InMemorySaver())
+    serde = JsonPlusSerializer(allowed_msgpack_modules=[Claim, Evidence, Citation, Finding])
+    return graph.compile(checkpointer=InMemorySaver(serde=serde))

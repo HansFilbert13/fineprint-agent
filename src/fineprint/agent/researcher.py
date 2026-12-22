@@ -10,6 +10,7 @@ from pydantic_core import to_jsonable_python
 
 from fineprint.agent.llm import LLM
 from fineprint.agent.state import Claim, Evidence, RunState
+from fineprint.agent.checks import CHECKS
 from fineprint.contract import Citation
 from fineprint.verify import label_claim, quote_in_text
 
@@ -137,7 +138,11 @@ def build_claims(found: list[FoundClaim], sources: list[Source]) -> list[Claim]:
 
 def research(state: RunState, llm: LLM, tools: dict) -> dict:
     """Plan, read sources in a loop, and return the claims."""
-    task = f"Request: {state.request}\n\n{RULES}\n\nTools:\n{describe_tools(tools)}"
+    checks = "\n".join(f"- {i}: {check}" for i, check in CHECKS.items())
+    task = (
+        f"Request: {state.request}\n\n{RULES}\n\n"
+        f"Checks to cover:\n{checks}\n\nTools:\n{describe_tools(tools)}"
+    )
     plan = llm.ask("researcher", f"{task}\n\nList the checks to do.", Plan).checks
 
     sources: list[Source] = []

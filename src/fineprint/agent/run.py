@@ -1,0 +1,67 @@
+""" Starts the Agent"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import datetime
+from pathlib import Path
+from uuid import uuid4
+
+from langgraph.types import Command
+
+from fineprint import config
+from fineprint.agent.graph import build_graph
+from fineprint.agent.llm import LLM, ChatLLM
+from fineprint.agent.state import Claim, Decision, RunState
+from fineprint.agent.trace import Trace, TracedLLM, trace_tools
+from fineprint.contract import Finding
+from fineprint.tools import TOOLS
+
+
+class CreditReview:
+    """One run of the agent. Call start(), then decide() until nothing is waiting."""
+
+    def __init__(
+        self, llm: LLM | None = None, tools: dict | None = None, run_dir: Path | None = None
+    ):
+        self.run_id = f"{datetime.now():%Y%m%d-%H%M%S}-{uuid4().hex[:4]}"
+        self.trace = Trace((run_dir or config.RUN_DIR) / f"{self.run_id}.jsonl")
+        self.app = build_graph(
+            TracedLLM(llm or ChatLLM(), self.trace), trace_tools(tools or TOOLS, self.trace)
+        )
+        self.findings: list[Finding] = []
+
+    def start(self, request: str) -> list[Claim]:
+        """Run until the human pause. Returns the claims to review."""
+        self.trace.add("start", request=request)
+        return self._continue(RunState(request=request))
+
+    def decide(self, decisions: dict[str, Decision]) -> list[Claim]:
+        """Send decisions such as {"c1": "confirmed"}. Returns claims still waiting."""
+        self.trace.add("decisions", decisions=decisions)
+        return self._continue(Command(resume=decisions))
+
+    def _continue(self, value: RunState | Command) -> list[Claim]:
+        result = self.app.invoke(value, {"configurable": {"thread_id": self.run_id}})
+        if "__interrupt__" in result:
+            waiting = [Claim.model_validate(c) for c in result["__interrupt__"][0].value]
+            self.trace.add("waiting_for_human", claims=waiting)
+            return waiting
+        self.findings = result["findings"]
+        self.trace.add("finished", findings=self.findings)
+        return []
+
+
+def run(
+    request: str,
+    ask_human: Callable[[list[Claim]], dict[str, Decision]],
+    llm: LLM | None = None,
+    tools: dict | None = None,
+    run_dir: Path | None = None,
+) -> list[Finding]:
+    """Run the whole agent. ask_human gets the claims and returns the decisions."""
+    review = CreditReview(llm, tools, run_dir)
+    waiting = review.start(request)
+    while waiting:
+        waiting = review.decide(ask_human(waiting))
+    return review.findings
