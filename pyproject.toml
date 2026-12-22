@@ -12,9 +12,9 @@ dependencies = ["pydantic>=2", "pyyaml>=6"]
 # Suggested extras. The area owner confirms the choice and adds the line.
 [project.optional-dependencies]
 dev = ["pytest>=8"]
-documents = ["pymupdf", "pdfplumber", "python-docx"]   # area 2
+documents = ["pymupdf", "pdfplumber", "python-docx"]    # area 2
 web = ["firecrawl-py"]                                  # area 3
-agent = ["langgraph"]                                   # area 1
+agent = ["langgraph", "openai"]                         # area 1
 outputs = ["python-docx", "python-pptx"]                # area 5
 
 [tool.setuptools.packages.find]

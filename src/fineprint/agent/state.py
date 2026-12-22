@@ -1,0 +1,37 @@
+"""Data passed between the steps of the agent. AREA 1 owns this file."""
+from __future__ import annotations
+from typing import Literal
+from pydantic import BaseModel, Field
+from fineprint.contract import Citation
+
+Status = Literal["verified", "single_source", "contradicted", "unverifiable"]
+Verdict = Literal["supports", "partly_supports", "does_not_support", "conflicts"]
+Decision = Literal["confirmed", "rejected"]
+
+
+class Evidence(BaseModel):
+    """One quote for or against a claim, and who originally said it."""
+
+    citation: Citation
+    origin: str = Field(description="Who said it, for example 'borrower' or 'auditor'")
+    supports: bool = Field(description="True if it agrees with the claim")
+
+
+class Claim(BaseModel):
+    """One statement to check, plus everything we learn about it."""
+
+    claim_id: str
+    text: str
+    evidence: list[Evidence] = Field(default_factory=list)
+    status: Status = "unverifiable"
+    skeptic_verdict: Verdict | None = None
+    human_decision: Decision | None = None
+
+
+class RunState(BaseModel):
+    """Everything the agent knows during one run."""
+
+    request: str
+    plan: list[str] = Field(default_factory=list)
+    claims: list[Claim] = Field(default_factory=list)
+    tool_calls: int = 0
