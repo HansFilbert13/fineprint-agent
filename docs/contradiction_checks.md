@@ -33,7 +33,7 @@ Each check compares what the borrower says with what the documents show.
 ## C04 Audit opinion vs management's description
 - Compare: management's description of the audit vs the auditor's report.
 - Flag when: management says it is clean but the opinion is modified or raises going concern doubt.
-- Basis: ISA 720 (other information should be consistent with the financial statements).
+- Basis: HKSA 720 paragraph 14(a) (auditors consider whether other information is materially inconsistent with the financial statements).
 - Memo: "Management describes the audit as {claim}, but the auditor's report states {opinion}."
 
 ## C05 Pledged assets
@@ -45,7 +45,7 @@ Each check compares what the borrower says with what the documents show.
 ## C06 Profit trend
 - Compare: how the narrative describes profit vs the figures for the same years.
 - Flag when: the direction differs.
-- Basis: ISA 720.
+- Basis: HKSA 720 paragraph 14(a).
 - Memo: "The narrative says profit {claimed_direction}, but it went from {prior} to {current}."
 
 ## C07 Events after year end
@@ -60,6 +60,3 @@ Each check compares what the borrower says with what the documents show.
 - Basis: IAS 24 (disclose transactions and outstanding balances).
 - Tolerance: team assumption.
 - Memo: "The notes show {B} due from {party}, but the narrative {states}."
-
-## Sources still to open directly
-ISA 720, HKFRS 7 and HKEX Rule 13.51(2) have only been seen in search results.
