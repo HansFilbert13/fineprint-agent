@@ -10,3 +10,15 @@ CHECKS = {
     "C07": "Events after year end: going concern statement vs announcements",
     "C08": "Related party balances: the notes vs the loan application",
 }
+
+# How serious each check is when it fails. Set by area 4, not by the LLM.
+CHECK_SEVERITY = {
+    "C01": "high",
+    "C02": "high",
+    "C03": "medium",
+    "C04": "high",
+    "C05": "high",
+    "C06": "medium",
+    "C07": "high",
+    "C08": "medium",
+}
