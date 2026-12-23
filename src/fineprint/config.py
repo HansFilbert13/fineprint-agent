@@ -16,6 +16,7 @@ RULES_DIR = Path(os.getenv("FINEPRINT_RULES_DIR", ROOT / "data" / "rules"))
 ALLOWLIST_PATH = Path(os.getenv("FINEPRINT_ALLOWLIST", ROOT / "data" / "allowlist.yaml"))
 
 FIRECRAWL_API_KEY = os.getenv("FIRECRAWL_API_KEY", "")
+TAVILY_API_KEY = os.getenv("TAVILY_API_KEY", "")
 
 # The defaults use Ollama on this computer. Change these to switch provider.
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "http://localhost:11434/v1")
