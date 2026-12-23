@@ -168,4 +168,32 @@ def run_rules(figures: dict[str, float]) -> ToolResult:
             results.append(_check(rule, figures))
     return success(results)
 
+def compare_numbers(
+    claimed: float,
+    documented: float,
+    claimed_unit: str,
+    documented_unit: str,
+    tolerance: float = 0.01,
+) -> ToolResult:
+    """Check whether a borrower's claimed figure matches the documented one.
+
+    Units should name the currency, scale and financial year, for example
+    "HKD thousands FY2025". Figures with different units are not compared.
+
+    data: {"difference": float or None, "mismatch": bool}. A difference of 0.15
+    means 15% of the documented figure.
+    """
+    if claimed_unit.strip().lower() != documented_unit.strip().lower():
+        return failure(f"units differ: {claimed_unit!r} and {documented_unit!r}")
+    if not all(abs(x) < float("inf") for x in (claimed, documented, tolerance)):
+        return failure("values must be finite numbers")
+    if tolerance < 0:
+        return failure("tolerance cannot be negative")
+
+    if documented == 0:
+        return success({"difference": None, "mismatch": claimed != 0})
+
+    difference = abs(claimed - documented) / abs(documented)
+    return success({"difference": difference, "mismatch": round(difference, 9) > tolerance})
+
     
