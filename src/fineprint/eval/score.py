@@ -37,6 +37,17 @@ def _proves(finding: Finding, error: dict) -> bool:
     return finding.check_id == error["check"] and bool(pages & cited)
 
 
+def _item(finding: Finding) -> str | None:
+    """Which figure a finding is about, such as cash. None if it does not say.
+
+    The ratio step puts it at the end of the id: f-rule-significant_change-cash.
+    """
+    prefix = f"f-rule-{finding.check_id}-"
+    if finding.finding_id.startswith(prefix):
+        return finding.finding_id.removeprefix(prefix)
+    return None
+
+
 def _share(part: int, whole: int) -> float | None:
     return round(part / whole, 3) if whole else None
 
@@ -54,7 +65,7 @@ def score(findings: list[Finding], answer_key: dict) -> dict:
     found_errors, found_flags = set(), set()
     correct, false_alarms, unclear, questions = [], [], [], []
     for finding in findings:
-        flag = (finding.check_id, getattr(finding, "item", None))
+        flag = (finding.check_id, _item(finding))
         proved = {e["id"] for e in errors if _proves(finding, e)}
         if finding.type == "question":
             questions.append(finding.finding_id)

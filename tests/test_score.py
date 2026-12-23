@@ -80,3 +80,18 @@ def test_answer_key_uses_real_rules_and_items():
     for flag in KEY["expected_rule_flags"] + KEY["should_not_flag"]:
         assert flag["rule_id"] in load_rules()
         assert flag.get("item") in (None, *CHANGE_ITEMS)
+
+
+def test_significant_change_is_matched_by_its_figure():
+    changes = [
+        finding("significant_change", type="red_flag", finding_id="f-rule-significant_change-cash"),
+        finding("significant_change", type="red_flag", finding_id="f-rule-significant_change-revenue"),
+    ]
+    result = score(changes, KEY)
+    assert result["flags_found"] == 1 and result["unclear"] == []
+    assert result["false_alarms"] == ["f-rule-significant_change-revenue"]
+
+
+def test_profit_claim_can_be_proved_by_the_business_review():
+    review = ("annual_report.pdf", 1, "Revenue and profit declined during the year")
+    assert score([finding("C06", source=review)], KEY)["errors_found"] == 1
