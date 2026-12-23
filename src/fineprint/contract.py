@@ -13,7 +13,9 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 SourceKind = Literal["upload", "web"]
-
+Status = Literal["verified", "single_source", "contradicted", "unverifiable"]
+Severity = Literal["high", "medium", "low"]
+FindingType = Literal["contradiction", "missing", "red_flag", "question"]
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
@@ -73,7 +75,10 @@ class Rule(BaseModel):
     rule_id: str
     title: str
     description: str
+    formula: str | None = None
+    inputs: list[str] = Field(default_factory=list)
     threshold: str | None = None
+    severity: Severity | None = None
     source: str = Field(description="Where the rule comes from, so the memo can cite it")
 
 
@@ -90,3 +95,17 @@ class WebPage(BaseModel):
     markdown: str
     tier: int
     snapshot_path: str
+
+class Finding(BaseModel):
+    """One result for the memo, slides, UI and scorer."""
+
+    finding_id: str
+    type: FindingType
+    title: str
+    explanation: str
+    severity: Severity
+    status: Status
+    citations: list[Citation]
+    documents_searched: list[str] = Field(default_factory=list)
+    follow_up: str = Field(description="What the bank should ask the borrower")
+    check_id: str | None = Field(default=None, description="'C01' or a rule_id")

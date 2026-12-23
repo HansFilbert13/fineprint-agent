@@ -11,3 +11,4 @@ data/uploads/*
 data/snapshots/*
 !data/uploads/.gitkeep
 !data/snapshots/.gitkeep
+data/runs/

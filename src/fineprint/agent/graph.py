@@ -1,16 +1,34 @@
-"""The LangGraph workflow. AREA 1 owns this folder.
-
-Planned flow: discuss with the user, plan the checks, gather from the upload
-lane and the web lane, cross-check claims against sources, flag contradictions
-and gaps, then hand a structured findings object to outputs.
-
-Done when: a request with two uploaded PDFs returns findings where every claim
-has a Citation, using only functions from fineprint.tools.TOOLS. Start with
-the tools stubbed and fill in as areas 2 to 4 finish.
-"""
 from __future__ import annotations
 
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import END, START, StateGraph
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 
-def build_graph():
-    """Return the compiled LangGraph app."""
-    raise NotImplementedError("area 1")
+from fineprint.contract import Citation, Finding
+from fineprint.agent.llm import LLM
+from fineprint.agent.researcher import research
+from fineprint.agent.review import human_review
+from fineprint.agent.skeptic import challenge
+from fineprint.agent.state import Claim, Evidence, RunState
+from fineprint.agent.writer import write
+
+"""
+The LangGraph workflow
+Researcher -> Skeptic -> human review -> Writer 
+"""
+
+def build_graph(llm: LLM, tools: dict):
+    """Connect the steps and return the LangGraph app."""
+    graph = StateGraph(RunState)
+    graph.add_node("researcher", lambda state: research(state, llm, tools))
+    graph.add_node("skeptic", lambda state: challenge(state, llm))
+    graph.add_node("human_review", human_review)
+    graph.add_node("writer", lambda state: write(state, llm))
+
+    graph.add_edge(START, "researcher")
+    graph.add_edge("researcher", "skeptic")
+    graph.add_edge("skeptic", "human_review")
+    graph.add_edge("human_review", "writer")
+    graph.add_edge("writer", END)
+    serde = JsonPlusSerializer(allowed_msgpack_modules=[Claim, Evidence, Citation, Finding])
+    return graph.compile(checkpointer=InMemorySaver(serde=serde))

@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 UPLOAD_DIR = Path(os.getenv("FINEPRINT_UPLOAD_DIR", ROOT / "data" / "uploads"))
 SNAPSHOT_DIR = Path(os.getenv("FINEPRINT_SNAPSHOT_DIR", ROOT / "data" / "snapshots"))
+RUN_DIR = Path(os.getenv("FINEPRINT_RUN_DIR", ROOT / "data" / "runs"))
 RULES_DIR = Path(os.getenv("FINEPRINT_RULES_DIR", ROOT / "data" / "rules"))
 ALLOWLIST_PATH = Path(os.getenv("FINEPRINT_ALLOWLIST", ROOT / "data" / "allowlist.yaml"))
 
