@@ -15,6 +15,7 @@ from fineprint.tools.finance import load_rules
 from fineprint.verify import label_claim, quote_in_text
 
 MAX_TOOL_CALLS = 25
+MAX_PAGES = 30  # above this, the LLM chooses which pages to read
 
 RULES = """Compare what the borrower says with the other sources.
 Read a source before you make a claim about it.
@@ -95,6 +96,33 @@ def run_tool(call: ToolCall, tools: dict, sources: list[Source]) -> str:
         )
     return "\n".join(parts)
 
+def read_all_pages(tools: dict, sources: list[Source]) -> str:
+    """Read every uploaded page once. Returns "" if there are too many pages."""
+    if "list_documents" not in tools or "get_page" not in tools:
+        return ""
+    documents = tools["list_documents"]()
+    if not documents.ok or sum(d.pages for d in documents.data) > MAX_PAGES:
+        return ""
+    pages = [
+        run_tool(ToolCall(tool="get_page", arguments={"doc_id": d.doc_id, "page": n}), tools, sources)
+        for d in documents.data
+        for n in range(1, d.pages + 1)
+    ]
+    pages += [f"{d.doc_id} could not be opened." for d in documents.data if not d.pages]
+    return "\n\n".join(pages)
+
+
+def already_read(call: ToolCall, sources: list[Source]) -> str:
+    """A reminder if the LLM asks for a page it already has, otherwise ""."""
+    if call.tool != "get_page":
+        return ""
+    wanted = (call.arguments.get("doc_id"), f"p.{call.arguments.get('page')}")
+    for number, source in enumerate(sources, start=1):
+        if (source.citation.source_id, source.citation.locator) == wanted:
+            return f"You already have this page. It is Source {number}."
+    return ""
+
+
 def list_read(sources: list[Source]) -> list[str]:
     """Every document or page that was read, without repeats."""
     return list(dict.fromkeys(s.citation.source_id for s in sources))
@@ -142,9 +170,12 @@ def research(state: RunState, llm: LLM, tools: dict) -> dict:
         f"Red flags to look for. Make a claim only if a source shows one:\n{flags}\n\n"
         f"Tools:\n{describe_tools(tools)}"
     )
+    sources: list[Source] = []
+    pages = read_all_pages(tools, sources)
+    if pages:
+        task += f"\n\nEvery page of every uploaded document is below.\n\n{pages}"
     plan = llm.ask("researcher", f"{task}\n\nList the checks to do.", Plan).checks
 
-    sources: list[Source] = []
     prompt = f"{task}\n\nPlan: {plan}"
     for tool_calls in range(MAX_TOOL_CALLS):
         step = llm.ask("researcher", f"{prompt}\n\nWhat is your next step?", NextStep)
@@ -156,7 +187,8 @@ def research(state: RunState, llm: LLM, tools: dict) -> dict:
                 "documents_read": list_read(sources),
                 "sources": sources,
             }
-        prompt += "\n\n" + run_tool(step.tool_call, tools, sources)
+        reminder = already_read(step.tool_call, sources)
+        prompt += "\n\n" + (reminder or run_tool(step.tool_call, tools, sources))
 
     answer = llm.ask("researcher", f"{prompt}\n\nNo tool calls left. Give your claims.", Answer)
     return {
