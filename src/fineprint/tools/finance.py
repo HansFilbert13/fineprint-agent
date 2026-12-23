@@ -17,12 +17,19 @@ import yaml
 from fineprint import config
 from fineprint.contract import Rule, ToolResult, failure, success
 
+def _power(base: float, exponent: float) -> float:
+    """Refuse huge powers, which would freeze the program."""
+    if abs(base) > 1_000_000 or abs(exponent) > 10:
+        raise ValueError("power too large")
+    return operator.pow(base, exponent)
+
+
 _BIN = {
     ast.Add: operator.add,
     ast.Sub: operator.sub,
     ast.Mult: operator.mul,
     ast.Div: operator.truediv,
-    ast.Pow: operator.pow,
+    ast.Pow: _power,
     ast.Mod: operator.mod,
 }
 _UNARY = {ast.UAdd: operator.pos, ast.USub: operator.neg}
@@ -53,6 +60,8 @@ def calculate(expression: str, variables: dict[str, float] | None = None) -> Too
 
     data: {"expression": str, "result": float}. No attribute access, no imports.
     """
+    if not isinstance(expression, str):
+        return failure("expression must be text, for example 'ebit / interest'")
     try:
         tree = ast.parse(expression.strip(), mode="eval")
         result = _eval(tree.body, variables or {})
@@ -61,7 +70,6 @@ def calculate(expression: str, variables: dict[str, float] | None = None) -> Too
     except (ValueError, SyntaxError, TypeError, OverflowError):
         return failure("could not evaluate expression")
     return success({"expression": expression, "result": result})
-
 
 def load_rules() -> dict[str, Rule]:
     """Read every data/rules/*.yaml file. Reject rules without a real source."""
