@@ -31,7 +31,7 @@ planted_errors:
     check: C06
     summary: Says profit grew, but it fell from 6,012 to 1,586
     claim: {doc: loan_application.pdf, page: 1}
-    evidence: [{doc: annual_report.pdf, page: 3}]
+    evidence: [{doc: annual_report.pdf, page: 1}, {doc: annual_report.pdf, page: 3}]
   - id: E7
     check: C07
     summary: Going concern basis and application ignore the loss of the largest customer
