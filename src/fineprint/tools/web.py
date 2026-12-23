@@ -27,7 +27,7 @@ import logging
 import re
 from datetime import datetime, timezone
 from functools import lru_cache
-from typing import NamedTuple
+from typing import Any, NamedTuple
 from urllib.parse import urlparse
 
 import yaml
@@ -159,7 +159,7 @@ def _tavily_fetch(url: str) -> _Page:
 
 
 # service name: (key name in config, search function, fetch function)
-_SERVICES = {
+_SERVICES: dict[str, Any] = {
     "firecrawl": ("FIRECRAWL_API_KEY", _firecrawl_search, _firecrawl_fetch),
     "tavily": ("TAVILY_API_KEY", _tavily_search, _tavily_fetch),
 }
