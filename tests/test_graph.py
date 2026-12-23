@@ -27,8 +27,8 @@ def start():
     report = quote(2, "Audited revenue was HK$95 million", "auditor")
     against = quote(2, "Audited revenue was HK$95 million", "auditor", supports=False)
     claims = [
-        FoundClaim(text="Audited revenue was HK$95m", quotes=[report]),
-        FoundClaim(text="Revenue was HK$120m", quotes=[loan, against]),
+        FoundClaim(check_id="C01", text="Audited revenue was HK$95m", quotes=[report]),
+        FoundClaim(check_id="C01", text="Revenue was HK$120m", quotes=[loan, against]),
     ]
     llm = FakeLLM(
         {

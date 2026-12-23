@@ -81,3 +81,16 @@ def test_check_severity_is_used():
     claim = make_claim(status="contradicted")
     finding = run([claim], draft(type="contradiction", check_id="C05"))[0]
     assert finding.severity == "high"  # from CHECK_SEVERITY
+
+
+def test_a_confirmed_red_flag_cannot_be_dropped():
+    claim = make_claim()
+    claim.check_id = "assets_pledged"
+    finding = run([claim], draft(type="no_issue", check_id=None))[0]
+    assert finding.type == "red_flag" and finding.check_id == "assets_pledged"
+
+
+def test_a_claim_without_an_issue_is_still_listed():
+    state = RunState(request="Check ABC Ltd", claims=[make_claim()])
+    result = write(state, FakeLLM({"writer": [draft(type="no_issue")]}))
+    assert result["passed"] == {"c1": "Property is pledged to a bank"}

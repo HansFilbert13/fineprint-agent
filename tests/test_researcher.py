@@ -33,7 +33,7 @@ def run(*replies):
 
 
 def claim_with(*quotes):
-    return [FoundClaim(text="Revenue was HK$120m", quotes=list(quotes))]
+    return [FoundClaim(check_id="C01", text="Revenue was HK$120m", quotes=list(quotes))]
 
 
 def test_finds_the_planted_contradiction():
@@ -80,3 +80,10 @@ def test_a_large_package_is_not_loaded_at_once(monkeypatch):
     result, llm = run(READ_REPORT, NextStep())
     assert "HK$95 million" not in llm.prompts[0][1]
     assert result["documents_read"] == ["annual-report"]
+
+
+def test_an_unknown_check_is_ignored():
+    claims = claim_with(BORROWER) + claim_with(BORROWER)
+    claims[1].check_id = "made_up"
+    result, _ = run(NextStep(claims=claims))
+    assert [c.check_id for c in result["claims"]] == ["C01", None]

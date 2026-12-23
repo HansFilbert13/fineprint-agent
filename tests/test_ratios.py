@@ -8,7 +8,9 @@ from fineprint.contract import Citation
 PAGE = """HK$ thousands 2025 2024
 Inventory 41,000 32,000
 Trade receivables 47,000 36,000
+Total assets 88,000 68,000
 Trade payables 100,000 24,000
+Borrowings 50,000 50,000
 Operating profit 7,500 12,000
 Interest expense (5,600) (4,800)
 Net cash used in operating activities (17,288)"""
@@ -27,16 +29,19 @@ INVENTORY = ("Inventory 41,000 32,000", 41000)
 RECEIVABLES = ("Trade receivables 47,000 36,000", 47000)
 PAYABLES = ("Trade payables 100,000 24,000", 100000)
 LIABILITIES = figure("current_liabilities", PAYABLES)
+TOTAL_ASSETS = figure("total_assets", ("Total assets 88,000 68,000", 88000))
 
 
-def run(*figures, sources=None):
+def run(*figures, sources=None, second=None):
+    """Run the step. second is the LLM's answer if it is asked again."""
     state = RunState(request="Check ABC Ltd", sources=sources or [source()])
-    reply = Figures(origin="auditor", figures=list(figures))
-    return check_ratios(state, FakeLLM({"accountant": [reply]}))
+    answers = [figures] if second is None else [figures, second]
+    replies = [Figures(origin="auditor", figures=list(a)) for a in answers]
+    return check_ratios(state, FakeLLM({"accountant": replies}))
 
 
 def test_code_adds_the_parts_and_flags_the_ratio():
-    result = run(figure("current_assets", INVENTORY, RECEIVABLES), LIABILITIES)
+    result = run(figure("current_assets", INVENTORY, RECEIVABLES), LIABILITIES, TOTAL_ASSETS)
     claim = result["claims"][0]
     assert claim.rule_id == "current_ratio_low"
     assert "0.88" in claim.text and "current assets 88,000" in claim.text
@@ -99,3 +104,28 @@ def test_a_failed_reply_does_not_stop_the_run():
     result = check_ratios(RunState(request="x", sources=[source()]), BrokenLLM())
     assert "claims" not in result  # the Researcher's claims stay as they were
     assert "timed out" in result["not_checked"]["red flag rules"]
+
+
+def test_a_missed_row_is_noticed_and_asked_again():
+    missed = figure("current_assets", INVENTORY)
+    complete = figure("current_assets", INVENTORY, RECEIVABLES)
+    fixed = run(missed, LIABILITIES, TOTAL_ASSETS, second=[complete, LIABILITIES, TOTAL_ASSETS])
+    assert "current assets 88,000" in fixed["claims"][0].text
+
+    still_wrong = run(missed, LIABILITIES, TOTAL_ASSETS, second=[missed, LIABILITIES, TOTAL_ASSETS])
+    assert still_wrong["claims"] == []
+    assert "a row is missing or wrong" in still_wrong["not_checked"]["current_ratio_low"]
+
+
+def test_last_year_cannot_be_a_copy_of_this_year():
+    now = figure("inventory", INVENTORY)
+    result = run(now, figure("prior_inventory", INVENTORY))
+    assert "copy" in result["not_checked"]["significant_change (inventory)"]
+    result = run(now, figure("prior_inventory", ("Inventory 41,000 32,000", 32000)))
+    assert [c.claim_id for c in result["claims"]] == ["rule-significant_change-inventory"]
+
+
+def test_two_equal_years_are_allowed_when_both_are_printed():
+    row = ("Borrowings 50,000 50,000", 50000)
+    result = run(figure("total_borrowings", row), figure("prior_total_borrowings", row))
+    assert "total borrowings 50,000" in result["passed"]["significant_change (total_borrowings)"]

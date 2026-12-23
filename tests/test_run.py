@@ -16,7 +16,7 @@ READ = NextStep(
 QUOTE = FoundQuote(
     source=1, quote="Revenue was HK$120 million", origin="borrower", supports=True
 )
-CLAIM = FoundClaim(text="Revenue was HK$120m", quotes=[QUOTE])
+CLAIM = FoundClaim(check_id="C01", text="Revenue was HK$120m", quotes=[QUOTE])
 
 
 def make_llm():

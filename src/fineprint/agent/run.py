@@ -38,6 +38,7 @@ class CreditReview:
             TracedLLM(llm or ChatLLM(), self.trace), trace_tools(tools or ready_tools(), self.trace)
         )
         self.findings: list[Finding] = []
+        self.passed: dict[str, str] = {}
         self.not_checked: dict[str, str] = {}
 
     def start(self, request: str) -> list[Claim]:
@@ -57,9 +58,15 @@ class CreditReview:
             self.trace.add("waiting_for_human", claims=waiting)
             return waiting
         self.findings = result["findings"]
+        self.passed = result["passed"]
         found = {f.check_id for f in self.findings}
         self.not_checked = {k: v for k, v in result["not_checked"].items() if k not in found}
-        self.trace.add("finished", findings=self.findings, not_checked=self.not_checked)
+        self.trace.add(
+            "finished",
+            findings=self.findings,
+            passed=self.passed,
+            not_checked=self.not_checked,
+        )
         return []
 
 

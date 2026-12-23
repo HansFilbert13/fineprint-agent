@@ -65,6 +65,8 @@ def choose_type(claim: Claim, draft: Draft, rules: dict[str, Rule]) -> DraftType
     """Correct the LLM when its type does not fit the evidence."""
     if claim.status == "contradicted":
         return "contradiction"
+    if claim.check_id in rules:
+        return "red_flag"  # A person confirmed it, so the LLM cannot drop it.
     if draft.type == "contradiction":
         return "question"
     if draft.type == "red_flag" and draft.check_id not in rules:
@@ -97,7 +99,7 @@ def write(state: RunState, llm: LLM) -> dict:
         [f"- {i}: {name}" for i, name in CHECKS.items()]
         + [f"- {i}: {rule.title}" for i, rule in rules.items()]
     )
-    findings = []
+    findings, passed = [], dict(state.passed)
     for claim in state.claims:
         if claim.human_decision != "confirmed":
             continue
@@ -109,6 +111,7 @@ def write(state: RunState, llm: LLM) -> dict:
         draft = llm.ask("writer", prompt, Draft)
         finding_type = choose_type(claim, draft, rules)
         if finding_type == "no_issue":
+            passed[claim.claim_id] = claim.text  # Listed in the output, never lost.
             continue
 
         title, explanation, follow_up = draft.title, draft.explanation, draft.follow_up
@@ -118,7 +121,9 @@ def write(state: RunState, llm: LLM) -> dict:
             explanation = "See the quotes for this finding."
             follow_up = "Please explain this point and send supporting documents."
 
-        check_id = draft.check_id if draft.check_id in {*CHECKS, *rules} else None
+        check_id = claim.check_id or draft.check_id
+        if check_id not in {*CHECKS, *rules}:
+            check_id = None
         rule = rules.get(check_id or "")
         findings.append(
             Finding(
@@ -135,4 +140,4 @@ def write(state: RunState, llm: LLM) -> dict:
             )
         )
     findings.sort(key=lambda f: SEVERITY_ORDER[f.severity])
-    return {"findings": findings}
+    return {"findings": findings, "passed": passed}
