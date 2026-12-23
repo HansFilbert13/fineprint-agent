@@ -1,0 +1,131 @@
+from fakes import FakeLLM
+
+from fineprint.agent.ratios import Figure, Figures, Part, check_ratios, printed_value
+from fineprint.agent.state import RunState, Source
+from fineprint.agent.writer import write
+from fineprint.contract import Citation
+
+PAGE = """HK$ thousands 2025 2024
+Inventory 41,000 32,000
+Trade receivables 47,000 36,000
+Total assets 88,000 68,000
+Trade payables 100,000 24,000
+Borrowings 50,000 50,000
+Operating profit 7,500 12,000
+Interest expense (5,600) (4,800)
+Net cash used in operating activities (17,288)"""
+
+
+def source(doc_id="annual_report.pdf", text=PAGE):
+    citation = Citation(source_id=doc_id, kind="upload", locator="p.4", quote=text[:50])
+    return Source(citation=citation, text=text)
+
+
+def figure(name, *parts, source=1):
+    return Figure(name=name, parts=[Part(source=source, quote=q, value=v) for q, v in parts])
+
+
+INVENTORY = ("Inventory 41,000 32,000", 41000)
+RECEIVABLES = ("Trade receivables 47,000 36,000", 47000)
+PAYABLES = ("Trade payables 100,000 24,000", 100000)
+LIABILITIES = figure("current_liabilities", PAYABLES)
+TOTAL_ASSETS = figure("total_assets", ("Total assets 88,000 68,000", 88000))
+
+
+def run(*figures, sources=None, second=None):
+    """Run the step. second is the LLM's answer if it is asked again."""
+    state = RunState(request="Check ABC Ltd", sources=sources or [source()])
+    answers = [figures] if second is None else [figures, second]
+    replies = [Figures(origin="auditor", figures=list(a)) for a in answers]
+    return check_ratios(state, FakeLLM({"accountant": replies}))
+
+
+def test_code_adds_the_parts_and_flags_the_ratio():
+    result = run(figure("current_assets", INVENTORY, RECEIVABLES), LIABILITIES, TOTAL_ASSETS)
+    claim = result["claims"][0]
+    assert claim.rule_id == "current_ratio_low"
+    assert "0.88" in claim.text and "current assets 88,000" in claim.text
+    assert claim.status == "single_source"
+    assert len(claim.evidence) == 3
+
+
+def test_one_bad_part_drops_the_whole_figure():
+    invented = ("Cash 1,000", 1000)
+    result = run(figure("current_assets", INVENTORY, invented), LIABILITIES)
+    assert result["claims"] == []
+    assert result["not_checked"]["current_ratio_low"] == "missing: current_assets"
+
+
+def test_the_number_must_be_in_the_quote():
+    wrong = ("Inventory 41,000 32,000", 99000)
+    result = run(figure("current_assets", wrong), LIABILITIES)
+    assert "current_ratio_low" in result["not_checked"]
+
+
+def test_figures_from_another_document_are_dropped():
+    loan = source("loan_application.pdf", "Total borrowings: 78,000")
+    borrowings = figure("total_borrowings", ("Total borrowings: 78,000", 78000), source=2)
+    assets = figure("current_assets", INVENTORY)
+    result = run(assets, LIABILITIES, borrowings, sources=[source(), loan])
+    assert result["not_checked"]["gearing_high"] == "missing: total_borrowings, total_equity"
+
+
+def test_brackets_mean_negative_but_expenses_stay_positive():
+    assert printed_value(17288, "Net cash used (17,288)") == -17288
+    result = run(
+        figure("ebit", ("Operating profit 7,500 12,000", 7500)),
+        figure("interest_expense", ("Interest expense (5,600) (4,800)", 5600)),
+    )
+    assert "1.339" in result["claims"][0].text
+
+
+def test_nothing_read_means_nothing_checked():
+    state = RunState(request="Check ABC Ltd")
+    result = check_ratios(state, FakeLLM({}))
+    assert result["claims"] == []
+    assert "gearing_high" in result["not_checked"]
+
+
+def test_writer_makes_the_finding_without_the_llm():
+    claim = run(figure("current_assets", INVENTORY), LIABILITIES)["claims"][0]
+    claim.human_decision = "confirmed"
+    finding = write(RunState(request="x", claims=[claim]), FakeLLM({}))["findings"][0]
+    assert finding.type == "red_flag"
+    assert finding.check_id == "current_ratio_low"
+    assert finding.title == "Low current ratio"
+    assert "0.41" in finding.explanation
+
+
+def test_a_failed_reply_does_not_stop_the_run():
+    class BrokenLLM:
+        def ask(self, role, prompt, reply_type):
+            raise TimeoutError("Request timed out.")
+
+    result = check_ratios(RunState(request="x", sources=[source()]), BrokenLLM())
+    assert "claims" not in result  # the Researcher's claims stay as they were
+    assert "timed out" in result["not_checked"]["red flag rules"]
+
+
+def test_a_missed_row_is_noticed_and_asked_again():
+    missed = figure("current_assets", INVENTORY)
+    complete = figure("current_assets", INVENTORY, RECEIVABLES)
+    fixed = run(missed, LIABILITIES, TOTAL_ASSETS, second=[complete, LIABILITIES, TOTAL_ASSETS])
+    assert "current assets 88,000" in fixed["claims"][0].text
+
+    still_wrong = run(missed, LIABILITIES, TOTAL_ASSETS, second=[missed, LIABILITIES, TOTAL_ASSETS])
+    assert still_wrong["claims"] == []
+    assert "a row is missing or wrong" in still_wrong["not_checked"]["current_ratio_low"]
+
+
+def test_last_year_cannot_be_a_copy_of_this_year():
+    now = figure("inventory", INVENTORY)
+    result = run(now, figure("prior_inventory", INVENTORY))
+    assert "copy" in result["not_checked"]["significant_change (inventory)"]
+    result = run(now, figure("prior_inventory", ("Inventory 41,000 32,000", 32000)))
+    assert [c.claim_id for c in result["claims"]] == ["rule-significant_change-inventory"]
+
+
+def test_two_equal_years_are_allowed_when_both_are_printed():
+    row = ("Borrowings 50,000 50,000", 50000)
+    result = run(figure("total_borrowings", row), figure("prior_total_borrowings", row))
+    assert "total borrowings 50,000" in result["passed"]["significant_change (total_borrowings)"]

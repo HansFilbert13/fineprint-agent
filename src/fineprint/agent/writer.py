@@ -13,7 +13,7 @@ from fineprint.agent.llm import LLM
 from fineprint.agent.state import Claim, RunState
 from fineprint.contract import Finding, FindingType, Rule, Severity
 from fineprint.tools.finance import load_rules
-from fineprint.agent.checks import CHECKS
+from fineprint.agent.checks import CHECK_SEVERITY, CHECKS
 
 # Used until every check has its own severity (issue #4).
 DEFAULT_SEVERITY: Severity = "medium"
@@ -65,11 +65,31 @@ def choose_type(claim: Claim, draft: Draft, rules: dict[str, Rule]) -> DraftType
     """Correct the LLM when its type does not fit the evidence."""
     if claim.status == "contradicted":
         return "contradiction"
+    if claim.check_id in rules:
+        return "red_flag"  # A person confirmed it, so the LLM cannot drop it.
     if draft.type == "contradiction":
         return "question"
     if draft.type == "red_flag" and draft.check_id not in rules:
         return "question"
     return draft.type
+
+
+def rule_finding(claim: Claim, rule: Rule, state: RunState) -> Finding:
+    """Write a red flag finding in code. The LLM is not needed."""
+    # This rule's description is a list of instructions, not an explanation.
+    reason = "" if rule.rule_id == "significant_change" else f" {rule.description}"
+    return Finding(
+        finding_id=f"f-{claim.claim_id}",
+        type="red_flag",
+        title=claim.text.split(":")[0].split(".")[0],
+        explanation=claim.text + reason,
+        severity=rule.severity or DEFAULT_SEVERITY,
+        status=claim.status,
+        citations=[e.citation for e in claim.evidence],
+        documents_searched=state.documents_read,
+        follow_up="Please explain this result and what you are doing about it.",
+        check_id=rule.rule_id,
+    )
 
 
 def write(state: RunState, llm: LLM) -> dict:
@@ -79,15 +99,19 @@ def write(state: RunState, llm: LLM) -> dict:
         [f"- {i}: {name}" for i, name in CHECKS.items()]
         + [f"- {i}: {rule.title}" for i, rule in rules.items()]
     )
-    findings = []
+    findings, passed = [], dict(state.passed)
     for claim in state.claims:
         if claim.human_decision != "confirmed":
+            continue
+        if claim.rule_id:
+            findings.append(rule_finding(claim, rules[claim.rule_id], state))
             continue
         shown = describe_claim(claim)
         prompt = f"{RULES}\n\nChecks and rules:\n{options}\n\n{shown}"
         draft = llm.ask("writer", prompt, Draft)
         finding_type = choose_type(claim, draft, rules)
         if finding_type == "no_issue":
+            passed[claim.claim_id] = claim.text  # Listed in the output, never lost.
             continue
 
         title, explanation, follow_up = draft.title, draft.explanation, draft.follow_up
@@ -97,7 +121,9 @@ def write(state: RunState, llm: LLM) -> dict:
             explanation = "See the quotes for this finding."
             follow_up = "Please explain this point and send supporting documents."
 
-        check_id = draft.check_id if draft.check_id in {*CHECKS, *rules} else None
+        check_id = claim.check_id or draft.check_id
+        if check_id not in {*CHECKS, *rules}:
+            check_id = None
         rule = rules.get(check_id or "")
         findings.append(
             Finding(
@@ -105,7 +131,7 @@ def write(state: RunState, llm: LLM) -> dict:
                 type=finding_type,
                 title=title,
                 explanation=explanation,
-                severity=(rule.severity if rule else None) or DEFAULT_SEVERITY,
+                severity=(rule.severity if rule else CHECK_SEVERITY.get(check_id or "")) or DEFAULT_SEVERITY,
                 status=claim.status,
                 citations=[e.citation for e in claim.evidence],
                 documents_searched=state.documents_read,
@@ -114,4 +140,4 @@ def write(state: RunState, llm: LLM) -> dict:
             )
         )
     findings.sort(key=lambda f: SEVERITY_ORDER[f.severity])
-    return {"findings": findings}
+    return {"findings": findings, "passed": passed}

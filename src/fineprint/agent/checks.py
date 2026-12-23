@@ -1,4 +1,7 @@
 """The contradiction checks, in short. Full text: docs/contradiction_checks.md."""
+from __future__ import annotations
+
+from fineprint.contract import Severity
 
 CHECKS = {
     "C01": "Revenue: loan application vs audited accounts",
@@ -12,7 +15,7 @@ CHECKS = {
 }
 
 # How serious each check is when it fails. Set by area 4, not by the LLM.
-CHECK_SEVERITY = {
+CHECK_SEVERITY: dict[str, Severity] = {
     "C01": "high",
     "C02": "high",
     "C03": "medium",

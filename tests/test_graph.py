@@ -3,6 +3,7 @@ from fakes import FAKE_TOOLS, FakeLLM
 from langgraph.types import Command
 
 from fineprint.agent.graph import build_graph
+from fineprint.agent.ratios import Figures
 from fineprint.agent.researcher import FoundClaim, FoundQuote, NextStep, Plan, ToolCall
 from fineprint.agent.review import priority
 from fineprint.agent.skeptic import Review
@@ -26,8 +27,8 @@ def start():
     report = quote(2, "Audited revenue was HK$95 million", "auditor")
     against = quote(2, "Audited revenue was HK$95 million", "auditor", supports=False)
     claims = [
-        FoundClaim(text="Audited revenue was HK$95m", quotes=[report]),
-        FoundClaim(text="Revenue was HK$120m", quotes=[loan, against]),
+        FoundClaim(check_id="C01", text="Audited revenue was HK$95m", quotes=[report]),
+        FoundClaim(check_id="C01", text="Revenue was HK$120m", quotes=[loan, against]),
     ]
     llm = FakeLLM(
         {
@@ -41,6 +42,7 @@ def start():
                 Review(reason="Same number", verdict="supports"),
                 Review(reason="The auditor says 95", verdict="conflicts"),
             ],
+            "accountant": [Figures()],
             "writer": [
                 Draft(
                     type="contradiction",

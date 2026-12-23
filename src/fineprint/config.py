@@ -21,4 +21,6 @@ TAVILY_API_KEY = os.getenv("TAVILY_API_KEY", "")
 # The defaults use Ollama on this computer. Change these to switch provider.
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "http://localhost:11434/v1")
 LLM_MODEL = os.getenv("LLM_MODEL", "qwen3.5:9b")
+# "none" turns off long hidden thinking. Leave empty if a provider rejects it.
+LLM_REASONING = os.getenv("LLM_REASONING", "none")
 LLM_API_KEY = os.getenv("LLM_API_KEY", "") or "ollama"  # Ollama ignores the key

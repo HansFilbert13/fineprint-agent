@@ -18,6 +18,14 @@ from fineprint.contract import Finding
 from fineprint.tools import TOOLS
 
 
+def ready_tools() -> dict:
+    """The tools the LLM may see. Leaves out tools that cannot work yet."""
+    hidden = {"search_text", "get_table"}  # not built yet (issue #2)
+    if not (config.TAVILY_API_KEY or config.FIRECRAWL_API_KEY):
+        hidden |= {"web_search", "fetch_url"}  # either key is enough for both
+    return {name: tool for name, tool in TOOLS.items() if name not in hidden}
+
+
 class CreditReview:
     """One run of the agent. Call start(), then decide() until nothing is waiting."""
 
@@ -27,9 +35,11 @@ class CreditReview:
         self.run_id = f"{datetime.now():%Y%m%d-%H%M%S}-{uuid4().hex[:4]}"
         self.trace = Trace((run_dir or config.RUN_DIR) / f"{self.run_id}.jsonl")
         self.app = build_graph(
-            TracedLLM(llm or ChatLLM(), self.trace), trace_tools(tools or TOOLS, self.trace)
+            TracedLLM(llm or ChatLLM(), self.trace), trace_tools(tools or ready_tools(), self.trace)
         )
         self.findings: list[Finding] = []
+        self.passed: dict[str, str] = {}
+        self.not_checked: dict[str, str] = {}
 
     def start(self, request: str) -> list[Claim]:
         """Run until the human pause. Returns the claims to review."""
@@ -48,7 +58,15 @@ class CreditReview:
             self.trace.add("waiting_for_human", claims=waiting)
             return waiting
         self.findings = result["findings"]
-        self.trace.add("finished", findings=self.findings)
+        self.passed = result["passed"]
+        found = {f.check_id for f in self.findings}
+        self.not_checked = {k: v for k, v in result["not_checked"].items() if k not in found}
+        self.trace.add(
+            "finished",
+            findings=self.findings,
+            passed=self.passed,
+            not_checked=self.not_checked,
+        )
         return []
 
 
