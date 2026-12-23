@@ -90,3 +90,12 @@
   threshold: null
   severity: medium
   source: "HKFRS 7 paragraph 14: disclose financial assets pledged as collateral. HKAS 16 paragraph 74(a) covers property pledged as security."
+
+- rule_id: significant_change
+  title: Significant year-on-year change
+  description: A headline figure moved sharply against last year. Check revenue, gross profit, net profit, cash, inventory, trade receivables, total borrowings and total equity. If last year was zero and this year is not, treat it as significant. Ask the borrower why it moved.
+  formula: "abs(current - prior) / abs(prior)"
+  inputs: [current, prior]
+  threshold: "> 0.15"
+  severity: medium
+  source: "US GAO Financial Audit Manual (GAO-04-1015G), section 225: gives 15 percent of the prior-year balance as an example parameter. An audit example, not a lending limit."
