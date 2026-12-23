@@ -12,13 +12,29 @@ Word files do not store page numbers, so a Word file counts as one page.
 """
 from __future__ import annotations
 
+import re
+from functools import lru_cache
+from itertools import zip_longest
 from pathlib import Path
+from typing import NamedTuple
 
 from fineprint import config
-from fineprint.contract import Citation, DocumentInfo, ToolResult, failure, success
+from fineprint.contract import (
+    Citation,
+    DocumentInfo,
+    SearchHit,
+    Table,
+    ToolResult,
+    failure,
+    success,
+)
 
 KINDS = {".pdf": "pdf", ".docx": "docx", ".txt": "txt"}
 QUOTE_LIMIT = 400  # same cap as Citation.quote
+QUERY_LIMIT = 200
+MAX_HITS = 50
+CONTEXT = 120  # characters shown on each side of a match
+LOOKALIKES = ("'\u2018\u2019", '"\u201c\u201d', "-\u2010\u2011\u2013\u2014\u2212")  # straight and curly marks
 
 
 def _files() -> dict[str, Path]:
@@ -110,15 +126,372 @@ def get_page(doc_id: str, page: int) -> ToolResult:
     return success(text, [citation])
 
 
+@lru_cache(maxsize=32)
+def _all_pages(path: Path, modified: int) -> tuple[tuple[str, ...], tuple[int, ...]]:
+    """Return (text of every page, numbers of the pages that look like scans).
+
+    Kept in memory, because reading a long PDF takes seconds and the agent
+    searches many times. modified is there so an edited file is read again.
+    """
+    if path.suffix.lower() != ".pdf":
+        return (_page_text(path, 1),), ()
+    import pdfplumber
+
+    texts, scans = [], []
+    with pdfplumber.open(path) as pdf:
+        for number, page in enumerate(pdf.pages, 1):
+            text = page.extract_text() or ""
+            if not text.strip() and page.images:
+                scans.append(number)
+            texts.append(text)
+            page.close()
+    return tuple(texts), tuple(scans)
+
+
+def _query_pattern(query: str) -> re.Pattern[str]:
+    """Match any case, line breaks, curly marks, and numbers with or without commas.
+
+    A number only matches a whole number: 12 is not found inside 120 or 12,000.
+    """
+    query = query.strip()
+    pattern = ""
+    for piece in re.split(r"(\s+|\d(?:,?\d)*)", query):
+        if piece[:1].isspace():
+            pattern += r"\s+"
+        elif piece[:1].isdecimal():
+            pattern += ",?".join(piece.replace(",", ""))
+        else:
+            for letter in piece:
+                same = next((marks for marks in LOOKALIKES if letter in marks), letter)
+                pattern += "[" + re.escape(same) + "]" if len(same) > 1 else re.escape(letter)
+    before = r"(?<!\d)(?<!\d[.,])" if query[0].isdecimal() else ""
+    after = r"(?!\d|[.,]\d)" if query[-1].isdecimal() else ""
+    return re.compile(before + pattern + after, re.IGNORECASE)
+
+
+def _snippets(pattern: re.Pattern[str], text: str) -> list[str]:
+    """Return the words around each match. Matches already shown are skipped."""
+    text = " ".join(text.split())
+    found, shown_to = [], 0
+    for match in pattern.finditer(text):
+        if match.end() <= shown_to:
+            continue
+        # Widen to the nearest space, so no word or number is cut in half. Very
+        # long words and Chinese text have no space nearby, so stop after 30.
+        side = min(CONTEXT, max(0, (QUOTE_LIMIT - len(match[0])) // 2 - 30))
+        start, end = max(0, match.start() - side), min(len(text), match.end() + side)
+        start = max(text.rfind(" ", 0, start + 1) + 1, start - 30)
+        space = text.find(" ", end)
+        end = min(space if space >= 0 else len(text), end + 30)
+        found.append(text[start:end][:QUOTE_LIMIT])
+        shown_to = end
+    return found
+
+
 def search_text(query: str, doc_id: str | None = None, max_hits: int = 10) -> ToolResult:
     """Find a phrase in one document or all of them. data: list[SearchHit].
 
-    One Citation per hit. Search must be case-insensitive and handle numbers
-    written with commas, for example 1,250,000.
+    Finds the exact phrase, so search for short wording such as "bank loans".
+    Any case works, and so do numbers with or without commas. Hits are shared
+    out between documents. If you get max_hits results there may be more, so
+    use a longer phrase or one doc_id. An empty list means the phrase is not in
+    any text we could read. If some pages are scans or damaged, you get an
+    error instead, because the phrase could still be there.
     """
-    raise NotImplementedError("area 2")
+    if not query.strip():
+        return failure("query is empty")
+    if len(query) > QUERY_LIMIT:
+        return failure(f"query is too long. Use at most {QUERY_LIMIT} characters")
+    files = _files()
+    if doc_id is not None:
+        if doc_id not in files:
+            return failure(f"unknown doc_id '{doc_id}'. Call list_documents first")
+        files = {doc_id: files[doc_id]}
+
+    pattern = _query_pattern(query)
+    per_document: list[list[SearchHit]] = []
+    unread: list[str] = []
+    for name, path in files.items():
+        try:
+            texts, scans = _all_pages(path, path.stat().st_mtime_ns)
+        except ImportError:
+            raise
+        except Exception as exc:  # one bad upload must not stop the search
+            unread.append(f"{name} ({type(exc).__name__})")
+            continue
+        if scans:
+            unread.append(f"{name} (scanned pages {', '.join(map(str, scans))})")
+        per_document.append(
+            [
+                SearchHit(doc_id=name, page=number, snippet=snippet)
+                for number, text in enumerate(texts, 1)
+                for snippet in _snippets(pattern, text)
+            ]
+        )
+
+    # Take one hit from each document in turn, so a long report cannot crowd out
+    # the others. Finding the same thing in two documents is the point.
+    in_turn = [hit for row in zip_longest(*per_document) for hit in row if hit is not None]
+    hits = in_turn[: max(1, min(max_hits, MAX_HITS))]
+    if not hits and unread:
+        return failure(f"'{query}' was not found, but some text could not be read: {'; '.join(unread)}")
+    hits.sort(key=lambda hit: (hit.doc_id, hit.page))
+    citations = [
+        Citation(source_id=hit.doc_id, kind="upload", locator=f"p.{hit.page}", quote=hit.snippet)
+        for hit in hits
+    ]
+    return success(hits, citations)
+
+
+class _Row(NamedTuple):
+    cells: list[str]
+    text: str  # the row as get_page shows it, so it can be quoted
+
+
+# A printed figure: 1,234 (56.7) -8% HK$12 or a dash for nil
+_FIGURE = re.compile(r"[(\-–—−]*\s?[A-Z]{0,3}[$£€¥]?\d[\d,.]*%?\)?|[-–—−]")
+
+
+def _tidy(rows: list[_Row]) -> list[_Row]:
+    """Drop empty rows and columns. Returns [] if no real table is left."""
+    rows = [row for row in rows if any(row.cells)]
+    used = [i for i, column in enumerate(zip(*(row.cells for row in rows))) if any(column)]
+    if len(rows) < 2 or len(used) < 2:
+        return []
+    return [_Row([row.cells[i] for i in used], row.text) for row in rows]
+
+
+def _ruled_tables(page, words: list[dict]) -> list[tuple[tuple, list[_Row]]]:
+    """Tables drawn with lines. Returns (box, rows) for each."""
+    found = page.find_tables()
+    tables = []
+    for table in found:
+        x0, top, x1, bottom = table.bbox
+        if any(
+            t is not table
+            and x0 <= t.bbox[0] and top <= t.bbox[1] and t.bbox[2] <= x1 and t.bbox[3] <= bottom
+            for t in found
+        ):
+            continue  # a page frame around another table
+        cells_by_row = table.extract()
+        rows = []
+        for row, cells in zip(table.rows, cells_by_row):
+            inside = " ".join(w["text"] for w in words if _is_inside(w, row.bbox))
+            rows.append(_Row([" ".join((cell or "").split()) for cell in cells], inside))
+        # Some tables have lines or shading that do not mark every column. Then
+        # figures pile up in one cell, and _aligned_tables does a better job.
+        piled = sum(any(_is_piled(cell or "") for cell in cells) for cells in cells_by_row)
+        rows = _tidy(rows)
+        if rows and piled <= len(cells_by_row) // 10 and not _is_fragment(table, rows, found, words):
+            tables.append((table.bbox, rows))
+    return tables
+
+
+def _is_fragment(table, rows: list[_Row], found: list, words: list[dict]) -> bool:
+    """True if the lines box in only part of a table, which would split rows from their labels."""
+    x0, top, _, bottom = table.bbox
+    outside = [
+        w for w in words
+        if top <= (w["top"] + w["bottom"]) / 2 <= bottom and not any(_is_inside(w, t.bbox) for t in found)
+    ]
+    no_labels = all(_FIGURE.fullmatch(row.cells[0]) for row in rows[1:] if row.cells[0])
+    beside = [w for w in outside if _FIGURE.fullmatch(w["text"]) or (no_labels and w["x1"] <= x0 + 1)]
+    split = sum(
+        any(row.bbox[1] <= (w["top"] + w["bottom"]) / 2 <= row.bbox[3] for w in beside) for row in table.rows
+    )
+    return split * 2 > len(table.rows)
+
+
+def _is_piled(cell: str) -> bool:
+    """True if one cell holds figures that belong in several cells."""
+    parts = cell.split()
+    figures = sum(bool(_FIGURE.fullmatch(p)) and len(p) > 1 for p in parts)
+    ends = sum(bool(_FIGURE.fullmatch(line.split()[-1])) for line in cell.split("\n") if line.strip())
+    return (figures > 1 and figures == len(parts)) or (figures > 2 and figures * 2 >= len(parts)) or ends > 2
+
+
+def _is_inside(word: dict, box: tuple) -> bool:
+    x, y = (word["x0"] + word["x1"]) / 2, (word["top"] + word["bottom"]) / 2
+    return box[0] <= x <= box[2] and box[1] <= y <= box[3]
+
+
+class _Cell(NamedTuple):
+    x0: float
+    x1: float
+    text: str
+
+    @property
+    def is_figure(self) -> bool:
+        return bool(_FIGURE.fullmatch(self.text))
+
+
+def _printed_lines(words: list[dict]) -> list[tuple[float, float, list[_Cell]]]:
+    """Group words into lines, and each line into cells. Returns (top, bottom, cells)."""
+    lines: list[list[dict]] = []
+    for word in words:
+        if lines and abs(word["top"] - lines[-1][-1]["top"]) <= 3 and word["x0"] >= lines[-1][-1]["x1"] - 1:
+            lines[-1].append(word)
+        else:
+            lines.append([word])
+    result = []
+    for line in lines:
+        cells: list[_Cell] = []
+        for word in line:
+            new = _Cell(word["x0"], word["x1"], word["text"])
+            last = cells[-1] if cells else None
+            far = last is None or new.x0 - last.x1 > 0.9 * (word["bottom"] - word["top"])
+            if far or (new.is_figure and last.is_figure):
+                cells.append(new)
+            else:
+                cells[-1] = _Cell(last.x0, new.x1, f"{last.text} {new.text}")
+        result.append((min(w["top"] for w in line), max(w["bottom"] for w in line), cells))
+    return result
+
+
+def _figure_blocks(lines: list[tuple[float, float, list[_Cell]]]) -> list[list[int]]:
+    """Find runs of lines that look like a table. Returns line numbers for each run."""
+    blocks: list[list[int]] = [[]]
+    last = 0  # the last line with figures in the current run
+    for n, (top, _, cells) in enumerate(lines):
+        block = blocks[-1]
+        has_figures = any(c.is_figure for c in cells[1:])
+        if block:
+            last_top, last_bottom, _ = lines[last]
+            gap, height = top - last_bottom, last_bottom - last_top
+            # A total is often a figure on its own line, with no label.
+            has_figures = has_figures or (len(cells) == 1 and cells[0].is_figure and gap < 2 * height)
+            left = min(c.x0 for m in block for c in lines[m][2][1:] if c.is_figure)
+            is_prose = not has_figures and any(c.x0 < left - 20 and c.x1 > left + 20 for c in cells)
+            if is_prose or n - last > 3 or gap > 6 * height or top < last_top:
+                blocks.append(block := [])
+        if any(c.is_figure for c in cells[1:]) or (block and has_figures):
+            block.extend(range(last + 1 if block else n, n + 1))
+            last = n
+    return blocks
+
+
+def _aligned_tables(words: list[dict]) -> list[tuple[tuple, list[_Row]]]:
+    """Tables without lines, as in most annual reports: a label, then figures in columns."""
+    lines = _printed_lines(words)
+    tables = []
+    for block in _figure_blocks(lines):
+        figures = [[c for c in lines[m][2][1:] if c.is_figure] for m in block]
+        if sum(map(bool, figures)) < 3:
+            continue
+        # Figures above each other share a column.
+        columns: list[tuple[float, float]] = []
+        for x0, x1, _ in sorted(c for row in figures for c in row):
+            if columns and x0 < columns[-1][1]:
+                columns[-1] = (columns[-1][0], max(columns[-1][1], x1))
+            else:
+                columns.append((x0, x1))
+        label_edge = columns[0][0] - 60  # a cell that starts left of this is a label
+
+        # Headings such as "Notes" or "HK$'000" sit just above the first figures.
+        first = block[0]
+        gaps = sorted(lines[b][0] - lines[a][1] for a, b in zip(block, block[1:]))
+        while first > 0 and block[0] - first < 3:
+            top, bottom, cells = lines[first - 1]
+            above = [c for c in cells if any(c.x0 < x1 and c.x1 > x0 for x0, x1 in columns)]
+            limit = max(2 * (bottom - top), 1.5 * gaps[len(gaps) // 2])  # allow for widely spaced rows
+            too_far = lines[first][0] - bottom > limit or top > lines[first][0]
+            if not above or too_far or any(c.x0 < label_edge for c in above):
+                break
+            first -= 1
+
+        rows = []
+        for m in range(first, block[-1] + 1):
+            filled = [""] * (len(columns) + 1)  # 0 is the label
+            for cell in lines[m][2]:
+                shared = [min(cell.x1, x1) - max(cell.x0, x0) for x0, x1 in columns]
+                if cell.x0 < label_edge:
+                    at = 0
+                elif max(shared) > 0:
+                    at = 1 + shared.index(max(shared))
+                else:
+                    at = sum(x1 <= cell.x0 for _, x1 in columns)
+                filled[at] = f"{filled[at]} {cell.text}".strip()
+            rows.append(_Row(filled, " ".join(c.text for c in lines[m][2])))
+        if rows := _tidy(rows):
+            cells = [c for m in block for c in lines[m][2]]
+            box = (min(c.x0 for c in cells), lines[first][0], max(c.x1 for c in cells), lines[block[-1]][1])
+            tables.append((box, rows))
+    return tables
+
+
+def _pdf_tables(path: Path, page: int) -> list[list[_Row]]:
+    import pdfplumber
+
+    with pdfplumber.open(path) as pdf:
+        this_page = pdf.pages[page - 1]
+        words = this_page.extract_words()
+        ruled = _ruled_tables(this_page, words)
+        free = [w for w in words if not any(_is_inside(w, box) for box, _ in ruled)]
+        found = ruled + _aligned_tables(free)
+    return [rows for _, rows in sorted(found, key=lambda t: (t[0][1], t[0][0]))]
+
+
+def _docx_tables(path: Path) -> list[list[_Row]]:
+    import docx
+
+    tables = []
+    for table in docx.Document(str(path)).tables:
+        rows = [[cell.text for cell in row.cells] for row in table.rows]
+        tables.append(_tidy([_Row([" ".join(c.split()) for c in r], " | ".join(r)) for r in rows]))
+    return [rows for rows in tables if rows]
 
 
 def get_table(doc_id: str, page: int, table_index: int = 0) -> ToolResult:
-    """Return one table from a page as rows of strings. data: Table."""
-    raise NotImplementedError("area 2")
+    """Return one table from a page as rows of strings. data: Table. A Citation for each row.
+
+    Use it to see which column a figure is in, for example this year or last
+    year. table_index starts at 0, from the top of the page. Figures are copied
+    as printed, so read the headings for the scale (HK$'000 or millions). An
+    empty string is an empty cell. If the headings look incomplete, or the tool
+    finds no table, read the page with get_page.
+    """
+    path = _files().get(doc_id)
+    if path is None:
+        return failure(f"unknown doc_id '{doc_id}'. Call list_documents first")
+    try:
+        total = _page_count(path)
+        if not 1 <= page <= total:
+            return failure(f"page {page} is out of range. '{doc_id}' has pages 1 to {total}")
+        kind = KINDS[path.suffix.lower()]
+        tables = _pdf_tables(path, page) if kind == "pdf" else _docx_tables(path) if kind == "docx" else []
+        page_text = " ".join(_page_text(path, page).split())
+    except ImportError:
+        raise
+    except Exception as exc:
+        return failure(f"could not read '{doc_id}': {type(exc).__name__}")
+    if not tables:
+        return failure(f"no table found on page {page} of '{doc_id}'. Read it with get_page")
+    if not 0 <= table_index < len(tables):
+        return failure(f"page {page} has {len(tables)} table(s). table_index goes from 0 to {len(tables) - 1}")
+
+    rows = tables[table_index]
+    locator = f"p.{page} table {table_index + 1}"
+    citations = [
+        Citation(source_id=doc_id, kind="upload", locator=locator, quote=_cut(quote))
+        for row in rows
+        for quote in _quotes(row, page_text)
+    ]
+    data = Table(doc_id=doc_id, page=page, table_index=table_index, rows=[row.cells for row in rows])
+    return success(data, citations)
+
+
+def _quotes(row: _Row, page_text: str) -> list[str]:
+    """The words to cite for a row. They must be on the page exactly as written.
+
+    When cells run over several lines, the row is not printed as one piece, so
+    each cell is quoted by itself.
+    """
+    text = " ".join(row.text.split())
+    if text in page_text:
+        return [text]
+    return [cell for cell in row.cells if cell and cell in page_text]
+
+
+def _cut(text: str) -> str:
+    """Shorten to the quote limit at a space, so no figure is cut in half."""
+    return text if len(text) <= QUOTE_LIMIT else text[: QUOTE_LIMIT + 1].rsplit(None, 1)[0][:QUOTE_LIMIT]
