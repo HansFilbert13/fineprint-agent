@@ -90,3 +90,82 @@ def lookup_rule(rule_id: str) -> ToolResult:
     if rule_id not in rules:
         return failure(f"unknown rule_id '{rule_id}'. Available: {', '.join(rules)}")
     return success(rules[rule_id])
+
+CHANGE_ITEMS = (
+    "revenue", "gross_profit", "net_profit", "cash",
+    "inventory", "receivables", "total_borrowings", "total_equity",
+)
+
+
+def _result(rule_id: str, status: str, value: float | None = None,
+            reason: str | None = None, item: str | None = None) -> dict:
+    return {"rule_id": rule_id, "item": item, "status": status,
+            "value": value, "reason": reason}
+
+
+def _check(rule: Rule, variables: dict[str, float], item: str | None = None) -> dict:
+    """Run one rule's formula and compare it with its threshold."""
+    missing = [name for name in rule.inputs if name not in variables]
+    if missing:
+        return _result(rule.rule_id, "skipped", reason=f"missing: {', '.join(missing)}", item=item)
+
+    answer = calculate(rule.formula, variables)
+    if not answer.ok:
+        return _result(rule.rule_id, "skipped", reason=answer.error, item=item)
+
+    value = answer.data["result"]
+    sign, limit = rule.threshold.split()
+    hit = round(value, 9) > float(limit) if sign == ">" else round(value, 9) < float(limit)
+    return _result(rule.rule_id, "flagged" if hit else "not_flagged", value, item=item)
+
+
+def _check_change(rule: Rule, figures: dict[str, float], item: str) -> dict:
+    """Compare one headline figure with last year."""
+    prior_item = f"prior_{item}"
+    missing = [name for name in (item, prior_item) if name not in figures]
+    if missing:
+        return _result(rule.rule_id, "skipped", reason=f"missing: {', '.join(missing)}", item=item)
+
+    current, prior = figures[item], figures[prior_item]
+    if prior == 0:
+        status = "flagged" if current != 0 else "not_flagged"
+        return _result(rule.rule_id, status, reason="last year was zero", item=item)
+    return _check(rule, {"current": current, "prior": prior}, item=item)
+
+
+def run_rules(figures: dict[str, float]) -> ToolResult:
+    """Run every red flag rule that can be calculated from the figures.
+
+    Use the input names in the rule library, for example "total_equity".
+    Last year's figures start with "prior_". Use one currency and scale, and
+    give expenses such as interest_expense as positive numbers.
+
+    data: a list of {"rule_id", "item", "status", "value", "reason"}, where
+    status is "flagged", "not_flagged" or "skipped". Skipped means the rule was
+    not checked, so it must never be reported as fine.
+    """
+    for name, number in figures.items():
+        if not isinstance(number, (int, float)) or not abs(number) < float("inf"):
+            return failure(f"{name} must be a finite number")
+
+    results = []
+    for rule in load_rules().values():
+        if rule.rule_id == "significant_change":
+            results += [_check_change(rule, figures, item) for item in CHANGE_ITEMS]
+        elif not rule.formula:
+            results.append(_result(rule.rule_id, "skipped", reason="needs a reading of the text"))
+        elif rule.rule_id == "gearing_high" and figures.get("total_equity", 0) < 0:
+            results.append(_result(rule.rule_id, "flagged", reason="negative equity"))
+        elif rule.rule_id == "cash_conversion_weak" and figures.get("operating_cash_flow", 0) < 0:
+            checked = _check(rule, figures) if figures.get("net_profit", 0) > 0 else None
+            value = checked["value"] if checked else None
+            results.append(_result(rule.rule_id, "flagged", value, "negative operating cash flow"))
+        elif rule.rule_id == "cash_conversion_weak" and figures.get("net_profit", 1) <= 0:
+            results.append(_result(rule.rule_id, "skipped", reason="net profit is not positive"))
+        elif rule.rule_id == "interest_cover_low" and figures.get("interest_expense", 1) < 0:
+            results.append(_result(rule.rule_id, "skipped", reason="interest_expense must be positive"))
+        else:
+            results.append(_check(rule, figures))
+    return success(results)
+
+    
