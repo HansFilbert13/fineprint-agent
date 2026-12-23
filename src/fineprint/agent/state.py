@@ -16,10 +16,18 @@ class Evidence(BaseModel):
     supports: bool = Field(description="True if it agrees with the claim")
 
 
+class Source(BaseModel):
+    """Text the LLM has read, and where it came from."""
+
+    citation: Citation
+    text: str
+
+
 class Claim(BaseModel):
     """One statement to check, plus everything we learn about it."""
 
     claim_id: str
+    rule_id: str | None = Field(default=None, description="Set when code made it from a rule")
     text: str
     evidence: list[Evidence] = Field(default_factory=list)
     status: Status = "unverifiable"
@@ -33,7 +41,9 @@ class RunState(BaseModel):
 
     request: str
     plan: list[str] = Field(default_factory=list)
+    sources: list[Source] = Field(default_factory=list)
     claims: list[Claim] = Field(default_factory=list)
     tool_calls: int = 0
     documents_read: list[str] = Field(default_factory=list)
+    not_checked: dict[str, str] = Field(default_factory=dict)
     findings: list[Finding] = Field(default_factory=list)

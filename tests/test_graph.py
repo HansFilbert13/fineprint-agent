@@ -3,6 +3,7 @@ from fakes import FAKE_TOOLS, FakeLLM
 from langgraph.types import Command
 
 from fineprint.agent.graph import build_graph
+from fineprint.agent.ratios import Figures
 from fineprint.agent.researcher import FoundClaim, FoundQuote, NextStep, Plan, ToolCall
 from fineprint.agent.review import priority
 from fineprint.agent.skeptic import Review
@@ -41,6 +42,7 @@ def start():
                 Review(reason="Same number", verdict="supports"),
                 Review(reason="The auditor says 95", verdict="conflicts"),
             ],
+            "accountant": [Figures()],
             "writer": [
                 Draft(
                     type="contradiction",

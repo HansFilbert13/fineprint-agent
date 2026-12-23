@@ -9,9 +9,9 @@ from pydantic import BaseModel, Field
 from pydantic_core import to_jsonable_python
 
 from fineprint.agent.llm import LLM
-from fineprint.agent.state import Claim, Evidence, RunState
+from fineprint.agent.state import Claim, Evidence, RunState, Source
 from fineprint.agent.checks import CHECKS
-from fineprint.contract import Citation
+from fineprint.tools.finance import load_rules
 from fineprint.verify import label_claim, quote_in_text
 
 MAX_TOOL_CALLS = 25
@@ -59,13 +59,6 @@ class NextStep(Answer):
 
 
 # ------------------------------ Helpers -------------------------------------
-
-
-class Source(BaseModel):
-    """Text the LLM has read, and where it came from."""
-
-    citation: Citation
-    text: str
 
 
 def describe_tools(tools: dict) -> str:
@@ -139,9 +132,15 @@ def build_claims(found: list[FoundClaim], sources: list[Source]) -> list[Claim]:
 def research(state: RunState, llm: LLM, tools: dict) -> dict:
     """Plan, read sources in a loop, and return the claims."""
     checks = "\n".join(f"- {i}: {check}" for i, check in CHECKS.items())
+    # These rules have no formula, so somebody has to read the text.
+    flags = "\n".join(
+        f"- {r.rule_id}: {r.description}" for r in load_rules().values() if not r.formula
+    )
     task = (
         f"Request: {state.request}\n\n{RULES}\n\n"
-        f"Checks to cover:\n{checks}\n\nTools:\n{describe_tools(tools)}"
+        f"Checks to cover:\n{checks}\n\n"
+        f"Red flags to look for. Make a claim only if a source shows one:\n{flags}\n\n"
+        f"Tools:\n{describe_tools(tools)}"
     )
     plan = llm.ask("researcher", f"{task}\n\nList the checks to do.", Plan).checks
 
@@ -155,6 +154,7 @@ def research(state: RunState, llm: LLM, tools: dict) -> dict:
                 "claims": build_claims(step.claims, sources),
                 "tool_calls": tool_calls,
                 "documents_read": list_read(sources),
+                "sources": sources,
             }
         prompt += "\n\n" + run_tool(step.tool_call, tools, sources)
 
@@ -163,5 +163,6 @@ def research(state: RunState, llm: LLM, tools: dict) -> dict:
         "plan": plan,
         "claims": build_claims(answer.claims, sources),
         "tool_calls": MAX_TOOL_CALLS,
+        "sources": sources,
         "documents_read": list_read(sources),
     }

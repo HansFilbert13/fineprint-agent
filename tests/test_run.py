@@ -3,6 +3,7 @@ import json
 import pytest
 from fakes import FAKE_TOOLS, FakeLLM
 
+from fineprint.agent.ratios import Figures
 from fineprint.agent.researcher import FoundClaim, FoundQuote, NextStep, Plan, ToolCall
 from fineprint.agent.run import CreditReview, run
 from fineprint.agent.skeptic import Review
@@ -22,6 +23,7 @@ def make_llm():
         {
             "researcher": [Plan(checks=["Compare revenue"]), READ, NextStep(claims=[CLAIM])],
             "skeptic": [Review(reason="Only the borrower says so", verdict="partly_supports")],
+            "accountant": [Figures()],
             "writer": [
                 Draft(
                     type="question",
@@ -71,12 +73,13 @@ def test_every_step_is_in_the_log(tmp_path):
         "tool",
         "llm",  # claims
         "llm",  # skeptic
+        "llm",  # figures
         "waiting_for_human",
         "decisions",
         "finished",
     ]
     assert events[3]["arguments"] == {"doc_id": "loan-application", "page": 1}
-    assert events[7]["decisions"] == {"c1": "rejected"}
+    assert events[8]["decisions"] == {"c1": "rejected"}
 
 
 def test_errors_are_logged_before_the_run_stops(tmp_path):

@@ -72,6 +72,24 @@ def choose_type(claim: Claim, draft: Draft, rules: dict[str, Rule]) -> DraftType
     return draft.type
 
 
+def rule_finding(claim: Claim, rule: Rule, state: RunState) -> Finding:
+    """Write a red flag finding in code. The LLM is not needed."""
+    # This rule's description is a list of instructions, not an explanation.
+    reason = "" if rule.rule_id == "significant_change" else f" {rule.description}"
+    return Finding(
+        finding_id=f"f-{claim.claim_id}",
+        type="red_flag",
+        title=claim.text.split(":")[0].split(".")[0],
+        explanation=claim.text + reason,
+        severity=rule.severity or DEFAULT_SEVERITY,
+        status=claim.status,
+        citations=[e.citation for e in claim.evidence],
+        documents_searched=state.documents_read,
+        follow_up="Please explain this result and what you are doing about it.",
+        check_id=rule.rule_id,
+    )
+
+
 def write(state: RunState, llm: LLM) -> dict:
     """Write a finding for each confirmed claim that has an issue."""
     rules = load_rules()
@@ -82,6 +100,9 @@ def write(state: RunState, llm: LLM) -> dict:
     findings = []
     for claim in state.claims:
         if claim.human_decision != "confirmed":
+            continue
+        if claim.rule_id:
+            findings.append(rule_finding(claim, rules[claim.rule_id], state))
             continue
         shown = describe_claim(claim)
         prompt = f"{RULES}\n\nChecks and rules:\n{options}\n\n{shown}"

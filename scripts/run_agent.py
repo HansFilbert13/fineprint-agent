@@ -1,6 +1,6 @@
 """Run the real agent on the borrower. Needs Ollama running."""
 from fineprint import config
-from fineprint.agent.run import run
+from fineprint.agent.run import CreditReview
 from fineprint.agent.state import Claim, Decision
 
 config.UPLOAD_DIR = config.ROOT / "data" / "eval" / "package"
@@ -12,7 +12,8 @@ def ask_human(claims: list[Claim]) -> dict[str, Decision]:
     for claim in claims:
         print(f"\n{claim.claim_id}: {claim.text}")
         print(f"  Label: {claim.status}")
-        print(f"  Skeptic: {claim.skeptic_verdict} - {claim.skeptic_note}")
+        if claim.skeptic_verdict:
+            print(f"  Skeptic: {claim.skeptic_verdict} - {claim.skeptic_note}")
         for e in claim.evidence:
             side = "for" if e.supports else "against"
             print(f'  {side}: "{e.citation.quote}" ({e.citation.source_id} {e.citation.locator})')
@@ -23,11 +24,17 @@ def ask_human(claims: list[Claim]) -> dict[str, Decision]:
 
 
 print(f"Running {config.LLM_MODEL}. This can take several minutes...")
-findings = run("Check this loan application before we lend.", ask_human)
+review = CreditReview()
+waiting = review.start("Check this loan application before we lend.")
+while waiting:
+    waiting = review.decide(ask_human(waiting))
 
-print(f"\n{len(findings)} findings")
-for f in findings:
+print(f"\n{len(review.findings)} findings")
+for f in review.findings:
     print(f"\n[{f.severity}] {f.title} ({f.type}, {f.check_id or 'no check'})")
     print(f"  {f.explanation}")
     print(f"  Ask the borrower: {f.follow_up}")
+print("\nNot checked:")
+for name, reason in review.not_checked.items():
+    print(f"  {name}: {reason}")
 print(f"\nLog files are in {config.RUN_DIR}")
