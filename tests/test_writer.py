@@ -75,3 +75,9 @@ def test_high_severity_comes_first():
     claims = [make_claim("c1"), make_claim("c2")]
     findings = run(claims, draft(), draft(check_id="going_concern_doubt"))
     assert [f.severity for f in findings] == ["high", "medium"]
+
+
+def test_check_severity_is_used():
+    claim = make_claim(status="contradicted")
+    finding = run([claim], draft(type="contradiction", check_id="C05"))[0]
+    assert finding.severity == "high"  # from CHECK_SEVERITY

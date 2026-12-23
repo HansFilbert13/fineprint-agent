@@ -13,7 +13,7 @@ from fineprint.agent.llm import LLM
 from fineprint.agent.state import Claim, RunState
 from fineprint.contract import Finding, FindingType, Rule, Severity
 from fineprint.tools.finance import load_rules
-from fineprint.agent.checks import CHECKS
+from fineprint.agent.checks import CHECK_SEVERITY, CHECKS
 
 # Used until every check has its own severity (issue #4).
 DEFAULT_SEVERITY: Severity = "medium"
@@ -105,7 +105,7 @@ def write(state: RunState, llm: LLM) -> dict:
                 type=finding_type,
                 title=title,
                 explanation=explanation,
-                severity=(rule.severity if rule else None) or DEFAULT_SEVERITY,
+                severity=(rule.severity if rule else CHECK_SEVERITY.get(check_id or "")) or DEFAULT_SEVERITY,
                 status=claim.status,
                 citations=[e.citation for e in claim.evidence],
                 documents_searched=state.documents_read,
