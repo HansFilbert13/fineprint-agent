@@ -34,12 +34,14 @@ class TracedLLM:
 
     def ask(self, role: str, prompt: str, reply_type: type[Reply]) -> Reply:
         start = time.time()
+        print(f"  {role} is working...", end=" ", flush=True)
         try:
             reply = self.llm.ask(role, prompt, reply_type)
         except Exception as error:
             self.trace.add("llm_error", role=role, error=str(error))
             raise
         seconds = round(time.time() - start, 1)
+        print(f"{seconds}s", flush=True)
         self.trace.add("llm", role=role, seconds=seconds, reply=reply)
         return reply
 

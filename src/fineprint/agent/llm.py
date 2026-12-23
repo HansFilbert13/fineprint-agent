@@ -24,14 +24,17 @@ class ChatLLM:
                 base_url=config.LLM_BASE_URL,
                 api_key=config.LLM_API_KEY,
                 timeout=300,
+                max_retries=0,
             )
         self.client = client
 
     def ask(self, role: str, prompt: str, reply_type: type[Reply]) -> Reply:
         schema = reply_type.model_json_schema()
+        extra = {"reasoning_effort": config.LLM_REASONING} if config.LLM_REASONING else {}
         response = self.client.chat.completions.create(
             model=config.LLM_MODEL,
             temperature=0,
+            extra_body=extra,
             messages=[
                 {
                     "role": "system",

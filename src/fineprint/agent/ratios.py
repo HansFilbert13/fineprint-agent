@@ -148,7 +148,10 @@ def check_ratios(state: RunState, llm: LLM) -> dict:
             for i, s in enumerate(sources, start=1)
         )
         prompt = f"{RULES}\n\nFigures to find: {', '.join(names)}\n\n{pages}"
-        reply = llm.ask("accountant", prompt, Figures)
+        try:
+            reply = llm.ask("accountant", prompt, Figures)
+        except Exception as error:  # Keep the other claims if this step fails.
+            return {"not_checked": {"red flag rules": f"the model failed: {error}"}}
 
     values, evidence = check_figures(reply, sources, names)
     answer = run_rules(values)

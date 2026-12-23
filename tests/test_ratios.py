@@ -89,3 +89,13 @@ def test_writer_makes_the_finding_without_the_llm():
     assert finding.check_id == "current_ratio_low"
     assert finding.title == "Low current ratio"
     assert "0.41" in finding.explanation
+
+
+def test_a_failed_reply_does_not_stop_the_run():
+    class BrokenLLM:
+        def ask(self, role, prompt, reply_type):
+            raise TimeoutError("Request timed out.")
+
+    result = check_ratios(RunState(request="x", sources=[source()]), BrokenLLM())
+    assert "claims" not in result  # the Researcher's claims stay as they were
+    assert "timed out" in result["not_checked"]["red flag rules"]
