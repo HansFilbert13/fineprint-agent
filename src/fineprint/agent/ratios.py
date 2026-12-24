@@ -289,6 +289,10 @@ def check_ratios(state: RunState, llm: LLM) -> dict:
         except Exception as error:  # Keep the other claims if this step fails.
             return {"not_checked": {"red flag rules": f"the model failed: {error}"}}
 
+    if not values:
+        reason = "no figures could be read from the uploaded documents. Please upload the audited annual report."
+        return {"claims": state.claims, "passed": {}, "not_checked": {"red flag rules": reason}}
+
     note = ""
     if months[0] != months[1]:
         note = f" Income and cash flow figures are adjusted to 12 months (periods of {months[0]} and {months[1]} months)."

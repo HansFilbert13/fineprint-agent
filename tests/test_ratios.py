@@ -83,7 +83,7 @@ def test_nothing_read_means_nothing_checked():
     state = RunState(request="Check ABC Ltd")
     result = check_ratios(state, FakeLLM({}))
     assert result["claims"] == []
-    assert "gearing_high" in result["not_checked"]
+    assert "red flag rules" in result["not_checked"]
 
 
 def test_writer_makes_the_finding_without_the_llm():
@@ -167,3 +167,9 @@ def test_the_unit_is_read_from_the_page():
 
     assert find_unit([source(text="2026 2025 HK$’000 HK$’000")]) == "HK$'000"
     assert find_unit([source(text="Inventory 41,000")]) == ""
+
+
+def test_no_figures_gives_one_warning():
+    result = run()
+    assert list(result["not_checked"]) == ["red flag rules"]
+    assert "audited annual report" in result["not_checked"]["red flag rules"]

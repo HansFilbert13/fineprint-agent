@@ -30,7 +30,9 @@ Choose one type:
 - question: we cannot tell, so the bank should ask the borrower
 - no_issue: the claim is fine and needs no finding
 
-Set check_id to the matching check or rule, or leave it empty.
+Set check_id only if the claim is about this borrower and that exact topic.
+Otherwise leave it empty.
+Do not name people or companies that have no link to the borrower.
 In follow_up, write one question for the borrower."""
 
 
