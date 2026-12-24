@@ -16,16 +16,16 @@
   inputs: [total_borrowings, total_equity]
   threshold: "> 0.5"
   severity: medium
-  source: "The Open University, OpenLearn, Financial statement analysis and interpretation, section 5.3.3 Gearing ratio: highly geared above 50%."
+  source: "S&P Ratings business and financial risk matrix (an older table): debt to capital of 50% to 60% is aggressive, above 60% is highly leveraged. A rating guide, not a lending limit."
 
 - rule_id: interest_cover_low
   title: Low interest cover
-  description: Operating profit covers interest expense less than 1.5 times, leaving little room for a fall in profit.
+  description: Operating profit covers interest expense less than 1.5 times, leaving little room for a fall in profit or a rise in interest rates.
   formula: "ebit / interest_expense"
   inputs: [ebit, interest_expense]
   threshold: "< 1.5"
   severity: medium
-  source: "Damodaran, NYU Stern, ratings table for smaller non-financial service companies (data as of January 2017): cover below 1.5 maps to CCC or lower."
+  source: "Damodaran, NYU Stern, ratings table for large non-financial companies (data as of January 2026): cover below 1.5 maps to B- or lower. US companies, so a guide only."
 
 - rule_id: cash_conversion_weak
   title: Weak cash conversion
@@ -34,7 +34,7 @@
   inputs: [operating_cash_flow, net_profit]
   threshold: "< 1.0"
   severity: medium
-  source: "Princeton Review, FSA accounting warning signs (CFA prep): operating cash flow to net income below 1 or falling."
+  source: "Piotroski (2000), Value Investing: operating cash flow below profit is a bad signal."
 
 - rule_id: receivables_outpacing_revenue
   title: Receivables outpacing revenue
@@ -65,7 +65,7 @@
 
 - rule_id: going_concern_doubt
   title: Going concern doubt
-  description: The auditor or the notes report a material uncertainty about the company continuing as a going concern.
+  description: The auditor or the notes report a material uncertainty about the company continuing as a going concern, or give no opinion because of it. Say so if it was also reported last year.
   threshold: null
   severity: high
   source: "HKSA 570, Going Concern."
@@ -99,3 +99,213 @@
   threshold: "> 0.15"
   severity: medium
   source: "US GAO Financial Audit Manual (GAO-04-1015G), section 225: gives 15 percent of the prior-year balance as an example parameter. An audit example, not a lending limit."
+
+# ---- Can the borrower repay? ----
+
+- rule_id: dscr_low
+  title: Weak debt service cover
+  description: Yearly earnings before interest, tax and depreciation do not comfortably cover the principal and interest due in the coming year, including the new loan.
+  formula: "(ebit + depreciation_amortisation) / debt_service"
+  inputs: [ebit, depreciation_amortisation, debt_service]
+  threshold: "< 1.15"
+  severity: high
+  source: "US Small Business Administration, SOP 50 10 8.1: minimum 1.15 for standard 7(a) loans. A US benchmark, not a Hong Kong rule."
+
+- rule_id: gearing_after_loan_high
+  title: High gearing after the new loan
+  description: The new loan would take borrowings above half of borrowings plus equity.
+  formula: "borrowings_after_loan / (borrowings_after_loan + total_equity)"
+  inputs: [borrowings_after_loan, total_equity]
+  threshold: "> 0.5"
+  severity: medium
+  source: "S&P Ratings business and financial risk matrix (an older table): debt to capital of 50% to 60% is aggressive. A rating guide, not a lending limit."
+
+- rule_id: interest_not_covered
+  title: Interest not covered
+  description: Operating profit is less than the interest expense, so the business cannot pay its interest from operations.
+  formula: "ebit / interest_expense"
+  inputs: [ebit, interest_expense]
+  threshold: "< 1.0"
+  severity: high
+  source: "IMF Country Report 26/114 (May 2026), Hong Kong SAR: a listed firm is at viability risk when EBIT is less than net interest expense. We use total interest expense."
+
+- rule_id: debt_to_ebitda_high
+  title: Debt high against earnings
+  description: Borrowings are more than five years of earnings before interest, tax and depreciation.
+  formula: "total_borrowings / (ebit + depreciation_amortisation)"
+  inputs: [total_borrowings, ebit, depreciation_amortisation]
+  threshold: "> 5"
+  severity: medium
+  source: "S&P Ratings corporate methodology: debt to EBITDA above 5 is highly leveraged. A rating guide, not a lending limit."
+
+- rule_id: ffo_to_debt_low
+  title: Cash earnings low against debt
+  description: Cash earnings after interest and tax are small relative to borrowings, so the debt would take many years to repay.
+  formula: "(ebit + depreciation_amortisation - interest_paid - tax_paid) / total_borrowings"
+  inputs: [ebit, depreciation_amortisation, interest_paid, tax_paid, total_borrowings]
+  threshold: "< 0.12"
+  severity: medium
+  source: "S&P Ratings corporate methodology: funds from operations to debt below 12% is highly leveraged. This is a simplified version of its measure."
+
+# ---- Profit and accounts ----
+
+- rule_id: loss_latest_year
+  title: Loss in the latest year
+  description: The borrower made a net loss, so there is no profit to repay a loan from.
+  formula: "net_profit"
+  inputs: [net_profit]
+  threshold: "< 0"
+  severity: high
+  source: "Piotroski (2000), Value Investing: a return on assets of zero or less is a bad signal. HKSA 570 lists substantial operating losses as a going concern warning."
+
+- rule_id: gross_margin_falling
+  title: Gross margin falling
+  description: Less of each sale is left after direct costs than last year. Any fall counts, so treat a small one as a question.
+  formula: "gross_profit / revenue - prior_gross_profit / prior_revenue"
+  inputs: [gross_profit, revenue, prior_gross_profit, prior_revenue]
+  threshold: "< 0"
+  severity: low
+  source: "Piotroski (2000), Value Investing: a gross margin that did not improve is a bad signal."
+
+- rule_id: accounts_do_not_balance
+  title: Accounts do not balance
+  description: Total assets should equal total liabilities plus total equity. A gap can mean a changed figure, a missing row or a reading mistake, so check the original accounts.
+  formula: "abs(total_assets - total_liabilities - total_equity)"
+  inputs: [total_assets, total_liabilities, total_equity]
+  threshold: "> 2"
+  severity: high
+  source: "The accounting equation. The 2 only allows for rounding in printed figures."
+
+# ---- Reliance on one customer ----
+
+- rule_id: customer_concentration
+  title: Reliance on a major customer
+  description: One customer gives 10% or more of revenue, so losing it would hurt.
+  formula: "largest_customer_percent / 100"
+  inputs: [largest_customer_percent]
+  threshold: ">= 0.10"
+  severity: medium
+  source: "HKFRS 8 paragraph 34: a customer giving 10% or more of revenue must be disclosed. A disclosure level, not a lending limit."
+
+- rule_id: customer_dependence
+  title: Dependence on one customer
+  description: One customer gives half of revenue or more, so the borrower would probably fail if that customer did.
+  formula: "largest_customer_percent / 100"
+  inputs: [largest_customer_percent]
+  threshold: ">= 0.50"
+  severity: high
+  source: "HKMA Supervisory Policy Manual CR-G-8 (December 2025): 50% or more of gross receipts from one party is a sign of economic dependence. Borrowed from bank exposure rules."
+
+# ---- Found by reading, not by a formula ----
+
+- rule_id: different_companies
+  title: Documents name different companies
+  description: The uploaded documents name different companies, so one may belong to another borrower.
+  threshold: null
+  severity: high
+  source: "HKMA Supervisory Policy Manual CR-G-1: lenders need a firm understanding of who the borrower is."
+
+- rule_id: repayment_source_unclear
+  title: Loan purpose or repayment source unclear
+  description: The application does not say how the loan will be repaid, gives only a vague purpose, uses the loan to repay other debt, or the purpose or term does not fit the business. Quote the loan request.
+  threshold: null
+  severity: medium
+  source: "HKMA Supervisory Policy Manual CR-G-1: lenders need to understand the purpose of the credit and its source of repayment."
+
+- rule_id: loan_terms_breached
+  title: Missed payment or broken loan terms
+  description: The borrower missed a payment, broke a loan covenant, or needed a waiver or a rescheduling from a lender.
+  threshold: null
+  severity: high
+  source: "HKSA 570 going concern examples: failing to meet debt repayments or covenants. HKMA: loans overdue more than 3 months are generally at least substandard."
+
+- rule_id: refinancing_risk
+  title: Depends on lenders renewing loans
+  description: The borrower relies on loans being renewed or new funding being found to pay debts that fall due soon.
+  threshold: null
+  severity: medium
+  source: "HKSA 570 going concern examples: borrowings near maturity without realistic prospects of renewal or repayment."
+
+- rule_id: contingent_liabilities
+  title: Contingent liabilities
+  description: The accounts disclose a lawsuit, claim, tax dispute, or a guarantee for another party that may have to be paid.
+  threshold: null
+  severity: medium
+  source: "HKAS 37 paragraph 86: contingent liabilities must be disclosed. HKSA 570 lists pending litigation as a going concern example."
+
+- rule_id: third_party_loans
+  title: Money lent or advanced to others
+  description: Loans, advances, deposits or prepayments to other parties that are unsecured, interest free, repeatedly extended, or have no clear business reason.
+  threshold: null
+  severity: medium
+  source: "SFC and AFRC joint statement (July 2023) on loans, advances and prepayments made by listed issuers."
+
+- rule_id: profit_quality_weak
+  title: Profit relies on unusual items
+  description: Profit depends on one-off gains, property revaluation, asset sales or government grants, or is lifted by recording costs or interest as assets.
+  threshold: null
+  severity: medium
+  source: "HKAS 1 paragraph 98: disposals and similar items are disclosed separately. HKAS 23 paragraph 26: interest added to assets is disclosed."
+
+- rule_id: asset_values_weak
+  title: Asset values falling or uncertain
+  description: Large write-downs or loss allowances on receivables, inventory, goodwill or investments, or many receivables long past due.
+  threshold: null
+  severity: medium
+  source: "HKSA 570 going concern examples: significant deterioration in the value of assets that generate cash."
+
+- rule_id: restricted_cash
+  title: Cash the group cannot freely use
+  description: Part of the cash is pledged, restricted or held where the group cannot use it.
+  threshold: null
+  severity: medium
+  source: "HKAS 7 paragraph 48: significant cash that the group cannot use must be disclosed."
+
+- rule_id: accounts_restated
+  title: Earlier figures were changed
+  description: Last year's figures were restated to correct an error, or a changed accounting policy moved the results.
+  threshold: null
+  severity: medium
+  source: "HKAS 8 paragraph 49: corrected errors from earlier years must be disclosed."
+
+- rule_id: accounts_old_or_unaudited
+  title: Accounts are old or not audited
+  description: The financial statements are unaudited, or a newer year or half year should already be available.
+  threshold: null
+  severity: medium
+  source: "HKMA Supervisory Policy Manual CR-G-1: approval should rest on reliable, up-to-date information."
+
+- rule_id: ownership_or_management_change
+  title: Auditor, key people or owner changed
+  description: The auditor, finance chief or chief executive left, or the controlling shareholder sold or pledged shares.
+  threshold: null
+  severity: medium
+  source: "HKEX Main Board Listing Rules 13.17 (pledged shares) and 13.51(4) (change of auditor). HKSA 570 lists loss of key management."
+
+- rule_id: supplier_or_market_dependence
+  title: Depends on one supplier or market
+  description: The business relies on one main supplier, licence, country or currency. Do not use this for customers.
+  threshold: null
+  severity: medium
+  source: "HKSA 570 going concern examples: loss of a major market, licence or principal supplier, and exposure to volatile markets."
+
+- rule_id: related_party_trading
+  title: Large trading with related parties
+  description: A large part of sales or purchases is with related parties, so prices may not be normal market prices.
+  threshold: null
+  severity: medium
+  source: "HKAS 24 paragraph 18: transactions with related parties must be disclosed."
+
+- rule_id: future_commitments
+  title: Large payments already promised
+  description: The notes show large future payments already agreed, such as buying property or equipment, or leases.
+  threshold: null
+  severity: low
+  source: "HKAS 16 paragraph 74(c): contractual commitments to buy property, plant and equipment must be disclosed."
+
+- rule_id: auditor_warning
+  title: Auditor points out a concern
+  description: The auditor's report has an emphasis of matter or other matter paragraph about something other than going concern.
+  threshold: null
+  severity: medium
+  source: "HKSA 706, Emphasis of Matter Paragraphs and Other Matter Paragraphs in the Independent Auditor's Report."

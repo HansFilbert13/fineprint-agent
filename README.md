@@ -35,6 +35,8 @@ pip install -e ".[dev]"
 pytest
 ```
 
+Optional: to read scanned pages, install Tesseract (`brew install tesseract tesseract-lang` on a Mac). Without it, a scanned page is reported and not read.
+
 Four test files pass today (contract, calculate, allowlist, tool registry). The other tools raise `NotImplementedError` until their owner builds them.
 
 ## Rules for everyone

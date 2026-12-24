@@ -33,7 +33,16 @@ def test_tolerance_can_be_changed():
 
 
 def test_different_units_are_not_compared():
-    assert not compare_numbers(184, 184000, "HKD millions FY2025", UNIT).ok
+    for other in ("USD thousands FY2025", "HKD thousands FY2024", "HKD FY2025", "thousands"):
+        assert not compare_numbers(184000, 184000, other, UNIT).ok, other
+
+
+def test_the_same_unit_can_be_written_in_many_ways():
+    for amount, unit in (
+        (184000, "HK$'000 FY2025"), (184000, "2025 千港元"), (184, "HKD millions FY2025"), (184, "2025 百萬港元"),
+    ):
+        assert compare_numbers(amount, 184000, unit, UNIT).data == {"difference": 0.0, "mismatch": False}, unit
+    assert compare_numbers(212, 184000, "HKD millions FY2025", UNIT).data["mismatch"]
 
 
 @pytest.mark.parametrize("claimed, tolerance", [(float("nan"), 0.01), (100, -1)])

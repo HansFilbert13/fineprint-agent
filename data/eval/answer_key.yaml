@@ -59,11 +59,28 @@ expected_rule_flags:
   - {rule_id: significant_change, item: receivables, value: 0.306}
   - {rule_id: significant_change, item: inventory, value: 0.281}
   - {rule_id: significant_change, item: total_borrowings, value: 0.199}
+  - {rule_id: dscr_low, value: 0.105}
+  - {rule_id: debt_to_ebitda_high, value: 9.57}
+  - {rule_id: ffo_to_debt_low, value: 0.043}
+  - {rule_id: gross_margin_falling, value: -0.01}
+  - {rule_id: customer_concentration, value: 0.3}
+
+# True, but a matter of judgement. They do not count for or against the agent.
+optional_rule_flags:
+  - {rule_id: refinancing_risk}          # expects bank facilities to be renewed
+  - {rule_id: repayment_source_unclear}  # says working capital, not how it repays
+  - {rule_id: third_party_loans}         # unsecured, interest-free advance
 
 # These must not be flagged.
 should_not_flag:
   - {rule_id: receivables_outpacing_revenue, value: 1.419}
   - {rule_id: audit_opinion_modified}
+  - {rule_id: loss_latest_year}
+  - {rule_id: interest_not_covered}
+  - {rule_id: customer_dependence}
+  - {rule_id: gearing_after_loan_high}  # gearing_high already says it
+  - {rule_id: accounts_do_not_balance}
+  - {rule_id: different_companies}
   - {rule_id: significant_change, item: revenue, value: 0.08}
   - {rule_id: significant_change, item: gross_profit, value: 0.124}
   - {rule_id: significant_change, item: total_equity, value: 0.031}

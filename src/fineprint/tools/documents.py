@@ -8,11 +8,18 @@ page-accurate citations, and has tests in tests/test_documents.py.
 Libraries: pdfplumber for PDF, python-docx for Word, openpyxl for Excel. They are
 imported only when a file is opened, so other areas can run tests without them.
 
-Word files do not store page numbers, so a Word file counts as one page. In an
-Excel file each sheet is a page, and a long sheet is a new page every 200 rows.
+Word files do not store page numbers, so a Word or text file is a new page every
+6,000 characters. In an Excel file each sheet is a page, and a long sheet or a
+.csv file is a new page every 200 rows.
+
+A scanned page is read with Tesseract if that program is installed. Reading hard
+PDF pages (scans, sideways text, hidden text, columns) is in pdf_pages.py.
 """
 from __future__ import annotations
 
+import csv
+import hashlib
+import io
 import re
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
@@ -31,10 +38,15 @@ from fineprint.contract import (
     failure,
     success,
 )
+from fineprint.tools.wording import other_wordings
 
-KINDS = {".pdf": "pdf", ".docx": "docx", ".txt": "txt", ".xlsx": "xlsx", ".xlsm": "xlsx"}
+KINDS = {
+    ".pdf": "pdf", ".docx": "docx", ".txt": "txt", ".csv": "txt", ".xlsx": "xlsx", ".xlsm": "xlsx",
+}
 OLD_EXCEL = (".xls", ".xlsb")  # we cannot read these, so they are listed with 0 pages
 SHEET_ROWS = 200  # rows of a sheet in one page
+PART_SIZE = 6000  # characters of a Word or text file in one page
+SMALL_FILE = 500  # bytes. Smaller files are not compared, because reading one twice costs nothing
 QUOTE_LIMIT = 400  # same cap as Citation.quote
 QUERY_LIMIT = 200
 MAX_HITS = 50
@@ -47,28 +59,201 @@ class OldExcelFile(Exception):
 
 
 def _files() -> dict[str, Path]:
-    """Return {doc_id: path}. The doc_id is the file name."""
+    """Return {doc_id: path}. The doc_id is the file name. Copies are left out."""
     if not config.UPLOAD_DIR.is_dir():
         return {}
-    return {
+    found = {
         p.name: p
         for p in sorted(config.UPLOAD_DIR.iterdir())
         if p.is_file() and p.suffix.lower() in (*KINDS, *OLD_EXCEL) and not p.name.startswith(("~$", "."))
     }
+    copies = _copies(found)
+    return {name: path for name, path in found.items() if name not in copies}
 
 
-def _docx_text(path: Path) -> str:
-    """Paragraphs and tables in reading order. Table cells are split by ' | '."""
+@lru_cache(maxsize=256)
+def _fingerprint(path: Path, modified: int) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _copies(found: dict[str, Path]) -> dict[str, str]:
+    """Files with exactly the same content as another: {copy: the one we read}."""
+    sizes: dict[int, list[str]] = {}
+    for name, path in found.items():
+        if (size := path.stat().st_size) >= SMALL_FILE:
+            sizes.setdefault(size, []).append(name)
+    first: dict[str, str] = {}
+    copies = {}
+    for names in sizes.values():
+        for name in names if len(names) > 1 else []:
+            mark = _fingerprint(found[name], found[name].stat().st_mtime_ns)
+            if mark in first:
+                copies[name] = first[mark]
+            else:
+                first[mark] = name
+    return copies
+
+
+def ignored_files() -> dict[str, str]:
+    """Everything in the upload folder that is not read, and why: {name: reason}."""
+    if not config.UPLOAD_DIR.is_dir():
+        return {}
+    readable = _files()
+    every = {p.name: p for p in sorted(config.UPLOAD_DIR.iterdir()) if not p.name.startswith(("~$", "."))}
+    copies = _copies({
+        n: p for n, p in every.items() if p.is_file() and p.suffix.lower() in (*KINDS, *OLD_EXCEL)
+    })
+    reasons = {}
+    for name, path in every.items():
+        if path.is_dir():
+            if any(inside.is_file() for inside in path.rglob("*")):
+                reasons[name] = "files inside a folder are not read. Move them next to the other files"
+        elif name in copies:
+            reasons[name] = f"it is an exact copy of {copies[name]}, so it was read once"
+        elif name not in readable:
+            reasons[name] = "this type cannot be read. Send a PDF, Word (.docx), Excel (.xlsx), .csv or .txt file"
+    return reasons
+
+
+def _find_file(doc_id: str) -> tuple[str, Path] | None:
+    """The file for a doc_id. Forgives capitals and a missing .pdf if only one file fits."""
+    files = _files()
+    if doc_id in files:
+        return doc_id, files[doc_id]
+    wanted = str(doc_id).strip().casefold()
+    for name_of in (lambda p: p.name.casefold(), lambda p: p.stem.casefold()):
+        fits = [(name, path) for name, path in files.items() if name_of(path) == wanted]
+        if len(fits) == 1:
+            return fits[0]
+    return None
+
+
+def _page_number(page) -> int | None:
+    """LLMs also write a page as "4", 4.0 or "p.4"."""
+    match = re.fullmatch(r"(?:p\.?|page)?\s*(-?\d+)(?:\.0)?", str(page).strip().lower())
+    return int(match.group(1)) if match else None
+
+
+# ------------------------------ Word and text files ------------------------------
+
+_W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+_FALLBACK = "{http://schemas.openxmlformats.org/markup-compatibility/2006}Fallback"  # a second copy of a text box
+
+
+def _word_text(element) -> str:
+    """All words in one part of a Word file, with tracked changes and text boxes.
+
+    python-docx leaves out words that were added with tracked changes. Deleted
+    words are shown too, and marked, because a lender may want to know.
+    """
+    pieces: list[str] = []
+    deleted: list[str] = []
+
+    def walk(node) -> None:
+        if node.tag == _FALLBACK:
+            return
+        if node.tag == f"{_W}t":
+            pieces.append(node.text or "")
+        elif node.tag == f"{_W}delText":
+            deleted.append(node.text or "")
+        elif node.tag == f"{_W}tab":
+            pieces.append("\t")
+        elif node.tag in (f"{_W}br", f"{_W}cr"):
+            pieces.append("\n")
+        for child in node:
+            walk(child)
+            if child.tag == f"{_W}p" and node.tag != f"{_W}body":
+                pieces.append("\n")  # paragraphs inside a cell, box or footnote
+
+    walk(element)
+    text = "".join(pieces).rstrip("\n")
+    if "".join(deleted).strip():
+        text += f" [deleted with tracked changes: {''.join(deleted).strip()}]"
+    return text
+
+
+class _Block(NamedTuple):
+    text: str
+    rows: list[list[str]] | None  # set if this is a table
+
+
+def _word_blocks(path: Path) -> list[_Block]:
+    """Paragraphs and tables in reading order, then headers, footnotes and comments."""
     import docx
     from docx.table import Table as DocxTable
 
-    lines: list[str] = []
-    for block in docx.Document(str(path)).iter_inner_content():
-        if isinstance(block, DocxTable):
-            lines += [" | ".join(cell.text for cell in row.cells) for row in block.rows]
-        else:
-            lines.append(block.text)
-    return "\n".join(lines)
+    document = docx.Document(str(path))
+    blocks: list[_Block] = []
+    for block in document.iter_inner_content():
+        if not isinstance(block, DocxTable):
+            blocks.append(_Block(_word_text(block._p), None))
+            continue
+        rows, size = [], 0
+        for row in block.rows:
+            cells = [_word_text(cell._tc) for cell in row.cells]
+            line = " | ".join(cells)
+            if rows and size + len(line) > PART_SIZE:  # a very long table
+                blocks.append(_Block("\n".join(" | ".join(r) for r in rows), rows))
+                rows, size = [], 0
+            rows.append(cells)
+            size += len(line)
+        blocks.append(_Block("\n".join(" | ".join(r) for r in rows), rows))
+
+    extra: list[str] = []
+    for section in document.sections:
+        for name, part in (("Header", section.header), ("Footer", section.footer)):
+            if not part.is_linked_to_previous:
+                extra.append(f"{name}: {' '.join(_word_text(part._element).split())}")
+    for relation in document.part.rels.values():
+        for kind, tag, name in (("/footnotes", "footnote", "Footnote"), ("/comments", "comment", "Comment")):
+            if relation.reltype.endswith(kind) and not relation.is_external:
+                from lxml import etree
+
+                for note in etree.fromstring(relation.target_part.blob).iter(f"{_W}{tag}"):
+                    extra.append(f"{name}: {' '.join(_word_text(note).split())}")
+    blocks += [_Block(line, None) for line in dict.fromkeys(extra) if not line.endswith(": ")]
+    return blocks
+
+
+def _decode(raw: bytes) -> str:
+    """Text files do not say how they are written. Try UTF-8, then Chinese, then Windows."""
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return raw.decode("utf-16", errors="replace")
+    for encoding in ("utf-8-sig", "big5hkscs", "gb18030"):
+        try:
+            return raw.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return raw.decode("cp1252", errors="replace")
+
+
+def _text_blocks(path: Path) -> list[_Block]:
+    return [_Block(line, None) for line in _decode(path.read_bytes()).splitlines()]
+
+
+@lru_cache(maxsize=16)
+def _parts(path: Path, modified: int) -> tuple[tuple[_Block, ...], ...]:
+    """The pages of a Word, text or .csv file. There is always at least one."""
+    if path.suffix.lower() == ".csv":
+        rows = [[c.strip() for c in row] for row in csv.reader(io.StringIO(_decode(path.read_bytes())))]
+        rows = [row for row in rows if any(row)]
+        groups = [rows[n : n + SHEET_ROWS] for n in range(0, len(rows), SHEET_ROWS)] or [[]]
+        return tuple((_Block("\n".join(" | ".join(r) for r in group), group),) for group in groups)
+
+    blocks = _word_blocks(path) if path.suffix.lower() == ".docx" else _text_blocks(path)
+    parts: list[list[_Block]] = [[]]
+    size = 0
+    for block in blocks:
+        pieces = [block]
+        if block.rows is None and len(block.text) > PART_SIZE:  # one endless paragraph
+            pieces = [_Block(piece, None) for piece in re.findall(r"(?s).{1,%d}(?:\s|$)|\S{%d,}" % (PART_SIZE, PART_SIZE), block.text)]
+        for piece in pieces:
+            if size and size + len(piece.text) > PART_SIZE:
+                parts.append([])
+                size = 0
+            parts[-1].append(piece)
+            size += len(piece.text) + 1
+    return tuple(map(tuple, parts))
 
 
 # One piece of an Excel number format: a currency, "text" in quotes, a character
@@ -204,7 +389,7 @@ def _page_count(path: Path) -> int:
     if KINDS[path.suffix.lower()] == "xlsx":
         return len(_sheets(path, path.stat().st_mtime_ns))
     if path.suffix.lower() != ".pdf":
-        return 1
+        return len(_parts(path, path.stat().st_mtime_ns))
     import pdfplumber
 
     with pdfplumber.open(path) as pdf:
@@ -213,17 +398,18 @@ def _page_count(path: Path) -> int:
 
 def _page_text(path: Path, page: int) -> str:
     suffix = path.suffix.lower()
-    if suffix == ".docx":
-        return _docx_text(path)
-    if suffix == ".txt":
-        return path.read_text(encoding="utf-8", errors="replace")
+    modified = path.stat().st_mtime_ns
     if KINDS[suffix] == "xlsx":
-        sheet = _sheets(path, path.stat().st_mtime_ns)[page - 1]
+        sheet = _sheets(path, modified)[page - 1]
         return "\n".join([sheet.title, *map(_row_text, sheet.rows), *sheet.notes])
+    if suffix != ".pdf":
+        return "\n".join(block.text for block in _parts(path, modified)[page - 1])
     import pdfplumber
 
+    from fineprint.tools.pdf_pages import read_page
+
     with pdfplumber.open(path) as pdf:
-        return pdf.pages[page - 1].extract_text() or ""
+        return read_page(path, modified, pdf.pages[page - 1])
 
 
 def list_documents() -> ToolResult:
@@ -251,12 +437,18 @@ def list_documents() -> ToolResult:
 def get_page(doc_id: str, page: int) -> ToolResult:
     """Return the text of one page (1-based). data: str. One Citation for the page.
 
-    doc_id comes from list_documents. The Citation quotes the start of the page,
+    doc_id comes from list_documents. A text in square brackets, such as
+    [Hidden text on this page: ...], is a note about the page. The Citation quotes the start of the page,
     so replace the quote with the exact words when you cite a claim.
     """
-    path = _files().get(doc_id)
-    if path is None:
-        return failure(f"unknown doc_id '{doc_id}'. Call list_documents first")
+    found = _find_file(doc_id)
+    if found is None:
+        return failure(f"unknown doc_id '{doc_id}'. The files are: {', '.join(_files()) or 'none'}")
+    doc_id, path = found
+    number = _page_number(page)
+    if number is None:
+        return failure(f"page must be a number, not '{page}'")
+    page = number
     try:
         total = _page_count(path)
         if not 1 <= page <= total:
@@ -283,10 +475,12 @@ def _all_pages(path: Path, modified: int) -> tuple[tuple[str, ...], tuple[int, .
         return tuple(_page_text(path, n) for n in range(1, _page_count(path) + 1)), ()
     import pdfplumber
 
+    from fineprint.tools.pdf_pages import read_page
+
     texts, scans = [], []
     with pdfplumber.open(path) as pdf:
         for number, page in enumerate(pdf.pages, 1):
-            text = page.extract_text() or ""
+            text = read_page(path, modified, page)
             if not text.strip() and page.images:
                 scans.append(number)
             texts.append(text)
@@ -307,8 +501,10 @@ def _query_pattern(query: str) -> re.Pattern[str]:
         elif piece[:1].isdecimal():
             pattern += ",?".join(piece.replace(",", ""))
         else:
-            for letter in piece:
+            for n, letter in enumerate(piece):
                 same = next((marks for marks in LOOKALIKES if letter in marks), letter)
+                if n and letter.isalpha() and piece[n - 1].isalpha():
+                    pattern += r"(?:-\s+)?"  # a word split over two lines: borrow- ings
                 pattern += "[" + re.escape(same) + "]" if len(same) > 1 else re.escape(letter)
     before = r"(?<!\d)(?<!\d[.,])" if query[0].isdecimal() else ""
     after = r"(?!\d|[.,]\d)" if query[-1].isdecimal() else ""
@@ -338,7 +534,9 @@ def search_text(query: str, doc_id: str | None = None, max_hits: int = 10) -> To
     """Find a phrase in one document or all of them. data: list[SearchHit].
 
     Finds the exact phrase, so search for short wording such as "bank loans".
-    Any case works, and so do numbers with or without commas. Hits are shared
+    Any case works, and so do numbers with or without commas. If the phrase is
+    nowhere, other words for the same thing are tried, such as "borrowings" for
+    "loans" and 184,000 for "184 million". Check that a hit means what you need. Hits are shared
     out between documents. If you get max_hits results there may be more, so
     use a longer phrase or one doc_id. An empty list means the phrase is not in
     any text we could read. If some pages are scans or damaged, you get an
@@ -350,10 +548,26 @@ def search_text(query: str, doc_id: str | None = None, max_hits: int = 10) -> To
         return failure(f"query is too long. Use at most {QUERY_LIMIT} characters")
     files = _files()
     if doc_id is not None:
-        if doc_id not in files:
-            return failure(f"unknown doc_id '{doc_id}'. Call list_documents first")
-        files = {doc_id: files[doc_id]}
+        found = _find_file(doc_id)
+        if found is None:
+            return failure(f"unknown doc_id '{doc_id}'. The files are: {', '.join(files) or 'none'}")
+        files = dict([found])
+    try:
+        max_hits = int(max_hits)
+    except (TypeError, ValueError):
+        max_hits = 10
 
+    result = _search(query, files, max_hits)
+    if not result.data:
+        for other in other_wordings(query):
+            again = _search(other, files, max_hits)
+            if again.data:
+                return again  # the hits show the words that are really there
+    return result
+
+
+def _search(query: str, files: dict[str, Path], max_hits: int) -> ToolResult:
+    """Search for one wording."""
     pattern = _query_pattern(query)
     per_document: list[list[SearchHit]] = []
     unread: list[str] = []
@@ -568,8 +782,9 @@ def _aligned_tables(words: list[dict]) -> list[tuple[tuple, list[_Row]]]:
 def _pdf_tables(path: Path, page: int) -> list[list[_Row]]:
     import pdfplumber
 
-    with pdfplumber.open(path) as pdf:
-        this_page = pdf.pages[page - 1]
+    from fineprint.tools.pdf_pages import upright
+
+    with pdfplumber.open(path) as pdf, upright(path, pdf.pages[page - 1]) as this_page:
         words = this_page.extract_words()
         ruled = _ruled_tables(this_page, words)
         free = [w for w in words if not any(_is_inside(w, box) for box, _ in ruled)]
@@ -577,13 +792,16 @@ def _pdf_tables(path: Path, page: int) -> list[list[_Row]]:
     return [rows for _, rows in sorted(found, key=lambda t: (t[0][1], t[0][0]))]
 
 
-def _docx_tables(path: Path) -> list[list[_Row]]:
-    import docx
-
+def _part_tables(path: Path, page: int) -> list[list[_Row]]:
+    """Tables of a Word or .csv file on this page."""
     tables = []
-    for table in docx.Document(str(path)).tables:
-        rows = [[cell.text for cell in row.cells] for row in table.rows]
-        tables.append(_tidy([_Row([" ".join(c.split()) for c in r], " | ".join(r)) for r in rows]))
+    for block in _parts(path, path.stat().st_mtime_ns)[page - 1]:
+        if block.rows:
+            width = max(map(len, block.rows))
+            tables.append(_tidy([
+                _Row([" ".join(c.split()) for c in row] + [""] * (width - len(row)), " | ".join(row))
+                for row in block.rows
+            ]))
     return [rows for rows in tables if rows]
 
 
@@ -603,18 +821,20 @@ def get_table(doc_id: str, page: int, table_index: int = 0) -> ToolResult:
     empty string is an empty cell. If the headings look incomplete, or the tool
     finds no table, read the page with get_page.
     """
-    path = _files().get(doc_id)
-    if path is None:
-        return failure(f"unknown doc_id '{doc_id}'. Call list_documents first")
+    found = _find_file(doc_id)
+    if found is None:
+        return failure(f"unknown doc_id '{doc_id}'. The files are: {', '.join(_files()) or 'none'}")
+    doc_id, path = found
+    number = _page_number(page)
+    if number is None:
+        return failure(f"page must be a number, not '{page}'")
+    page = number
     try:
         total = _page_count(path)
         if not 1 <= page <= total:
             return failure(f"page {page} is out of range. '{doc_id}' has pages 1 to {total}")
         kind = KINDS[path.suffix.lower()]
-        if kind == "docx":
-            tables = _docx_tables(path)
-        else:
-            tables = {"pdf": _pdf_tables, "xlsx": _sheet_tables}.get(kind, lambda *_: [])(path, page)
+        tables = {"pdf": _pdf_tables, "xlsx": _sheet_tables}.get(kind, _part_tables)(path, page)
         page_text = " ".join(_page_text(path, page).split())
     except ImportError:
         raise

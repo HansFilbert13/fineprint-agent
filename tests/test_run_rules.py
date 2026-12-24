@@ -14,6 +14,9 @@ FIGURES = {
     "inventory": 41000, "prior_inventory": 32000,
     "cash": 1000, "prior_cash": 12000,
     "related_party_exposure": 16000, "total_assets": 185000,
+    "total_liabilities": 132314, "depreciation_amortisation": 4000,
+    "interest_paid": 5600, "tax_paid": 1188, "largest_customer_percent": 30,
+    "debt_service": 109137.5, "borrowings_after_loan": 140000,
 }
 
 
@@ -35,6 +38,11 @@ def test_test_company_flags():
         ("significant_change", "receivables"),
         ("significant_change", "inventory"),
         ("significant_change", "total_borrowings"),
+        ("dscr_low", None),
+        ("debt_to_ebitda_high", None),
+        ("ffo_to_debt_low", None),
+        ("gross_margin_falling", None),
+        ("customer_concentration", None),
     }
 
 
