@@ -8,7 +8,7 @@ import argparse
 from pathlib import Path
 
 from fineprint import config
-from fineprint.agent.console import ask_human, show_result
+from fineprint.agent.console import ask_human, show_result, take_questions
 from fineprint.agent.run import CreditReview
 from fineprint.outputs.report import save_report
 
@@ -38,3 +38,4 @@ report = save_report(
     config.RUN_DIR / f"{review.run_id}.docx", review.findings, review.measures, review.passed, review.not_checked
 )
 print(f"\nReport: {report}")
+take_questions(review)

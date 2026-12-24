@@ -16,16 +16,19 @@ KEY_PAGES_NOTE = (
 STATEMENTS = (
     "statement of financial position", "statement of profit or loss", "statement of cash flows",
     "statement of comprehensive income", "income statement", "balance sheet", "cash flow statement",
+    "綜合財務狀況表", "綜合損益", "綜合現金流量表",
 )
 TOPICS = (
     "independent auditor", "going concern", "contingent liabilities", "pledge of assets", "pledged",
     "bank borrowings", "largest customer", "major customers", "related party", "events after",
     "capital commitments", "depreciation", "covenant", "change of auditor",
+    "獨立核數師報告", "持續經營", "或然負債", "資產抵押", "銀行借款", "主要客戶", "關連方", "報告期後事項",
 )
 SHORT = 10  # a document of this length, such as an application, is read whole
 HITS = 6  # pages looked at for each phrase
 
 # Words that do not tell two companies apart.
+CHINESE_COMMON = re.compile(r"股份有限公司|有限公司|控股|集團|集团|公司")
 COMMON = {"limited", "ltd", "holdings", "holding", "group", "company", "co", "corporation", "the", "inc", "and"}
 ENOUGH = 0.6  # share of a statement's words that a quote must hold to count as checked
 
@@ -55,7 +58,33 @@ def pick_pages(tools: dict, documents: list[DocumentInfo], limit: int) -> dict[s
 
 
 def _name_words(company: str) -> frozenset[str]:
-    return frozenset(re.findall(r"\w+", company.lower())) - COMMON
+    return frozenset(re.findall(r"\w+", CHINESE_COMMON.sub(" ", company.lower()))) - COMMON
+
+
+def _is_chinese(company: str) -> bool:
+    return bool(re.search(r"[\u3400-\u9fff]", company))
+
+
+def names_to_check(named: list, sources: list[Source]) -> str:
+    """A Chinese and an English name cannot be compared by code. "" if there is nothing to say."""
+    chinese = {n.company for n in named if _is_chinese(n.company)}
+    english = {n.company for n in named if not _is_chinese(n.company)}
+    if not chinese or not english:
+        return ""
+    # Most Hong Kong reports print both names on the cover, which settles it.
+    for source in sources:
+        if any(quote_in_text(c, source.text) and quote_in_text(e, source.text) for c in chinese for e in english):
+            return ""
+    return (
+        f"check that these are the same company: {', '.join(sorted(english))} and {', '.join(sorted(chinese))}"
+    )
+
+
+def names_borrower(text: str, named: list) -> bool:
+    """True if a web page prints the name of the borrower, or we do not know the name."""
+    names = [_name_words(n.company) for n in named]
+    words = set(re.findall(r"\w+", CHINESE_COMMON.sub(" ", text.lower())))
+    return not any(names) or any(name and name <= words for name in names)
 
 
 def compare_companies(named: list, sources: list[Source]) -> list[Claim]:
@@ -63,6 +92,8 @@ def compare_companies(named: list, sources: list[Source]) -> list[Claim]:
     found: dict[frozenset[str], tuple[str, Evidence]] = {}
     for entry in named:
         words = _name_words(entry.company)
+        if _is_chinese(entry.company) and any(not _is_chinese(n.company) for n in named):
+            continue  # see names_to_check
         for source in sources:
             citation = source.citation
             if citation.source_id == entry.doc_id and words and quote_in_text(entry.company, source.text):

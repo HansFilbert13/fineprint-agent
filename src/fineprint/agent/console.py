@@ -48,3 +48,12 @@ def show_result(review: CreditReview) -> None:
         print(f"\n{heading}:")
         for name, text in items.items():
             print(f"  {name}: {text}")
+
+
+def take_questions(review: CreditReview) -> None:
+    """Let the user ask about the finished review until they press Enter."""
+    while question := input("\nAsk a question about this review, or press Enter to finish: ").strip():
+        answered = review.ask(question)
+        print(answered.answer)
+        for c in answered.citations:
+            print(f'  "{c.quote}" ({c.source_id} {c.locator})')

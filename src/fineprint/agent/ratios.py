@@ -14,7 +14,15 @@ from fineprint.agent.llm import LLM
 from fineprint.agent.loan import Loan, LoanRequest, explain, new_payments, read_loan
 from fineprint.agent.state import Claim, Evidence, RunState, Source
 from fineprint.contract import Rule
-from fineprint.tools.finance import CHANGE_ITEMS, key_measures, load_rules, measure_inputs, run_rules
+from fineprint.tools.finance import (
+    CHANGE_ITEMS,
+    compare_numbers,
+    find_scale,
+    key_measures,
+    load_rules,
+    measure_inputs,
+    run_rules,
+)
 from fineprint.verify import label_claim, quote_in_text
 
 RULES = """Copy the figures below from the audited financial statements.
@@ -31,6 +39,8 @@ capital_expenditure is cash paid for property, plant and equipment.
 intangible_assets includes goodwill.
 largest_customer_percent is the share of revenue from the largest single customer.
 If only the amount is printed, give largest_customer_revenue instead.
+In claimed, copy the borrower's own revenue, net_profit and total_borrowings from the application.
+claimed_year and accounts_year are the financial years of those figures, such as 2025.
 Fill loan only from the loan application: the amount asked for, the term and any fixed rate.
 related_party_exposure is amounts due from related parties plus guarantees for them.
 Every asset row belongs to current_assets or non_current_assets.
@@ -84,6 +94,9 @@ class Figures(BaseModel):
 
     origin: Literal["borrower", "auditor", "other"] = "other"
     figures: list[Figure] = Field(default_factory=list)
+    claimed: list[Figure] = Field(default_factory=list)
+    claimed_year: int | None = None
+    accounts_year: int | None = None
     loan: LoanRequest | None = None
     period_months: int = 12
     prior_period_months: int = 12
@@ -213,7 +226,7 @@ def annualise(values: dict[str, float], months: int, prior_months: int) -> dict[
 def find_figures(
     llm: LLM, prompt: str, sources: list[Source], names: list[str]
 ) -> tuple[
-    dict[str, float], dict[str, list[Evidence]], dict[str, str], tuple[int, int], LoanRequest | None
+    dict[str, float], dict[str, list[Evidence]], dict[str, str], tuple[int, int], Figures
 ]:
     """Ask for the figures. If some look wrong, say why and ask once more."""
     best = None
@@ -234,15 +247,63 @@ def find_figures(
         months = (reply.period_months, reply.prior_period_months)
         months = tuple(m if 0 < m <= 24 and months_printed(m, sources) else 12 for m in months)
         if best is None or len(values) - len(problems) > best[5]:
-            best = values, evidence, problems, months, reply.loan, len(values) - len(problems)
+            best = values, evidence, problems, months, reply, len(values) - len(problems)
         if not problems and not dropped:
             break
         listed = "\n".join(f"- {problem}" for problem in {**dropped, **problems}.values())
         prompt += f"\n\nYour last answer had these problems:\n{listed}\nGive all the figures again."
     assert best is not None
-    values, evidence, problems, months, loan, _ = best
-    return {n: v for n, v in values.items() if n not in problems}, evidence, problems, months, loan
+    values, evidence, problems, months, reply, _ = best
+    return {n: v for n, v in values.items() if n not in problems}, evidence, problems, months, reply
 
+
+# What the borrower's own figures are checked against: {figure: check}.
+COMPARED = {"revenue": "C01", "total_borrowings": "C02", "net_profit": "C06"}
+
+
+def compare_application(
+    reply: Figures, sources: list[Source], values: dict[str, float],
+    evidence: dict[str, list[Evidence]], accounts_unit: str, claims: list[Claim],
+) -> tuple[list[Claim], dict[str, str], dict[str, str]]:
+    """Code compares the application with the accounts, so a mismatch cannot be overlooked.
+
+    Returns (claims for mismatches, matches, what could not be compared).
+    """
+    found, same, unclear = [], {}, {}
+    already = {c.check_id for c in claims if c.status == "contradicted"}
+    accounts = {e.citation.source_id for parts in evidence.values() for e in parts}
+    for figure in reply.claimed:
+        check, name = COMPARED.get(figure.name), figure.name.replace("_", " ")
+        if check is None or figure.name not in values or len(figure.parts) != 1:
+            continue
+        part = figure.parts[0]
+        if not 1 <= part.source <= len(sources) or len(part.quote) > 400:
+            continue
+        source = sources[part.source - 1]
+        claimed = printed_value(part.value, part.quote)
+        if claimed is None or source.citation.source_id in accounts or not quote_in_text(part.quote, source.text):
+            continue
+        place = f"{name} in the application"
+        if reply.claimed_year and reply.accounts_year and reply.claimed_year != reply.accounts_year:
+            unclear[place] = f"it is for {reply.claimed_year}, but the accounts are for {reply.accounts_year}"
+            continue
+        unit = part.quote if find_scale(part.quote) else find_unit([source])
+        result = compare_numbers(claimed, values[figure.name], unit or "unknown", accounts_unit or "not shown")
+        if not result.ok:
+            unclear[place] = "the currency and scale of the two documents could not be matched"
+            continue
+        if not result.data["mismatch"]:
+            same[place] = f"it matches the accounts ({part.quote})"
+        elif check not in already:
+            citation = source.citation.model_copy(update={"quote": part.quote, "tier": 1})
+            against = [e.model_copy(update={"supports": False}) for e in evidence[figure.name]]
+            quotes = [Evidence(citation=citation, origin="borrower", supports=True), *against]
+            found.append(Claim(
+                claim_id=f"compare-{figure.name}", check_id=check,
+                text=f"The application gives {name} of {claimed:,.10g}, but the accounts show {values[figure.name]:,.10g}",
+                evidence=quotes, status=label_claim(quotes),
+            ))
+    return found, same, unclear
 
 def add_customer_share(values: dict[str, float], evidence: dict[str, list[Evidence]]) -> None:
     """Some accounts print the customer's share, others only the amount."""
@@ -276,7 +337,10 @@ def add_loan(values: dict[str, float], evidence: dict[str, list[Evidence]], loan
 
 def find_unit(sources: list[Source]) -> str:
     """The unit the accounts are printed in, such as HK$'000. Empty if not found."""
-    pattern = r"(HK\$|US\$|RMB)\s*(?:[’']000|thousands?\b|millions?\b)"
+    pattern = (
+        r"(?:HK\$|HKD|US\$|USD|RMB)\s*(?:[’']000|thousands?\b|millions?\b)"
+        r"|(?:港幣|人民幣|人民币|港币)?[千百][萬万]?(?:港元|美元|元)"
+    )
     found = Counter(
         " ".join(m.group(0).split()).replace("’", "'")
         for s in sources
@@ -344,7 +408,7 @@ def check_ratios(state: RunState, llm: LLM) -> dict:
         )
         prompt = f"{RULES}\n\nFigures to find: {', '.join(names)}\n\n{pages}"
         try:
-            values, evidence, problems, months, asked = find_figures(llm, prompt, sources, names)
+            values, evidence, problems, months, reply = find_figures(llm, prompt, sources, names)
         except Exception as error:  # Keep the other claims if this step fails.
             return {"not_checked": {**state.not_checked, "red flag rules": f"the model failed: {error}"}}
 
@@ -360,12 +424,14 @@ def check_ratios(state: RunState, llm: LLM) -> dict:
     note = ""
     if months[0] != months[1]:
         note = f" Income and cash flow figures are adjusted to 12 months (periods of {months[0]} and {months[1]} months)."
-    values = annualise(values, *months)
-    add_customer_share(values, evidence)
     unit = find_unit(sources)
     accounts = next(iter(evidence.values()))[0].citation.source_id
     accounts_unit = find_unit([s for s in sources if s.citation.source_id == accounts])
-    loan, problem = read_loan(asked, sources, accounts_unit)
+    # Before the figures are put on 12 months, because the application would not do that.
+    compared, same, unclear = compare_application(reply, sources, values, evidence, accounts_unit, state.claims)
+    values = annualise(values, *months)
+    add_customer_share(values, evidence)
+    loan, problem = read_loan(reply.loan, sources, accounts_unit)
     loan_notes = add_loan(values, evidence, loan) if loan else {}
     if problem:
         problems |= {name: problem for name in WORKED_OUT}
@@ -375,7 +441,7 @@ def check_ratios(state: RunState, llm: LLM) -> dict:
     if not answer.ok:
         return {"not_checked": {**state.not_checked, "red flag rules": answer.error}}
 
-    claims, passed, not_checked = [], {}, dict(state.not_checked)
+    claims, passed, not_checked = compared, same, {**state.not_checked, **unclear}
     # The Researcher was asked to look for these while reading.
     reported = {c.check_id or c.rule_id for c in state.claims}
     unreported = [r.title.lower() for r in rules.values() if not r.formula and r.rule_id not in reported]

@@ -42,6 +42,13 @@ TIMEOUT_S = 60
 SEARCH_ORDER = ("tavily", "firecrawl")
 FETCH_ORDER = ("firecrawl", "tavily")
 
+PART_NOTE = " (may be only part of the article, the rest needs a subscription)"
+PAYWALL = re.compile(
+    r"subscribe to (?:continue|read|unlock)|subscribers? only|to continue reading|already a subscriber"
+    r"|sign in to (?:continue|read)|訂閱後|訂戶專享|登入後|登入以繼續|繼續閱讀全文",
+    re.IGNORECASE,
+)
+
 log = logging.getLogger(__name__)
 
 
@@ -248,7 +255,8 @@ def fetch_url(url: str) -> ToolResult:
     """Read one allowlisted page. data: WebPage. Saves a snapshot, cites the URL.
 
     The Citation quotes the start of the page, so replace the quote with the
-    exact words when you cite a claim.
+    exact words when you cite a claim. The title says so if only part of an
+    article could be read. Check that a page about a company is about the borrower.
     """
     if tier_for(url) is None:
         return failure(f"not on the allowlist: {url}")
@@ -264,6 +272,8 @@ def fetch_url(url: str) -> ToolResult:
     if page.status is not None and page.status >= 400:
         return failure(f"{page.url} returned error {page.status}")
 
+    if tier != 1 and PAYWALL.search(page.markdown):
+        page = page._replace(title=page.title + PART_NOTE)
     when = datetime.now(timezone.utc)
     snapshot = _save_snapshot(page, service, when)
     citation = Citation(

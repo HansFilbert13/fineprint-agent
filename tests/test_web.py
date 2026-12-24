@@ -243,3 +243,9 @@ def test_long_pdf_is_capped_and_says_so(fake):
     r = fetch_url(URL)
     assert fake.calls[0][1]["parsers"] == [{"type": "pdf", "max_pages": 20}]
     assert r.citations[0].locator == "Rates (first 20 of 180 pages)"
+
+
+@pytest.mark.parametrize("url, tier2", [("https://www.scmp.com/a", True), (URL, False)])
+def test_a_paywalled_article_says_it_may_be_a_part(fake, url, tier2):
+    fake.page = fake.make_page(markdown="Profit fell. Subscribe to continue reading.", url=url)
+    assert ("only part of the article" in fetch_url(url).data.title) == tier2

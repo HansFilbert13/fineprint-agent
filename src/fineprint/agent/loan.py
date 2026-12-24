@@ -10,12 +10,12 @@ from typing import Literal
 from pydantic import BaseModel
 
 from fineprint.agent.state import Evidence, Source
-from fineprint.tools.finance import ASSUMED_RATE, ASSUMED_RATE_SOURCE
+from fineprint.tools.finance import ASSUMED_RATE, ASSUMED_RATE_SOURCE, find_currency, find_scale
 from fineprint.verify import quote_in_text
 
 NUMBER_WORDS = ("one two three four five six seven eight nine ten eleven twelve").split()
-SCALES = ((r"billion|\bbn\b", 1e9), (r"million|\bmn?\b", 1e6), (r"thousand|[’']000|\bk\b", 1e3))
-CURRENCIES = ((r"HK\$|HKD", "HK$"), (r"US\$|USD", "US$"), (r"RMB|CNY|¥", "RMB"))
+CHINESE_NUMBERS = "一二三四五六七八九十"
+TERM_WORDS = {"years": r"year|年", "months": r"month|個月|个月"}
 FLOATING = r"HIBOR|SOFR|LIBOR|prime|best lending|\+|\bover\b|\babove\b|\bplus\b"
 
 
@@ -46,14 +46,14 @@ class Loan(BaseModel):
     evidence: list[Evidence]
 
 
-def _find(patterns, text: str):
-    return next((found for pattern, found in patterns if re.search(pattern, text, re.IGNORECASE)), None)
-
-
 def _is_printed(value: float, quote: str) -> bool:
     numbers = [float(n.replace(",", "")) for n in re.findall(r"\d[\d,]*(?:\.\d+)?", quote)]
     words = {n: word for n, word in enumerate(NUMBER_WORDS, start=1)}
-    return value in numbers or (value in words and words[value] in re.findall(r"[a-z]+", quote.lower()))
+    return (
+        value in numbers
+        or (value in words and words[value] in re.findall(r"[a-z]+", quote.lower()))
+        or (value in range(1, 11) and CHINESE_NUMBERS[int(value) - 1] in quote)
+    )
 
 
 def _checked(part: LoanPart | None, sources: list[Source]) -> bool:
@@ -75,14 +75,14 @@ def read_loan(
     if request is None or not (_checked(request.amount, sources) and _checked(request.term, sources)):
         return None, "no loan amount and term could be read from an application"
     amount, term = request.amount, request.term
-    if not re.search(request.term_unit.rstrip("s"), term.quote, re.IGNORECASE):
+    if not re.search(TERM_WORDS[request.term_unit], term.quote, re.IGNORECASE):
         return None, "the loan term is not clear"
     if not accounts_unit:
         return None, "the accounts do not show their currency and scale, so the loan cannot be compared"
-    loan_currency = _find(CURRENCIES, amount.quote)
-    if loan_currency and loan_currency != _find(CURRENCIES, accounts_unit):
+    loan_currency = find_currency(amount.quote)
+    if loan_currency and loan_currency != find_currency(accounts_unit):
         return None, f"the loan is in {loan_currency} but the accounts are in another currency"
-    scale = _find(SCALES, amount.quote)
+    scale = find_scale(amount.quote)
     if scale is None and amount.value < 1_000_000:
         return None, "the scale of the loan amount is not clear (dollars, thousands or millions)"
 
@@ -95,7 +95,7 @@ def read_loan(
         FLOATING, request.rate.quote, re.IGNORECASE
     )
     return Loan(
-        amount=amount.value * (scale or 1) / (_find(SCALES, accounts_unit) or 1),
+        amount=amount.value * (scale or 1) / (find_scale(accounts_unit) or 1),
         months=term.value * (12 if request.term_unit == "years" else 1),
         rate=request.rate.value if rate_given else ASSUMED_RATE,
         rate_is_assumed=not rate_given,
