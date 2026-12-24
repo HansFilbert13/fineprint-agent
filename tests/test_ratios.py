@@ -129,3 +129,41 @@ def test_two_equal_years_are_allowed_when_both_are_printed():
     row = ("Borrowings 50,000 50,000", 50000)
     result = run(figure("total_borrowings", row), figure("prior_total_borrowings", row))
     assert "total borrowings 50,000" in result["passed"]["significant_change (total_borrowings)"]
+
+
+def test_periods_of_different_length_are_put_on_12_months():
+    from fineprint.agent.ratios import annualise
+
+    values = {"revenue": 75000, "prior_revenue": 40000, "cash": 5000}
+    result = annualise(values, 15, 12)
+    assert round(result["revenue"]) == 60000
+    assert result["prior_revenue"] == 40000 and result["cash"] == 5000
+    assert annualise(values, 6, 6) == values
+
+
+def test_an_unusual_period_must_be_printed_in_a_source():
+    from fineprint.agent.ratios import months_printed
+
+    pages = [source(text="For the fifteen\nmonths ended 31 March 2026")]
+    assert months_printed(15, pages)
+    assert not months_printed(6, pages)
+
+
+def test_a_quote_without_the_number_is_asked_for_again():
+    bad = figure("current_assets", ("Inventory", 41000))
+    good = figure("current_assets", INVENTORY, RECEIVABLES)
+    result = run(bad, LIABILITIES, TOTAL_ASSETS, second=[good, LIABILITIES, TOTAL_ASSETS])
+    assert result["claims"][0].rule_id == "current_ratio_low"
+
+
+def test_a_dash_is_zero_only_in_a_number_column():
+    assert printed_value(0, "Due from related parties - 4,000") == 0
+    assert printed_value(0, "Due from related parties 4,000 –") == 0
+    assert printed_value(0, "Trade receivables - net 7,000 3,000") is None
+
+
+def test_the_unit_is_read_from_the_page():
+    from fineprint.agent.ratios import find_unit
+
+    assert find_unit([source(text="2026 2025 HK$’000 HK$’000")]) == "HK$'000"
+    assert find_unit([source(text="Inventory 41,000")]) == ""

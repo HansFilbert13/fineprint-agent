@@ -63,15 +63,29 @@ def numbers(text: str) -> set[str]:
 
 def choose_type(claim: Claim, draft: Draft, rules: dict[str, Rule]) -> DraftType:
     """Correct the LLM when its type does not fit the evidence."""
+    if claim.check_id in rules:
+        if claim.status == "contradicted" and draft.type == "no_issue":
+            return "question"  # The quotes and the Writer disagree. A person should look.
+        return "red_flag"  # A person confirmed it, so the LLM cannot drop it.
     if claim.status == "contradicted":
         return "contradiction"
-    if claim.check_id in rules:
-        return "red_flag"  # A person confirmed it, so the LLM cannot drop it.
     if draft.type == "contradiction":
         return "question"
     if draft.type == "red_flag" and draft.check_id not in rules:
         return "question"
     return draft.type
+
+
+FOLLOW_UPS = {
+    "current_ratio_low": "How will you pay the bills due within the next 12 months?",
+    "gearing_high": "When are your borrowings due, and how will you repay them?",
+    "interest_cover_low": "How will you pay interest if profit does not recover?",
+    "cash_conversion_weak": "Why is cash from operations lower than profit?",
+    "receivables_outpacing_revenue": "Which customers are paying later, and how old are the amounts owed?",
+    "inventory_outpacing_revenue": "Why has inventory grown faster than sales, and can it all be sold?",
+    "related_party_exposure_high": "Who are these related parties, and when will they repay?",
+    "significant_change": "What caused this change, and do you expect it to continue?",
+}
 
 
 def rule_finding(claim: Claim, rule: Rule, state: RunState) -> Finding:
@@ -87,7 +101,9 @@ def rule_finding(claim: Claim, rule: Rule, state: RunState) -> Finding:
         status=claim.status,
         citations=[e.citation for e in claim.evidence],
         documents_searched=state.documents_read,
-        follow_up="Please explain this result and what you are doing about it.",
+        follow_up=FOLLOW_UPS.get(
+            rule.rule_id, "Please explain this result and what you are doing about it."
+        ),
         check_id=rule.rule_id,
     )
 
@@ -100,8 +116,11 @@ def write(state: RunState, llm: LLM) -> dict:
         + [f"- {i}: {rule.title}" for i, rule in rules.items()]
     )
     findings, passed = [], dict(state.passed)
+    not_checked = dict(state.not_checked)
     for claim in state.claims:
         if claim.human_decision != "confirmed":
+            if claim.human_decision == "rejected":
+                not_checked[claim.claim_id] = f"removed by the reviewer: {claim.text}"
             continue
         if claim.rule_id:
             findings.append(rule_finding(claim, rules[claim.rule_id], state))
@@ -140,4 +159,4 @@ def write(state: RunState, llm: LLM) -> dict:
             )
         )
     findings.sort(key=lambda f: SEVERITY_ORDER[f.severity])
-    return {"findings": findings, "passed": passed}
+    return {"findings": findings, "passed": passed, "not_checked": not_checked}
