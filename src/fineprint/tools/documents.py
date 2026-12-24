@@ -5,14 +5,17 @@ management accounts). Every result must carry a Citation with the page.
 
 Done when: each function works on a real 20+ page PDF and a Word file, returns
 page-accurate citations, and has tests in tests/test_documents.py.
-Libraries: pdfplumber for PDF, python-docx for Word. They are imported only when
-a file is opened, so other areas can run their tests without them.
+Libraries: pdfplumber for PDF, python-docx for Word, openpyxl for Excel. They are
+imported only when a file is opened, so other areas can run tests without them.
 
-Word files do not store page numbers, so a Word file counts as one page.
+Word files do not store page numbers, so a Word file counts as one page. In an
+Excel file each sheet is a page, and a long sheet is a new page every 200 rows.
 """
 from __future__ import annotations
 
 import re
+from datetime import datetime
+from decimal import ROUND_HALF_UP, Decimal
 from functools import lru_cache
 from itertools import zip_longest
 from pathlib import Path
@@ -29,12 +32,18 @@ from fineprint.contract import (
     success,
 )
 
-KINDS = {".pdf": "pdf", ".docx": "docx", ".txt": "txt"}
+KINDS = {".pdf": "pdf", ".docx": "docx", ".txt": "txt", ".xlsx": "xlsx", ".xlsm": "xlsx"}
+OLD_EXCEL = (".xls", ".xlsb")  # we cannot read these, so they are listed with 0 pages
+SHEET_ROWS = 200  # rows of a sheet in one page
 QUOTE_LIMIT = 400  # same cap as Citation.quote
 QUERY_LIMIT = 200
 MAX_HITS = 50
 CONTEXT = 120  # characters shown on each side of a match
 LOOKALIKES = ("'\u2018\u2019", '"\u201c\u201d', "-\u2010\u2011\u2013\u2014\u2212")  # straight and curly marks
+
+
+class OldExcelFile(Exception):
+    """An .xls or .xlsb file. Open it in Excel and save it as .xlsx."""
 
 
 def _files() -> dict[str, Path]:
@@ -44,7 +53,7 @@ def _files() -> dict[str, Path]:
     return {
         p.name: p
         for p in sorted(config.UPLOAD_DIR.iterdir())
-        if p.is_file() and p.suffix.lower() in KINDS and not p.name.startswith(("~$", "."))
+        if p.is_file() and p.suffix.lower() in (*KINDS, *OLD_EXCEL) and not p.name.startswith(("~$", "."))
     }
 
 
@@ -62,7 +71,138 @@ def _docx_text(path: Path) -> str:
     return "\n".join(lines)
 
 
+# One piece of an Excel number format: a currency, "text" in quotes, a character
+# after a backslash, a colour or spacing (not shown), digits, or anything else.
+_FORMAT = re.compile(r'\[\$([^\]-]*)[^\]]*\]|"([^"]*)"|\\(.)|(\[[^\]]*\]|_.|\*.)|([#0?.,%]+)|(.)')
+
+
+def _shown(cell) -> str:
+    """A cell the way the sheet shows it. Dates are written as 2025-12-31.
+
+    The format can change the scale: with "#,##0," the sheet shows 184,000,000
+    as 184,000. A format we do not know gives the plain value, never a blank.
+    """
+    value = cell.value
+    if value is None:
+        return ""
+    if isinstance(value, datetime):
+        return value.isoformat(" ").removesuffix(" 00:00:00")
+    if isinstance(value, bool):
+        return str(value).upper()
+    if not isinstance(value, (int, float)):
+        return " ".join(str(value).split())
+    exact = Decimal(format(value, ".15g"))  # Excel also keeps 15 digits
+    return _format_number(exact, cell.number_format or "") or format(value, ".15g")
+
+
+def _format_number(value: Decimal, style: str) -> str | None:
+    """Apply an Excel number format. Returns None if we cannot do it safely."""
+    if re.search(r"\[[<>=]", style):
+        return None  # the format changes with the size of the number
+    sections = style.split(";")
+    own_negative = value < 0 and len(sections) > 1
+    before, digits, after = "", "", ""
+    for currency, quoted, escaped, _, number, other in _FORMAT.findall(sections[own_negative]):
+        if other and other not in "$£€¥()+-: ":
+            return None  # dates, fractions, 1.0E+06 and words such as General
+        if number:
+            if digits and number != "%":
+                return None
+            digits += number
+        elif digits:
+            after += currency or quoted or escaped or other
+        else:
+            before += currency or quoted or escaped or other
+    if not re.search("[#0?]", digits):
+        return None
+
+    value = value.scaleb(2 * digits.count("%"))
+    digits = digits.replace("%", "")
+    whole, _, decimals = digits.partition(".")
+    scale = len(whole) - len(whole.rstrip(",")) + decimals.count(",")
+    decimals = decimals.replace(",", "")
+    value = value.scaleb(-3 * scale)
+    # Excel rounds 2.5 up to 3. Python would round it to 2.
+    value = value.quantize(Decimal(1).scaleb(-len(decimals)), ROUND_HALF_UP)
+    comma = "," if "," in whole.rstrip(",") else ""
+    text = f"{abs(value):{comma}f}"
+    for optional in reversed(decimals):  # 1.50 is shown as 1.5 with the format 0.##
+        if optional == "0" or not text.endswith("0"):
+            break
+        text = text[:-1]
+    text = text.rstrip(".") if decimals else text
+    text = text.zfill(whole.count("0")) if not comma else text
+    percent = "%" if "%" in sections[own_negative] else ""
+    shown = f"{before}{text}{percent}{after}".strip()
+    # Some formats only turn a negative number red, so make sure it has a sign.
+    is_marked = own_negative and ("-" in before or "(" in before)
+    return shown if value >= 0 or is_marked else f"-{shown}"
+
+
+class _Sheet(NamedTuple):
+    title: str
+    rows: tuple[tuple[str, ...], ...]
+    notes: tuple[str, ...]  # comments people wrote on cells
+
+
+@lru_cache(maxsize=8)
+def _sheets(path: Path, modified: int) -> tuple[_Sheet, ...]:
+    """Every page of a workbook. What Excel hides is read too, and marked as hidden.
+
+    Kept in memory for the same reason as _all_pages.
+    """
+    import openpyxl
+
+    values = openpyxl.load_workbook(path, data_only=True)
+    formulas = openpyxl.load_workbook(path)
+    pages = []
+    for sheet in values.worksheets:
+        # _cells holds only the cells that exist. iter_rows would also visit every
+        # empty one, up to 17 billion if the last cell of the sheet has a format.
+        is_formula = {place for place, cell in formulas[sheet.title]._cells.items() if cell.data_type == "f"}
+        grid: dict[int, dict[int, str]] = {}
+        notes: dict[int, list[str]] = {}
+        for (row, column), cell in sorted(sheet._cells.items()):
+            text = _shown(cell)
+            # Excel saves the result next to a formula. Other programs may not.
+            if cell.value is None and (row, column) in is_formula and cell.data_type != "str":
+                text = "[formula without a result]"
+            if text:
+                grid.setdefault(row, {})[column] = text
+            if cell.comment:
+                grid.setdefault(row, {})
+                note = " ".join(cell.comment.text.split())
+                notes.setdefault(row, []).append(f"Note on cell {cell.coordinate}: {note}")
+
+        columns = sorted({column for cells in grid.values() for column in cells})
+        hidden_rows = {n for n, row in sheet.row_dimensions.items() if row.hidden}
+        title = f"Sheet: {sheet.title}" + ("" if sheet.sheet_state == "visible" else " (hidden sheet)")
+        for hidden in (c for c in sheet.column_dimensions.values() if c.hidden):
+            for n in (n for n in columns if hidden.min <= n <= hidden.max):
+                heading = next(cells[n] for cells in grid.values() if n in cells)
+                title += f", hidden column: {heading}"
+        numbers = sorted(grid)
+        for start in range(0, max(1, len(numbers)), SHEET_ROWS):
+            part = numbers[start : start + SHEET_ROWS]
+            rows = [
+                tuple(grid[n].get(c, "") for c in columns) + (("[hidden row]",) if n in hidden_rows else ())
+                for n in part
+                if grid[n]
+            ]
+            where = f", from row {part[0]}" if start else "" if part else " (no text or figures)"
+            pages.append(_Sheet(title + where, tuple(rows), tuple(x for n in part for x in notes.get(n, []))))
+    return tuple(pages)
+
+
+def _row_text(cells: tuple[str, ...]) -> str:
+    return " | ".join(cells).rstrip(" |")
+
+
 def _page_count(path: Path) -> int:
+    if path.suffix.lower() in OLD_EXCEL:
+        raise OldExcelFile
+    if KINDS[path.suffix.lower()] == "xlsx":
+        return len(_sheets(path, path.stat().st_mtime_ns))
     if path.suffix.lower() != ".pdf":
         return 1
     import pdfplumber
@@ -77,6 +217,9 @@ def _page_text(path: Path, page: int) -> str:
         return _docx_text(path)
     if suffix == ".txt":
         return path.read_text(encoding="utf-8", errors="replace")
+    if KINDS[suffix] == "xlsx":
+        sheet = _sheets(path, path.stat().st_mtime_ns)[page - 1]
+        return "\n".join([sheet.title, *map(_row_text, sheet.rows), *sheet.notes])
     import pdfplumber
 
     with pdfplumber.open(path) as pdf:
@@ -86,7 +229,8 @@ def _page_text(path: Path, page: int) -> str:
 def list_documents() -> ToolResult:
     """List every uploaded document. data: list[DocumentInfo].
 
-    pages is 0 when a file is there but could not be opened (damaged or locked).
+    pages is 0 when a file is there but could not be opened: it is damaged, locked
+    or an old Excel file (.xls, .xlsb) that must be saved as .xlsx first.
     """
     docs = []
     for doc_id, path in _files().items():
@@ -97,7 +241,9 @@ def list_documents() -> ToolResult:
         except Exception:  # one bad upload must not hide the others
             pages = 0
         docs.append(
-            DocumentInfo(doc_id=doc_id, name=path.name, pages=pages, kind=KINDS[path.suffix.lower()])
+            DocumentInfo(
+                doc_id=doc_id, name=path.name, pages=pages, kind=KINDS.get(path.suffix.lower(), "xlsx")
+            )
         )
     return success(docs)
 
@@ -134,7 +280,7 @@ def _all_pages(path: Path, modified: int) -> tuple[tuple[str, ...], tuple[int, .
     searches many times. modified is there so an edited file is read again.
     """
     if path.suffix.lower() != ".pdf":
-        return (_page_text(path, 1),), ()
+        return tuple(_page_text(path, n) for n in range(1, _page_count(path) + 1)), ()
     import pdfplumber
 
     texts, scans = [], []
@@ -441,6 +587,13 @@ def _docx_tables(path: Path) -> list[list[_Row]]:
     return [rows for rows in tables if rows]
 
 
+def _sheet_tables(path: Path, page: int) -> list[list[_Row]]:
+    rows = _sheets(path, path.stat().st_mtime_ns)[page - 1].rows
+    width = max(map(len, rows), default=0)
+    table = _tidy([_Row([*row, *[""] * (width - len(row))], _row_text(row)) for row in rows])
+    return [table] if table else []
+
+
 def get_table(doc_id: str, page: int, table_index: int = 0) -> ToolResult:
     """Return one table from a page as rows of strings. data: Table. A Citation for each row.
 
@@ -458,7 +611,10 @@ def get_table(doc_id: str, page: int, table_index: int = 0) -> ToolResult:
         if not 1 <= page <= total:
             return failure(f"page {page} is out of range. '{doc_id}' has pages 1 to {total}")
         kind = KINDS[path.suffix.lower()]
-        tables = _pdf_tables(path, page) if kind == "pdf" else _docx_tables(path) if kind == "docx" else []
+        if kind == "docx":
+            tables = _docx_tables(path)
+        else:
+            tables = {"pdf": _pdf_tables, "xlsx": _sheet_tables}.get(kind, lambda *_: [])(path, page)
         page_text = " ".join(_page_text(path, page).split())
     except ImportError:
         raise

@@ -352,3 +352,114 @@ def test_tables_in_the_sample_annual_report(monkeypatch):
     income = get_table("annual_report.pdf", 3).data.rows
     assert income[:2] == [["HK$ thousands", "2025", "2024"], ["Revenue", "184,000", "200,000"]]
     assert income[-1] == ["Profit for the year", "1,586", "6,012"]
+
+
+# ------------------------------ Excel files ---------------------------------
+
+
+@pytest.fixture
+def workbook(uploads):
+    """Save an Excel file with a balance sheet and a hidden sheet of loans."""
+    openpyxl = pytest.importorskip("openpyxl")
+    from openpyxl.comments import Comment
+
+    book = openpyxl.Workbook()
+    sheet = book.active
+    sheet.title = "Accounts"
+    for row in (
+        ["HK$ thousands", None, 2025, 2024],
+        ["Revenue", None, 184_000_000, 200_000_000],
+        ["Loss for the year", None, -5600.5, None],
+        ["Margin", None, 0.2, 0.21],
+        ["Total", None, "=C2+C3", None],
+        ["Loan from director", None, 5000, 0],
+    ):
+        sheet.append(row)
+    sheet["C2"].number_format = sheet["D2"].number_format = "#,##0,"
+    sheet["C3"].number_format = "#,##0_);(#,##0)"
+    sheet["C4"].number_format = sheet["D4"].number_format = "0.0%"
+    sheet["C2"].comment = Comment("Includes one sale to a related company", "Chan")
+    sheet.row_dimensions[6].hidden = True
+    loans = book.create_sheet("Loans")
+    loans.append(["銀行貸款", 48000])
+    loans.sheet_state = "hidden"
+    book.save(uploads / "accounts.xlsx")
+
+
+def test_excel_figures_look_like_the_sheet(workbook):
+    assert [(d.pages, d.kind) for d in list_documents().data] == [(2, "xlsx")]
+    r = get_table("accounts.xlsx", 1)
+    assert r.data.rows == [
+        ["HK$ thousands", "2025", "2024", ""],
+        ["Revenue", "184,000", "200,000", ""],
+        ["Loss for the year", "(5,601)", "", ""],
+        ["Margin", "20.0%", "21.0%", ""],
+        ["Total", "[formula without a result]", "", ""],
+        ["Loan from director", "5000", "0", "[hidden row]"],
+    ]
+    page = get_page("accounts.xlsx", 1)
+    assert page.citations[0].locator == "p.1" and page.data.startswith("Sheet: Accounts")
+    assert all(quote_in_text(c.quote, page.data) for c in r.citations)
+
+
+def test_what_excel_hides_is_read_and_marked(workbook):
+    assert "Loan from director | 5000 | 0 | [hidden row]" in get_page("accounts.xlsx", 1).data
+    assert "Loans (hidden sheet)" in get_page("accounts.xlsx", 2).data
+    assert [h.page for h in search_text("銀行貸款").data] == [2]
+    assert "Note on cell C2" in search_text("related company").data[0].snippet
+
+
+def test_hidden_column_is_marked(uploads):
+    openpyxl = pytest.importorskip("openpyxl")
+    book = openpyxl.Workbook()
+    book.active.append(["Item", "2025", "Before restating"])
+    book.active.column_dimensions["C"].hidden = True
+    book.save(uploads / "a.xlsx")
+    assert get_page("a.xlsx", 1).data.startswith("Sheet: Sheet, hidden column: Before restating")
+
+
+@pytest.mark.parametrize(
+    "value, style, shown",
+    [
+        (184_000_000, '#,##0.0,,"m"', "184.0m"),
+        (1234.5, "#,##0", "1,235"),  # rounds half up, as Excel does
+        (1.005, "0.00", "1.01"),
+        (-1200, "#,##0;[Red]#,##0", "-1,200"),  # only red on screen, so we add the sign
+        (-88, '_(* #,##0_);_(* \\(#,##0\\);_(* "-"??_);_(@_)', "(88)"),
+        (1200, "[$HK$-3C04]#,##0.00", "HK$1,200.00"),
+        (5_000_000, ";;;", "5000000"),  # a format that hides the figure
+        (500, '[>=1000]0.0,"k";0', "500"),
+        (0.1 + 0.2, "General", "0.3"),
+    ],
+)
+def test_excel_number_formats(uploads, value, style, shown):
+    openpyxl = pytest.importorskip("openpyxl")
+    book = openpyxl.Workbook()
+    book.active["A1"] = value
+    book.active["A1"].number_format = style
+    book.save(uploads / "a.xlsx")
+    assert get_page("a.xlsx", 1).data == f"Sheet: Sheet\n{shown}"
+
+
+def test_long_sheet_is_split_and_a_stray_format_does_not_freeze_it(uploads):
+    openpyxl = pytest.importorskip("openpyxl")
+    book = openpyxl.Workbook()
+    for n in range(1, 451):
+        book.active.append([f"Item {n}", n])
+    book.active["XFD1048576"].number_format = "0.00"  # the very last cell of a sheet
+    book.create_sheet("Chart")
+    book.save(uploads / "long.xlsx")
+    assert list_documents().data[0].pages == 4
+    page = get_page("long.xlsx", 3).data
+    assert "from row 401" in page and "Item 450" in page and "Item 400" not in page
+    assert "no text or figures" in get_page("long.xlsx", 4).data
+
+
+def test_old_or_damaged_excel_files_are_never_treated_as_read(uploads):
+    pytest.importorskip("openpyxl")
+    (uploads / "old.xls").write_bytes(b"x")
+    (uploads / "bad.xlsx").write_bytes(b"x")
+    assert {(d.doc_id, d.pages) for d in list_documents().data} == {("old.xls", 0), ("bad.xlsx", 0)}
+    assert not get_page("old.xls", 1).ok and not get_page("bad.xlsx", 1).ok
+    error = search_text("guarantee").error
+    assert "old.xls" in error and "bad.xlsx" in error
