@@ -127,6 +127,7 @@ def test_two_columns_of_sentences_are_read_one_by_one(uploads):
 
     make(uploads / "a.pdf", draw)
     page = " ".join(text("a.pdf").split())
+    assert page.count("Management discussion") == 1
     assert "opened three new shops" in page and "waived a breach of a covenant and agreed" in page
 
 
@@ -140,6 +141,21 @@ def test_accounts_are_never_split_into_columns(uploads):
 
     make(uploads / "a.pdf", draw)
     assert "Total equity of the group at the year end 52,686 51,100" in text("a.pdf")
+
+
+def test_a_table_with_sentences_is_never_split_into_columns(uploads):
+    cells = ["Mr Chan", "Has many years of work in|the trade of luxury goods|and in the sale of them|to shops in Hong Kong|and to the shops abroad|as well as online sales",
+             "Paid with reference to the|service that he gave to the|company in the past year|and to the future value of|such work for the group in|the view of the directors", "21.22"]
+
+    def draw(page):
+        page.insert_text((40, 60), "Details of the partners who gave a service to the group are in the table that is set out below", fontsize=9)
+        for x, cell in zip((40, 100, 330, 520), cells):
+            for n, line in enumerate(cell.split("|")):
+                page.insert_text((x, 100 + 14 * n), line, fontsize=9)
+
+    make(uploads / "a.pdf", draw)
+    line = next(line for line in text("a.pdf").splitlines() if "Mr Chan" in line)
+    assert line == "Mr Chan Has many years of work in Paid with reference to the 21.22"
 
 
 @pytest.mark.skipif(not shutil.which("tesseract"), reason="Tesseract is not installed")
