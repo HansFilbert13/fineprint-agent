@@ -103,6 +103,13 @@ def test_researcher_is_given_the_checks_and_real_tool_arguments(tmp_path):
 def test_tools_that_cannot_work_are_hidden(monkeypatch):
     monkeypatch.setattr(config, "TAVILY_API_KEY", "")
     monkeypatch.setattr(config, "FIRECRAWL_API_KEY", "")
-    assert set(ready_tools()) == {"list_documents", "get_page", "calculate", "lookup_rule"}
+    assert set(ready_tools()) == {
+        "list_documents",
+        "get_page",
+        "search_text",
+        "get_table",
+        "calculate",
+        "lookup_rule",
+    }
     monkeypatch.setattr(config, "TAVILY_API_KEY", "test-key")
     assert {"web_search", "fetch_url"} <= set(ready_tools())

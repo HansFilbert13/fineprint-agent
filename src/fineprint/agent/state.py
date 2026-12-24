@@ -21,6 +21,7 @@ class Source(BaseModel):
 
     citation: Citation
     text: str
+    is_page: bool = Field(default=False, description="True if text is a whole uploaded page")
 
 
 class Claim(BaseModel):

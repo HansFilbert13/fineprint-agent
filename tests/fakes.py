@@ -8,6 +8,7 @@ class FakeLLM:
     def __init__(self, replies):
         self.replies = {role: list(items) for role, items in replies.items()}
         self.prompts = []
+        self.usage = {"input": 0, "output": 0}
 
     def ask(self, role, prompt, reply_type):
         self.prompts.append((role, prompt))

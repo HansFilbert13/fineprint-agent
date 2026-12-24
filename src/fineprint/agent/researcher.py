@@ -11,6 +11,7 @@ from pydantic_core import to_jsonable_python
 from fineprint.agent.llm import LLM
 from fineprint.agent.state import Claim, Evidence, RunState, Source
 from fineprint.agent.checks import CHECKS
+from fineprint.contract import Table
 from fineprint.tools.finance import load_rules
 from fineprint.verify import label_claim, quote_in_text
 
@@ -88,11 +89,24 @@ def run_tool(call: ToolCall, tools: dict, sources: list[Source]) -> str:
     text = data if isinstance(data, str) else json.dumps(to_jsonable_python(data))
     if not result.citations:
         return f"{title} returned: {text}"
+    if isinstance(result.data, Table):
+        # One source for the whole table. The rows show which column a figure is in.
+        printed = "\n".join(c.quote for c in result.citations)
+        sources.append(Source(citation=result.citations[0], text=printed))
+        return (
+            f"[Source {len(sources)}] {result.citations[0].source_id} {result.citations[0].locator}\n"
+            f"{printed}\nThe same table in columns. Do not quote from this part:\n"
+            f"{json.dumps(result.data.rows, ensure_ascii=False)}"
+        )
 
     parts = []
     for citation in result.citations:
-        source_text = text if len(result.citations) == 1 else citation.quote
-        sources.append(Source(citation=citation, text=source_text))
+        # Lists, such as search hits, are quoted from the citation, not from JSON.
+        whole = len(result.citations) == 1 and not isinstance(result.data, list)
+        source_text = text if whole else citation.quote
+        sources.append(
+            Source(citation=citation, text=source_text, is_page=call.tool == "get_page")
+        )
         parts.append(
             f"[Source {len(sources)}] {citation.source_id} {citation.locator}\n{source_text}"
         )
@@ -120,7 +134,7 @@ def already_read(call: ToolCall, sources: list[Source]) -> str:
         return ""
     wanted = (call.arguments.get("doc_id"), f"p.{call.arguments.get('page')}")
     for number, source in enumerate(sources, start=1):
-        if (source.citation.source_id, source.citation.locator) == wanted:
+        if source.is_page and (source.citation.source_id, source.citation.locator) == wanted:
             return f"You already have this page. It is Source {number}."
     return ""
 

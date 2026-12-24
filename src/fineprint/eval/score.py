@@ -91,6 +91,7 @@ def score(findings: list[Finding], answer_key: dict) -> dict:
         "errors_missed": [e["id"] for e in errors if e["id"] not in found_errors],
         "flags_found": len(found_flags),
         "flags_total": len(flags),
+        "flags_missed": sorted(f"{r} ({i})" if i else r for r, i in flags - found_flags),
         "precision": _share(len(correct), len(correct) + len(false_alarms)),
         "false_alarms": false_alarms,
         "unclear": unclear,
