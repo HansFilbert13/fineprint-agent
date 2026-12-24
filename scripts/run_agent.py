@@ -1,4 +1,4 @@
-"""Run the real agent on the borrower. Needs Ollama running."""
+"""Run the real agent on the borrower. Needs Ollama running, or LLM_PROVIDER=scnet."""
 from fineprint import config
 from fineprint.agent.run import CreditReview
 from fineprint.agent.state import Claim, Decision
@@ -26,8 +26,8 @@ def ask_human(claims: list[Claim]) -> dict[str, Decision]:
     return decisions
 
 
-print(f"Running {config.LLM_MODEL}. This can take several minutes...")
-review = CreditReview()
+print(f"Running {config.LLM_MODEL} on {config.LLM_PROVIDER}. This can take several minutes...")
+review = CreditReview(observe=True)  # synthetic company, so this is allowed
 waiting = review.start("Check this loan application before we lend.")
 while waiting:
     waiting = review.decide(ask_human(waiting))

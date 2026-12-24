@@ -7,7 +7,7 @@ name = "fineprint"
 version = "0.1.0"
 description = "A skeptical second reader for HK credit due diligence"
 requires-python = ">=3.11"
-dependencies = ["pydantic>=2", "pyyaml>=6"]
+dependencies = ["pydantic>=2", "pyyaml>=6", "python-dotenv>=1"]
 
 # Suggested extras. The area owner confirms the choice and adds the line.
 [project.optional-dependencies]
@@ -15,6 +15,7 @@ dev = ["pytest>=8"]
 documents = ["pymupdf", "pdfplumber", "python-docx", "openpyxl>=3.1"]    # area 2
 web = ["firecrawl-py>=4.63", "tavily-python>=0.8.5"]    # area 3
 agent = ["langgraph", "openai"]                         # area 1
+observe = ["langfuse>=5"]                               # area 1, optional
 outputs = ["python-docx", "python-pptx"]                # area 5
 
 [tool.setuptools.packages.find]

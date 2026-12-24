@@ -1,4 +1,4 @@
-"""Check that the real LLM works. Needs Ollama running. Not part of pytest."""
+"""Check that the real LLM works. Needs Ollama, or LLM_PROVIDER=scnet. Not part of pytest."""
 import time
 
 from pydantic import BaseModel

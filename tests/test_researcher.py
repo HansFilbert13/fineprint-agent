@@ -8,9 +8,12 @@ from fineprint.agent.researcher import (
     NextStep,
     Plan,
     ToolCall,
+    already_read,
     research,
+    run_tool,
 )
 from fineprint.agent.state import RunState
+from fineprint.contract import Citation, SearchHit, Table, success
 
 PLAN = Plan(checks=["Compare revenue"])
 READ_LOAN = NextStep(
@@ -87,3 +90,31 @@ def test_an_unknown_check_is_ignored():
     claims[1].check_id = "made_up"
     result, _ = run(NextStep(claims=claims))
     assert [c.check_id for c in result["claims"]] == ["C01", None]
+
+
+def test_a_search_hit_can_be_quoted_and_does_not_count_as_the_page():
+    quote = 'The "Group" has bank loans'  # JSON would change these marks
+    hit = SearchHit(doc_id="annual-report", page=1, snippet=quote)
+    citation = Citation(source_id="annual-report", kind="upload", locator="p.1", quote=quote)
+    tools = {"search_text": lambda query: success([hit], [citation])}
+    sources = []
+    run_tool(ToolCall(tool="search_text", arguments={"query": "bank loans"}), tools, sources)
+    assert sources[0].text == quote
+    page = ToolCall(tool="get_page", arguments={"doc_id": "annual-report", "page": 1})
+    assert already_read(page, sources) == ""
+
+
+def test_a_table_is_one_source_and_shows_its_columns():
+    table = Table(
+        doc_id="annual-report", page=1, table_index=0, rows=[["", "2025", "2024"], ["Cash", "5", "9"]]
+    )
+    citations = [
+        Citation(source_id="annual-report", kind="upload", locator="p.1 table 1", quote=q)
+        for q in ("2025 2024", "Cash 5 9")
+    ]
+    sources = []
+    shown = run_tool(
+        ToolCall(tool="get_table"), {"get_table": lambda: success(table, citations)}, sources
+    )
+    assert [s.text for s in sources] == ["2025 2024\nCash 5 9"]
+    assert '["Cash", "5", "9"]' in shown

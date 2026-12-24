@@ -8,15 +8,18 @@ from pathlib import Path
 
 from pydantic_core import to_jsonable_python
 
+from fineprint import config
 from fineprint.agent.llm import LLM, Reply
+from fineprint.agent.observe import Observer
 
 """Logs every LLM reply, tool call and human decision."""
 
 class Trace:
     """Writes each event to a file straight away, so a crash loses nothing."""
 
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, observer: Observer | None = None):
         self.path = path
+        self.observer = observer or Observer(path.stem)
         path.parent.mkdir(parents=True, exist_ok=True)
 
     def add(self, event: str, **details) -> None:
@@ -34,16 +37,24 @@ class TracedLLM:
 
     def ask(self, role: str, prompt: str, reply_type: type[Reply]) -> Reply:
         start = time.time()
+        observer = self.trace.observer
+        step = observer.start(role, "generation", prompt, model=config.LLM_MODEL)
         print(f"  {role} is working...", end=" ", flush=True)
         try:
             reply = self.llm.ask(role, prompt, reply_type)
         except Exception as error:
-            self.trace.add("llm_error", role=role, error=str(error))
+            self.trace.add("llm_error", role=role, error=str(error), tokens=self._tokens())
+            observer.end(step, error=str(error), usage_details=self._tokens())
             raise
         seconds = round(time.time() - start, 1)
         print(f"{seconds}s", flush=True)
-        self.trace.add("llm", role=role, seconds=seconds, reply=reply)
+        self.trace.add("llm", role=role, seconds=seconds, tokens=self._tokens(), reply=reply)
+        observer.end(step, reply, usage_details=self._tokens())
         return reply
+
+    def _tokens(self) -> dict[str, int] | None:
+        """Tokens used by the last call, if the LLM counts them."""
+        return getattr(self.llm, "usage", None)
 
 
 def trace_tools(tools: dict, trace: Trace) -> dict:
@@ -52,12 +63,15 @@ def trace_tools(tools: dict, trace: Trace) -> dict:
     def wrap(name, tool):
         @functools.wraps(tool)
         def traced(*args, **kwargs):
+            step = trace.observer.start(name, "tool", {"args": args, **kwargs} if args else kwargs)
             try:
                 result = tool(*args, **kwargs)
             except Exception as error:
                 trace.add("tool_error", tool=name, arguments=kwargs, error=str(error))
+                trace.observer.end(step, error=str(error))
                 raise
             trace.add("tool", tool=name, arguments=kwargs, result=result)
+            trace.observer.end(step, result)
             return result
 
         return traced
