@@ -61,9 +61,11 @@ def score(findings: list[Finding], answer_key: dict) -> dict:
     errors = answer_key["planted_errors"]
     flags = {(f["rule_id"], f.get("item")) for f in answer_key["expected_rule_flags"]}
     needs_item = {rule_id for rule_id, item in flags if item}
+    # True, but a matter of judgement: no credit if reported, no penalty either.
+    optional = {f["rule_id"] for f in answer_key.get("optional_rule_flags", [])}
 
     found_errors, found_flags = set(), set()
-    correct, false_alarms, unclear, questions = [], [], [], []
+    correct, false_alarms, unclear, questions, extra = [], [], [], [], []
     for finding in findings:
         flag = (finding.check_id, _item(finding))
         proved = {e["id"] for e in errors if _proves(finding, e)}
@@ -75,6 +77,8 @@ def score(findings: list[Finding], answer_key: dict) -> dict:
         elif flag in flags:
             found_flags.add(flag)
             correct.append(finding.finding_id)
+        elif finding.check_id in optional:
+            extra.append(finding.finding_id)
         elif finding.check_id in needs_item and flag[1] is None:
             unclear.append(finding.finding_id)
         else:
@@ -96,5 +100,6 @@ def score(findings: list[Finding], answer_key: dict) -> dict:
         "false_alarms": false_alarms,
         "unclear": unclear,
         "questions": questions,
+        "optional_flags": extra,
         "valid_citations": _share(len(valid), len(findings)),
     }

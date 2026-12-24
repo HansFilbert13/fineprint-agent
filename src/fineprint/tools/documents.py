@@ -57,6 +57,18 @@ def _files() -> dict[str, Path]:
     }
 
 
+def ignored_files() -> list[str]:
+    """Names of uploaded files of a type we cannot read, such as a photo or a .doc file."""
+    if not config.UPLOAD_DIR.is_dir():
+        return []
+    readable = _files()
+    return [
+        p.name
+        for p in sorted(config.UPLOAD_DIR.iterdir())
+        if p.is_file() and p.name not in readable and not p.name.startswith(("~$", "."))
+    ]
+
+
 def _docx_text(path: Path) -> str:
     """Paragraphs and tables in reading order. Table cells are split by ' | '."""
     import docx

@@ -11,9 +11,10 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from fineprint.agent.llm import LLM
+from fineprint.agent.loan import Loan, LoanRequest, explain, new_payments, read_loan
 from fineprint.agent.state import Claim, Evidence, RunState, Source
 from fineprint.contract import Rule
-from fineprint.tools.finance import CHANGE_ITEMS, load_rules, run_rules
+from fineprint.tools.finance import CHANGE_ITEMS, key_measures, load_rules, measure_inputs, run_rules
 from fineprint.verify import label_claim, quote_in_text
 
 RULES = """Copy the figures below from the audited financial statements.
@@ -24,6 +25,13 @@ Copy the whole row as the quote, and give its source number.
 If a total is not printed, list every part of it. Never add numbers yourself.
 Names that start with prior_ are last year's figures.
 ebit is operating profit. receivables means trade receivables only.
+short_term_borrowings is borrowings due within one year, not trade payables.
+depreciation_amortisation is depreciation plus amortisation for the year.
+capital_expenditure is cash paid for property, plant and equipment.
+intangible_assets includes goodwill.
+largest_customer_percent is the share of revenue from the largest single customer.
+If only the amount is printed, give largest_customer_revenue instead.
+Fill loan only from the loan application: the amount asked for, the term and any fixed rate.
 related_party_exposure is amounts due from related parties plus guarantees for them.
 Every asset row belongs to current_assets or non_current_assets.
 Every liability row belongs to current_liabilities or non_current_liabilities.
@@ -41,7 +49,18 @@ TOTALS = {
 }
 ROUNDING = 2  # printed rows are rounded, so allow a tiny difference
 # Money earned or spent over a period, unlike a balance on one date.
-FLOWS = ("revenue", "gross_profit", "net_profit", "ebit", "interest_expense", "operating_cash_flow")
+FLOWS = (
+    "revenue", "gross_profit", "net_profit", "ebit", "interest_expense", "operating_cash_flow",
+    "depreciation_amortisation", "interest_paid", "tax_paid", "capital_expenditure",
+    "dividends_paid", "largest_customer_revenue",
+)
+# Payments are often printed in brackets, but the rules want them positive.
+PAYMENTS = {
+    "interest_expense", "depreciation_amortisation", "interest_paid", "tax_paid",
+    "capital_expenditure", "dividends_paid",
+}
+# Worked out by code, so the LLM is never asked for them.
+WORKED_OUT = {"debt_service", "borrowings_after_loan"}
 WORDS = {3: "three", 6: "six", 9: "nine", 12: "twelve", 15: "fifteen", 18: "eighteen"}
 
 
@@ -65,6 +84,7 @@ class Figures(BaseModel):
 
     origin: Literal["borrower", "auditor", "other"] = "other"
     figures: list[Figure] = Field(default_factory=list)
+    loan: LoanRequest | None = None
     period_months: int = 12
     prior_period_months: int = 12
 
@@ -74,7 +94,8 @@ def figure_names(rules: dict[str, Rule]) -> list[str]:
     names = {name for rule in rules.values() for name in rule.inputs} - {"current", "prior"}
     names |= {n for item in CHANGE_ITEMS for n in (item, f"prior_{item}")}
     names |= {n for pair in TOTALS.values() for n in pair}  # only used to check the sums
-    return sorted(names)
+    names |= measure_inputs() | {"largest_customer_revenue", "prior_trade_payables"}
+    return sorted(names - WORKED_OUT)
 
 
 def quote_numbers(quote: str) -> list[float]:
@@ -135,8 +156,7 @@ def check_figures(
             continue  # Never use half of a total.
 
         total = sum(numbers)
-        # Expenses are often printed in brackets, but the rules want them positive.
-        values[figure.name] = abs(total) if figure.name == "interest_expense" else total
+        values[figure.name] = abs(total) if figure.name in PAYMENTS else total
         evidence[figure.name] = quotes
     return values, evidence
 
@@ -192,7 +212,9 @@ def annualise(values: dict[str, float], months: int, prior_months: int) -> dict[
 
 def find_figures(
     llm: LLM, prompt: str, sources: list[Source], names: list[str]
-) -> tuple[dict[str, float], dict[str, list[Evidence]], dict[str, str], tuple[int, int]]:
+) -> tuple[
+    dict[str, float], dict[str, list[Evidence]], dict[str, str], tuple[int, int], LoanRequest | None
+]:
     """Ask for the figures. If some look wrong, say why and ask once more."""
     best = None
     for _ in range(2):
@@ -211,16 +233,46 @@ def find_figures(
         }
         months = (reply.period_months, reply.prior_period_months)
         months = tuple(m if 0 < m <= 24 and months_printed(m, sources) else 12 for m in months)
-        if best is None or len(values) - len(problems) > best[4]:
-            best = values, evidence, problems, months, len(values) - len(problems)
+        if best is None or len(values) - len(problems) > best[5]:
+            best = values, evidence, problems, months, reply.loan, len(values) - len(problems)
         if not problems and not dropped:
             break
         listed = "\n".join(f"- {problem}" for problem in {**dropped, **problems}.values())
         prompt += f"\n\nYour last answer had these problems:\n{listed}\nGive all the figures again."
     assert best is not None
-    values, evidence, problems, months, _ = best
-    return {n: v for n, v in values.items() if n not in problems}, evidence, problems, months
+    values, evidence, problems, months, loan, _ = best
+    return {n: v for n, v in values.items() if n not in problems}, evidence, problems, months, loan
 
+
+def add_customer_share(values: dict[str, float], evidence: dict[str, list[Evidence]]) -> None:
+    """Some accounts print the customer's share, others only the amount."""
+    if "largest_customer_percent" in values or not values.get("revenue"):
+        return
+    if "largest_customer_revenue" in values:
+        values["largest_customer_percent"] = 100 * values["largest_customer_revenue"] / values["revenue"]
+        evidence["largest_customer_percent"] = evidence["largest_customer_revenue"] + evidence["revenue"]
+
+
+def add_loan(values: dict[str, float], evidence: dict[str, list[Evidence]], loan: Loan) -> dict[str, str]:
+    """Add the figures that include the new loan. Returns notes for the rules that use them."""
+    notes = {}
+    if "total_borrowings" in values:
+        values["borrowings_after_loan"] = values["total_borrowings"] + loan.amount
+        evidence["borrowings_after_loan"] = evidence["total_borrowings"] + loan.evidence
+    # A borrower without debt has nothing due and no interest to pay.
+    no_debt = values.get("total_borrowings") == 0
+    due = values.get("short_term_borrowings", 0 if no_debt else None)
+    interest = values.get("interest_expense", 0 if no_debt else None)
+    if due is not None and interest is not None:
+        after_renewal = interest + new_payments(loan)
+        values["debt_service"] = due + after_renewal
+        evidence["debt_service"] = [
+            *evidence.get("short_term_borrowings", []), *evidence.get("interest_expense", []), *loan.evidence
+        ]
+        earnings = [values.get(n) for n in ("ebit", "depreciation_amortisation")]
+        renewed = sum(earnings) / after_renewal if due and None not in earnings else None
+        notes["dscr_low"] = explain(loan, renewed)
+    return notes
 
 def find_unit(sources: list[Source]) -> str:
     """The unit the accounts are printed in, such as HK$'000. Empty if not found."""
@@ -244,6 +296,10 @@ def describe_result(
     if result["value"] is not None and item and f"prior_{item}" in values:
         now, before = values[item], values[f"prior_{item}"]
         moved = "rose" if now > before else "fell"
+        if now < 0 and before < 0:
+            moved = "the negative amount shrank" if now > before else "the negative amount grew"
+        elif now < 0 or before < 0:
+            moved = "turned negative, a change of" if now < 0 else "turned positive, a change of"
         text += f": {moved} {result['value']:.1%} (flagged when {rule.threshold})"
     elif result["value"] is not None:
         text += f": {round(result['value'], 3)} (flagged when {rule.threshold})"
@@ -260,12 +316,15 @@ def make_claim(
     text, used = describe_result(result, rule, values, note)
     quotes = [e for name in used for e in evidence[name]]
     unique = list({(e.citation.locator, e.citation.quote): e for e in quotes}.values())
+    # With the loan, borrower and auditor each give a different part. That is not two
+    # sources agreeing, so it must not be called verified.
+    combined = bool(WORKED_OUT & set(rule.inputs))
     return Claim(
         claim_id="-".join(filter(None, ["rule", rule.rule_id, result["item"]])),
         rule_id=rule.rule_id,
         text=text,
         evidence=unique,
-        status=label_claim(unique),
+        status="single_source" if combined else label_claim(unique),
     )
 
 
@@ -285,32 +344,52 @@ def check_ratios(state: RunState, llm: LLM) -> dict:
         )
         prompt = f"{RULES}\n\nFigures to find: {', '.join(names)}\n\n{pages}"
         try:
-            values, evidence, problems, months = find_figures(llm, prompt, sources, names)
+            values, evidence, problems, months, asked = find_figures(llm, prompt, sources, names)
         except Exception as error:  # Keep the other claims if this step fails.
-            return {"not_checked": {"red flag rules": f"the model failed: {error}"}}
+            return {"not_checked": {**state.not_checked, "red flag rules": f"the model failed: {error}"}}
 
     if not values:
         reason = "no figures could be read from the uploaded documents. Please upload the audited annual report."
-        return {"claims": state.claims, "passed": {}, "not_checked": {"red flag rules": reason}}
+        if any(name.startswith("file ") for name in state.not_checked):
+            reason = "no figures could be read. At least one uploaded file could not be read, so send a readable copy."
+        return {
+            "claims": state.claims, "passed": {},
+            "not_checked": {**state.not_checked, "red flag rules": reason},
+        }
 
     note = ""
     if months[0] != months[1]:
         note = f" Income and cash flow figures are adjusted to 12 months (periods of {months[0]} and {months[1]} months)."
     values = annualise(values, *months)
+    add_customer_share(values, evidence)
     unit = find_unit(sources)
+    accounts = next(iter(evidence.values()))[0].citation.source_id
+    accounts_unit = find_unit([s for s in sources if s.citation.source_id == accounts])
+    loan, problem = read_loan(asked, sources, accounts_unit)
+    loan_notes = add_loan(values, evidence, loan) if loan else {}
+    if problem:
+        problems |= {name: problem for name in WORKED_OUT}
     if unit:
         note = f" Amounts in {unit}.{note}"
     answer = run_rules(values)
     if not answer.ok:
-        return {"not_checked": {"red flag rules": answer.error}}
+        return {"not_checked": {**state.not_checked, "red flag rules": answer.error}}
 
-    claims, passed, not_checked = [], {}, {}
+    claims, passed, not_checked = [], {}, dict(state.not_checked)
+    # The Researcher was asked to look for these while reading.
+    reported = {c.check_id or c.rule_id for c in state.claims}
+    unreported = [r.title.lower() for r in rules.values() if not r.formula and r.rule_id not in reported]
+    if unreported:
+        passed["read for, none reported"] = "; ".join(unreported)
     for result in answer.data:
         rule, item = rules[result["rule_id"]], result["item"]
+        if not rule.formula:
+            continue
         name = f"{rule.rule_id} ({item})" if item else rule.rule_id
         if result["status"] == "flagged":
             used_flow = {result["item"], *rule.inputs} & set(FLOWS)
             shown = note if used_flow else (f" Amounts in {unit}." if unit else "")
+            shown += loan_notes.get(rule.rule_id, "")
             claims.append(make_claim(result, rule, values, evidence, shown))
         elif result["status"] == "not_flagged":
             passed[name] = describe_result(result, rule, values)[0]
@@ -318,4 +397,7 @@ def check_ratios(state: RunState, llm: LLM) -> dict:
             inputs = [item, f"prior_{item}"] if item else rule.inputs
             reasons = [problems[n] for n in inputs if n in problems]
             not_checked[name] = "; ".join(reasons) or result["reason"]
-    return {"claims": state.claims + claims, "passed": passed, "not_checked": not_checked}
+    return {
+        "claims": state.claims + claims, "passed": passed, "not_checked": not_checked,
+        "measures": key_measures(values),
+    }

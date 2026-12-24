@@ -70,6 +70,10 @@ def choose_type(claim: Claim, draft: Draft, rules: dict[str, Rule]) -> DraftType
             return "question"  # The quotes and the Writer disagree. A person should look.
         return "red_flag"  # A person confirmed it, so the LLM cannot drop it.
     if claim.status == "contradicted":
+        against = [e for e in claim.evidence if not e.supports]
+        audited = any(e.supports and e.origin == "auditor" for e in claim.evidence)
+        if against and audited and all(e.citation.kind == "web" and e.citation.tier != 1 for e in against):
+            return "question"  # News alone does not overrule audited accounts.
         return "contradiction"
     if draft.type == "contradiction":
         return "question"
@@ -87,6 +91,17 @@ FOLLOW_UPS = {
     "inventory_outpacing_revenue": "Why has inventory grown faster than sales, and can it all be sold?",
     "related_party_exposure_high": "Who are these related parties, and when will they repay?",
     "significant_change": "What caused this change, and do you expect it to continue?",
+    "dscr_low": "Which cash will repay this loan and the borrowings due within a year?",
+    "gearing_after_loan_high": "How will you keep borrowings under control after this loan?",
+    "interest_not_covered": "How are you paying interest that is higher than operating profit?",
+    "debt_to_ebitda_high": "How and when will you bring borrowings down?",
+    "ffo_to_debt_low": "What will increase the cash left to repay debt?",
+    "loss_latest_year": "What caused the loss, and what will return the business to profit?",
+    "gross_margin_falling": "Why did the gross margin fall, and will it recover?",
+    "accounts_do_not_balance": "Can you send the signed original accounts, so we can check the totals?",
+    "customer_concentration": "How long is the contract with this customer, and who could replace it?",
+    "customer_dependence": "What happens to the business if this customer leaves?",
+    "different_companies": "Which company is borrowing, and how are the other companies linked to it?",
 }
 
 
@@ -159,6 +174,10 @@ def write(state: RunState, llm: LLM) -> dict:
                 follow_up=follow_up,
                 check_id=check_id,
             )
+        )
+    if state.claims and not any(c.human_decision == "confirmed" for c in state.claims):
+        not_checked["result"] = (
+            "the reviewer removed every result, so an empty list does not mean the borrower is fine"
         )
     findings.sort(key=lambda f: SEVERITY_ORDER[f.severity])
     return {"findings": findings, "passed": passed, "not_checked": not_checked}

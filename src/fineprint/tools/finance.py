@@ -92,12 +92,34 @@ def lookup_rule(rule_id: str) -> ToolResult:
     Available rule_id values: current_ratio_low, gearing_high, interest_cover_low,
     cash_conversion_weak, receivables_outpacing_revenue, inventory_outpacing_revenue,
     related_party_exposure_high, going_concern_doubt, audit_opinion_modified,
-    adverse_subsequent_event, assets_pledged, significant_change.
+    adverse_subsequent_event, assets_pledged, significant_change, dscr_low,
+    gearing_after_loan_high, interest_not_covered, debt_to_ebitda_high, ffo_to_debt_low,
+    loss_latest_year, gross_margin_falling, accounts_do_not_balance,
+    customer_concentration, customer_dependence, different_companies,
+    repayment_source_unclear, loan_terms_breached, refinancing_risk,
+    contingent_liabilities, third_party_loans, profit_quality_weak, asset_values_weak,
+    restricted_cash, accounts_restated, accounts_old_or_unaudited,
+    ownership_or_management_change, supplier_or_market_dependence,
+    related_party_trading, future_commitments, auditor_warning.
     """
     rules = load_rules()
     if rule_id not in rules:
         return failure(f"unknown rule_id '{rule_id}'. Available: {', '.join(rules)}")
     return success(rules[rule_id])
+
+# Used when the application gives no interest rate. Update it when the rate moves.
+ASSUMED_RATE = 5.125  # percent a year
+ASSUMED_RATE_SOURCE = "HSBC Hong Kong dollar best lending rate from 11 December 2026"
+
+COMPARE = {
+    "<": operator.lt, "<=": operator.le, ">": operator.gt, ">=": operator.ge,
+}
+# Two rules about the same thing: {weaker rule: the rule that already says it}.
+ALREADY_SAID = {
+    "interest_cover_low": "interest_not_covered",
+    "customer_concentration": "customer_dependence",
+    "gearing_after_loan_high": "gearing_high",
+}
 
 CHANGE_ITEMS = (
     "revenue", "gross_profit", "net_profit", "cash",
@@ -119,11 +141,15 @@ def _check(rule: Rule, variables: dict[str, float], item: str | None = None) -> 
 
     answer = calculate(rule.formula, variables)
     if not answer.ok:
-        return _result(rule.rule_id, "skipped", reason=answer.error, item=item)
+        reason = answer.error
+        if reason == "division by zero":
+            zero = [name.replace("_", " ") for name in rule.inputs if variables[name] == 0]
+            reason = f"cannot be worked out because this is zero: {', '.join(zero)}"
+        return _result(rule.rule_id, "skipped", reason=reason, item=item)
 
     value = answer.data["result"]
     sign, limit = rule.threshold.split()
-    hit = round(value, 9) > float(limit) if sign == ">" else round(value, 9) < float(limit)
+    hit = COMPARE[sign](round(value, 9), float(limit))
     return _result(rule.rule_id, "flagged" if hit else "not_flagged", value, item=item)
 
 
@@ -172,9 +198,84 @@ def run_rules(figures: dict[str, float]) -> ToolResult:
             results.append(_result(rule.rule_id, "skipped", reason="net profit is not positive"))
         elif rule.rule_id == "interest_cover_low" and figures.get("interest_expense", 1) < 0:
             results.append(_result(rule.rule_id, "skipped", reason="interest_expense must be positive"))
+        elif rule.rule_id == "debt_to_ebitda_high" and _no_earnings(rule, figures):
+            # A negative ratio would look low, but there is nothing to repay the debt from.
+            results.append(_result(
+                rule.rule_id, "flagged", reason="earnings before interest, tax and depreciation are not positive"))
         else:
             results.append(_check(rule, figures))
+
+    flagged = {r["rule_id"] for r in results if r["status"] == "flagged"}
+    for n, result in enumerate(results):
+        stronger = ALREADY_SAID.get(result["rule_id"])
+        if result["status"] == "flagged" and stronger in flagged:
+            results[n] = _result(result["rule_id"], "skipped", result["value"], f"already covered by {stronger}")
     return success(results)
+
+
+def _no_earnings(rule: Rule, figures: dict[str, float]) -> bool:
+    return (
+        all(name in figures for name in rule.inputs)
+        and figures["total_borrowings"] > 0
+        and figures["ebit"] + figures["depreciation_amortisation"] <= 0
+    )
+
+
+# Useful numbers with no limit from a source we trust, so they are shown and
+# never flagged: {name: (formula, inputs, how to show it)}.
+_COST = "(revenue - gross_profit)"
+MEASURES = {
+    "Quick ratio (current assets without inventory / current liabilities)": (
+        "(current_assets - inventory) / current_liabilities",
+        ["current_assets", "inventory", "current_liabilities"], "{:.2f}"),
+    "Cash / borrowings due within a year": (
+        "cash / short_term_borrowings", ["cash", "short_term_borrowings"], "{:.2f}"),
+    "Share of borrowings due within a year": (
+        "short_term_borrowings / total_borrowings", ["short_term_borrowings", "total_borrowings"], "{:.0%}"),
+    "Days customers take to pay": (
+        "receivables / revenue * 365", ["receivables", "revenue"], "{:.0f} days"),
+    "Days inventory is held": (
+        f"inventory / {_COST} * 365", ["inventory", "revenue", "gross_profit"], "{:.0f} days"),
+    "Days taken to pay suppliers": (
+        f"trade_payables / {_COST} * 365", ["trade_payables", "revenue", "gross_profit"], "{:.0f} days"),
+    "Net profit margin": ("net_profit / revenue", ["net_profit", "revenue"], "{:.1%}"),
+    "Operating cash flow after buying property and equipment": (
+        "operating_cash_flow - capital_expenditure",
+        ["operating_cash_flow", "capital_expenditure"], "{:,.0f}"),
+    "Dividends paid / net profit": ("dividends_paid / net_profit", ["dividends_paid", "net_profit"], "{:.0%}"),
+    "Equity without goodwill and other intangible assets": (
+        "total_equity - intangible_assets", ["total_equity", "intangible_assets"], "{:,.0f}"),
+    "Altman Z-score for emerging markets (4.15 matches a B rating, 3.20 CCC+, 0 default)": (
+        "3.25 + 6.56 * (current_assets - current_liabilities) / total_assets"
+        " + 3.26 * retained_earnings / total_assets + 6.72 * ebit / total_assets"
+        " + 1.05 * total_equity / total_liabilities",
+        ["current_assets", "current_liabilities", "total_assets", "retained_earnings", "ebit",
+         "total_equity", "total_liabilities"], "{:.2f}"),
+}
+
+
+def key_measures(figures: dict[str, float]) -> dict[str, str]:
+    """Extra ratios for the analyst, with last year next to them if we have it.
+
+    There is no credible limit for these, so the agent does not judge them.
+    """
+    shown = {}
+    for name, (formula, inputs, style) in MEASURES.items():
+        if "net_profit" in inputs and "dividends_paid" in inputs and figures.get("net_profit", 0) <= 0:
+            continue  # a payout share of a loss means nothing
+        texts = []
+        for prefix in ("", "prior_"):
+            values = {i: figures[prefix + i] for i in inputs if prefix + i in figures}
+            answer = calculate(formula, values) if len(values) == len(inputs) else None
+            texts.append(style.format(answer.data["result"]) if answer and answer.ok else "")
+        if texts[0]:
+            shown[name] = texts[0] + (f", last year {texts[1]}" if texts[1] else "")
+    return shown
+
+
+def measure_inputs() -> set[str]:
+    """Every figure the extra ratios use."""
+    return {name for _, inputs, _ in MEASURES.values() for name in inputs}
 
 def compare_numbers(
     claimed: float,

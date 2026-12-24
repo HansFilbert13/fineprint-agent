@@ -47,6 +47,7 @@ class CreditReview:
         self.findings: list[Finding] = []
         self.passed: dict[str, str] = {}
         self.not_checked: dict[str, str] = {}
+        self.measures: dict[str, str] = {}
 
     def start(self, request: str) -> list[Claim]:
         """Run until the human pause. Returns the claims to review."""
@@ -71,6 +72,7 @@ class CreditReview:
             return waiting
         self.findings = result["findings"]
         self.passed = result["passed"]
+        self.measures = result["measures"]
         found = {f.check_id for f in self.findings}
         self.not_checked = {k: v for k, v in result["not_checked"].items() if k not in found}
         self.trace.add(
@@ -78,6 +80,7 @@ class CreditReview:
             findings=self.findings,
             passed=self.passed,
             not_checked=self.not_checked,
+            measures=self.measures,
         )
         self.observer.close({"findings": self.findings, "not_checked": self.not_checked})
         return []

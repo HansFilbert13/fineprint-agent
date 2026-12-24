@@ -1,0 +1,50 @@
+"""Shows a run in the terminal. The scripts share it until there is a real screen."""
+from __future__ import annotations
+
+from fineprint.agent.run import CreditReview
+from fineprint.agent.state import Claim, Decision
+
+
+def show_claim(claim: Claim) -> None:
+    print(f"\n{claim.claim_id}: {claim.text}")
+    print(f"  About: {claim.rule_id or claim.check_id or 'no check'}")
+    print(f"  Label: {claim.status}")
+    if claim.skeptic_verdict:
+        print(f"  Skeptic: {claim.skeptic_verdict} - {claim.skeptic_note}")
+    for e in claim.evidence:
+        side = "for" if e.supports else "against"
+        print(f'  {side}: "{e.citation.quote}" ({e.citation.source_id} {e.citation.locator})')
+
+
+def ask_human(claims: list[Claim]) -> dict[str, Decision]:
+    """Show each claim and ask whether the agent's result is right."""
+    print("\nCheck each result. y = correct, keep it in the report. n = wrong, remove it. b = go back one.")
+    print("'against' means a document disagrees with the borrower, not that the agent is wrong.")
+    decisions: dict[str, Decision] = {}
+    number = 0
+    while number < len(claims):
+        claim = claims[number]
+        show_claim(claim)
+        answer = input("Is this correct, and do the quotes prove it? (y = keep, n = remove, b = back) ").strip().lower()
+        if answer == "b":
+            number = max(0, number - 1)
+        elif answer in ("y", "n"):
+            decisions[claim.claim_id] = "confirmed" if answer == "y" else "rejected"
+            number += 1
+    return decisions
+
+
+def show_result(review: CreditReview) -> None:
+    print(f"\n{len(review.findings)} findings")
+    for f in review.findings:
+        print(f"\n[{f.severity}] {f.title} ({f.type}, {f.check_id or 'no check'})")
+        print(f"  {f.explanation}")
+        print(f"  Ask the borrower: {f.follow_up}")
+    for heading, items in (
+        ("Extra ratios, shown without a judgement", review.measures),
+        ("Checked, no issue found", review.passed),
+        ("Not checked", review.not_checked),
+    ):
+        print(f"\n{heading}:")
+        for name, text in items.items():
+            print(f"  {name}: {text}")

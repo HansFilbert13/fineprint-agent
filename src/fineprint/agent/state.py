@@ -49,4 +49,5 @@ class RunState(BaseModel):
     documents_read: list[str] = Field(default_factory=list)
     passed: dict[str, str] = Field(default_factory=dict)
     not_checked: dict[str, str] = Field(default_factory=dict)
+    measures: dict[str, str] = Field(default_factory=dict, description="Shown to the user, never judged")
     findings: list[Finding] = Field(default_factory=list)
