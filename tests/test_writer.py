@@ -94,3 +94,21 @@ def test_a_claim_without_an_issue_is_still_listed():
     state = RunState(request="Check ABC Ltd", claims=[make_claim()])
     result = write(state, FakeLLM({"writer": [draft(type="no_issue")]}))
     assert result["passed"] == {"c1": "Property is pledged to a bank"}
+
+
+def test_a_contradicted_red_flag_stays_a_red_flag():
+    claim = make_claim(status="contradicted").model_copy(update={"check_id": "assets_pledged"})
+    finding = run([claim], draft(type="contradiction"))[0]
+    assert finding.type == "red_flag"
+
+
+def test_red_flag_the_writer_calls_no_issue_becomes_a_question():
+    claim = make_claim(status="contradicted").model_copy(update={"check_id": "audit_opinion_modified"})
+    finding = run([claim], draft(type="no_issue"))[0]
+    assert finding.type == "question"
+
+
+def test_removed_claims_are_listed():
+    state = RunState(request="Check ABC Ltd", claims=[make_claim(decision="rejected")])
+    result = write(state, FakeLLM({}))
+    assert result["not_checked"]["c1"].startswith("removed by the reviewer")
