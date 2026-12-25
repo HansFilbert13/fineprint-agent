@@ -81,6 +81,11 @@ export default function ClaimReview({ claims, citation, onDecide, onOpen }: Prop
           {claim.rule_id && <span className="tag">Rule: {readable(claim.rule_id)}</span>}
         </p>
         <p className="claim-text">{claim.text}</p>
+        {claim.unproven && claim.unproven.length > 0 && (
+          <p className="unproven">
+            Check {claim.unproven.join(', ')}. The quoted pages do not print it, so the agent worked it out or made it up.
+          </p>
+        )}
 
         <h3>Quotes</h3>
         {claim.evidence.map((evidence, number) => (

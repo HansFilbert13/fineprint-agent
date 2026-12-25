@@ -44,7 +44,7 @@ def test_skeptic_sees_quotes_but_not_the_plan_or_label():
     assert "single_source" not in prompt
 
 
-def test_skeptic_cannot_change_the_label_or_evidence():
+def test_doubt_lowers_the_label_but_keeps_the_evidence():
     claims, _ = run()
-    assert [c.status for c in claims] == ["single_source", "single_source"]
+    assert [c.status for c in claims] == ["single_source", "unverifiable"]
     assert claims[1].evidence == STATE.claims[1].evidence

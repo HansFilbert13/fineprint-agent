@@ -5,6 +5,7 @@ from pydantic import BaseModel
 
 from fineprint.agent.llm import LLM
 from fineprint.agent.state import Claim, RunState, Verdict
+from fineprint.verify import lower_label
 
 RULES = """Try to find what is wrong with this claim from a credit review.
 Judge only from the quotes shown. Do not assume anything else.
@@ -36,14 +37,11 @@ def build_prompt(claim: Claim, others: list[Claim]) -> str:
 
 
 def challenge(state: RunState, llm: LLM) -> dict:
-    """Ask the Skeptic about each claim and save its verdict."""
+    """Ask the Skeptic about each claim. Its doubt can lower the label, never raise it."""
     reviewed = []
     for claim in state.claims:
         others = [c for c in state.claims if c.claim_id != claim.claim_id]
         review = llm.ask("skeptic", build_prompt(claim, others), Review)
-        reviewed.append(
-            claim.model_copy(
-                update={"skeptic_verdict": review.verdict, "skeptic_note": review.reason}
-            )
-        )
+        judged = claim.model_copy(update={"skeptic_verdict": review.verdict, "skeptic_note": review.reason})
+        reviewed.append(judged.model_copy(update={"status": lower_label(judged)}))
     return {"claims": reviewed}

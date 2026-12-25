@@ -47,6 +47,7 @@ export type Claim = {
   status: Status
   skeptic_verdict: 'supports' | 'partly_supports' | 'does_not_support' | 'conflicts' | null
   skeptic_note: string
+  unproven?: string[] // numbers in text that no quoted page prints. Older saved runs do not have it
   human_decision: Decision | null
 }
 

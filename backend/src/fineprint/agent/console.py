@@ -9,6 +9,8 @@ def show_claim(claim: Claim) -> None:
     print(f"\n{claim.claim_id}: {claim.text}")
     print(f"  About: {claim.rule_id or claim.check_id or 'no check'}")
     print(f"  Label: {claim.status}")
+    if claim.unproven:
+        print(f"  Check these numbers, the quoted pages do not print them: {', '.join(claim.unproven)}")
     if claim.skeptic_verdict:
         print(f"  Skeptic: {claim.skeptic_verdict} - {claim.skeptic_note}")
     for e in claim.evidence:
