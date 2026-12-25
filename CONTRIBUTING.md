@@ -8,7 +8,7 @@ Every task is a GitHub issue with a "done when" line. Assign yourself before you
 
 1. `git checkout -b area2/get-page` (area number, then a short name).
 2. Keep changes inside your own area's files. If you need a change in `contract.py` or in someone else's folder, ask in the team chat first.
-3. Run `pytest` before you push.
+3. Run `pytest` in `backend/` before you push.
 4. Open a pull request into `main`. One other person reviews and merges it. Do not push straight to `main`.
 
 ## A tool is done when
