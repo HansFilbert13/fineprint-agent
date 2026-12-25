@@ -1,5 +1,6 @@
 'use client'
 
+import Image from 'next/image'
 import { useEffect, useState } from 'react'
 import { api, isGone } from '@/lib/api'
 import { remember, remembered } from '@/lib/remember'
@@ -98,7 +99,10 @@ export default function Workspace() {
   return (
     <div className="app">
       <header className="top">
-        <h1>Fine Print</h1>
+        <h1>
+          <Image src="/icon.svg" alt="" width="28" height="28" />
+          Fine Print
+        </h1>
         {settings?.practice && <p className="sample">Practice: prepared answers for a made-up company, no model</p>}
         {settings && !settings.practice && <p className="hint">Model: {settings.model}</p>}
         {borrower && !isWorking && (

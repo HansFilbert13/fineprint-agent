@@ -1,19 +1,28 @@
 :root {
-  --ink: #17211f;
-  --soft: #56635f;
-  --line: #d5dcda;
-  --ground: #e9eeec;
-  --paper: #ffffff;
-  --accent: #0c5a52;
-  --accent-soft: #e2efec;
-  --marker: #ffe169;
-  /* the highlighter on a quoted passage */
-  --bad: #9a1f1f;
-  --bad-soft: #fae4e2;
-  --warn: #744600;
-  --warn-soft: #fcebcb;
+  color-scheme: light;
 
-  font: 15px/1.5 system-ui, sans-serif;
+  /* From ycombinator.com */
+  --ground: #f5f5ee;
+  --ink: #16140f;
+  --button: #000000;
+  --accent: #d9541e;
+  --edge: #8a8575;
+  /* the border of a button or a box you type in */
+
+  /* Ours, chosen to match */
+  --soft: #6b6758;
+  /* YC's gray is --edge, which is too pale for small words */
+  --line: #dcdacb;
+  --raised: #e6e5da;
+  --accent-soft: #fde6d3;
+  --marker: #ffb27a;
+  /* the highlighter on a quoted passage */
+  --bad: #a3161b;
+  --bad-soft: #f8dcd8;
+  --warn: #6d4a00;
+  --warn-soft: #f8e8b4;
+
+  font: 15px/1.5 var(--font), system-ui, sans-serif;
   color: var(--ink);
   background: var(--ground);
 }
@@ -65,7 +74,10 @@ small {
 }
 
 a {
-  color: var(--accent);
+  color: var(--ink);
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
 }
 
 .hint {
@@ -94,7 +106,7 @@ button:disabled {
 
 :focus-visible,
 .button:has(input:focus-visible) {
-  outline: 3px solid var(--accent);
+  outline: 3px solid var(--ink);
   outline-offset: 2px;
 }
 
@@ -106,15 +118,23 @@ button:disabled {
   padding: 7px 14px;
   text-align: center;
   text-decoration: none;
-  background: var(--paper);
-  border: 1px solid var(--line);
+  background: var(--ground);
+  border: 1px solid var(--edge);
   border-radius: 6px;
 }
 
 .main {
-  color: white;
-  background: var(--accent);
-  border-color: var(--accent);
+  font-weight: 600;
+  color: var(--ground);
+  background: var(--button);
+  border-color: var(--button);
+}
+
+.main:disabled {
+  color: var(--soft);
+  background: var(--raised);
+  border-color: var(--raised);
+  opacity: 1;
 }
 
 .remove {
@@ -148,6 +168,13 @@ button:disabled {
   align-items: center;
   min-height: 54px;
   padding: 8px 20px;
+}
+
+.top h1 {
+  display: flex;
+  flex-shrink: 0;
+  gap: 10px;
+  align-items: center;
 }
 
 .top .quiet {
@@ -187,7 +214,8 @@ button:disabled {
   position: relative;
   padding: 20px;
   overflow-y: auto;
-  background: var(--paper);
+  background: var(--ground);
+  border: 1px solid var(--line);
   border-radius: 8px;
 }
 
@@ -348,7 +376,25 @@ button:disabled {
 
 progress {
   width: 160px;
-  accent-color: var(--accent);
+  height: 8px;
+  overflow: hidden;
+  appearance: none;
+  background: var(--raised);
+  border: 0;
+  border-radius: 4px;
+}
+
+/* Chrome and Safari draw the two parts themselves, Firefox only the filled one. */
+progress::-webkit-progress-bar {
+  background: var(--raised);
+}
+
+progress::-webkit-progress-value {
+  background: var(--accent);
+}
+
+progress::-moz-progress-bar {
+  background: var(--accent);
 }
 
 .claim {
@@ -371,7 +417,7 @@ progress {
 .tag {
   padding: 1px 8px;
   font-size: 13px;
-  background: var(--ground);
+  background: var(--raised);
   border-radius: 4px;
 }
 
@@ -386,11 +432,6 @@ progress {
   background: var(--warn-soft);
 }
 
-.tag.verified {
-  color: var(--accent);
-  background: var(--accent-soft);
-}
-
 .quote {
   display: block;
   width: 100%;
@@ -398,7 +439,7 @@ progress {
   padding: 10px 12px;
   text-align: left;
   overflow-wrap: anywhere;
-  background: var(--paper);
+  background: var(--ground);
   border: 1px solid var(--line);
   border-radius: 6px;
 }
@@ -412,6 +453,7 @@ progress {
 }
 
 .quote[aria-pressed='true'] q {
+  color: var(--ink);
   background: var(--marker);
 }
 
@@ -451,7 +493,7 @@ progress {
 }
 
 .filter button[aria-pressed='true'] {
-  color: white;
+  color: var(--ink);
   background: var(--accent);
   border-color: var(--accent);
 }
@@ -475,7 +517,8 @@ progress {
 }
 
 .finding summary:hover .finding-title {
-  color: var(--accent);
+  text-decoration: underline 2px var(--accent);
+  text-underline-offset: 3px;
 }
 
 .finding-title {
@@ -498,7 +541,7 @@ progress {
   bottom: -20px;
   margin: 0 -20px -20px;
   padding: 14px 20px 20px;
-  background: var(--paper);
+  background: var(--ground);
   border-top: 1px solid var(--line);
 }
 
@@ -516,8 +559,8 @@ progress {
   flex: 1;
   min-width: 0;
   padding: 7px 12px;
-  background: var(--paper);
-  border: 1px solid var(--soft);
+  background: var(--ground);
+  border: 1px solid var(--edge);
   border-radius: 6px;
 }
 
@@ -584,6 +627,10 @@ progress {
   .workspace,
   .workspace.reading {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .top {
+    flex-wrap: wrap;
   }
 
   .panel {
