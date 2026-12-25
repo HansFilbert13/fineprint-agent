@@ -3,6 +3,7 @@ from __future__ import annotations
 import functools
 import json
 import time
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -20,12 +21,15 @@ class Trace:
     def __init__(self, path: Path, observer: Observer | None = None):
         self.path = path
         self.observer = observer or Observer(path.stem)
+        self.listener: Callable[[str, dict], None] | None = None  # told about each event, for the screen
         path.parent.mkdir(parents=True, exist_ok=True)
 
     def add(self, event: str, **details) -> None:
         line = {"time": datetime.now(timezone.utc), "event": event, **details}
         with self.path.open("a", encoding="utf-8") as file:
             file.write(json.dumps(to_jsonable_python(line), ensure_ascii=False) + "\n")
+        if self.listener:
+            self.listener(event, details)
 
 
 class TracedLLM:

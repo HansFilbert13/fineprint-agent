@@ -1,9 +1,9 @@
-import { api } from '@/lib/api'
 import type { Run } from '@/lib/types'
 
 const ABOUT = {
   memo: 'Word file with every finding, its quotes and what was not checked',
   slides: 'PowerPoint deck for the credit meeting',
+  report: 'The memo could not be made, so here are the findings in a simple file',
 }
 
 /** The right panel: files to take away, and ratios nobody judges. */
@@ -16,7 +16,7 @@ export default function StudioPanel({ run }: { run: Run | null }) {
       <h2 id="studio">Studio</h2>
       {files.length === 0 && <p className="hint">The memo and slides appear here when the review is done.</p>}
       {files.map((file) => (
-        <div className="output" key={file.kind}>
+        <div className="output" key={file.url}>
           <h3>{file.name}</h3>
           <p>{ABOUT[file.kind]}</p>
           <a className="button" href={file.url} download>
@@ -24,9 +24,6 @@ export default function StudioPanel({ run }: { run: Run | null }) {
           </a>
         </div>
       ))}
-      {files.length > 0 && api.isSample && (
-        <p className="hint">These sample files include every claim, also the ones you removed.</p>
-      )}
 
       {measures.length > 0 && (
         <>

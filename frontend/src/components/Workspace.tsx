@@ -1,21 +1,43 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { api } from '@/lib/api'
+import { api, isGone } from '@/lib/api'
+import { remember, remembered } from '@/lib/remember'
 import DiscussionPanel from './DiscussionPanel'
 import SourcePanel from './SourcePanel'
 import StudioPanel from './StudioPanel'
-import type { Citation, Decisions, DocumentInfo, Run } from '@/lib/types'
+import type { Case, Citation, Decisions, Run, Settings } from '@/lib/types'
 
 /** Holds what the three panels share: the files, the run and the open quote. */
 export default function Workspace() {
-  const [documents, setDocuments] = useState<DocumentInfo[]>([])
-  const [runId, setRunId] = useState<string | null>(null)
+  const [settings, setSettings] = useState<Settings | null>(null)
+  const [borrower, setBorrower] = useState<Case | null>(null)
   const [run, setRun] = useState<Run | null>(null)
   const [citation, setCitation] = useState<Citation | null>(null)
   const [error, setError] = useState('')
 
-  const isWorking = runId !== null && (run === null || run.status === 'running' || run.status === 'writing')
+  const runId = run?.run_id
+  const isWorking = run?.status === 'running' || run?.status === 'writing'
+
+  // When the page opens: which model is used, and was a review open before a refresh?
+  useEffect(() => {
+    api.getSettings().then(setSettings, (problem) => setError(message(problem)))
+    const open = remembered()
+    if (!open) return
+    api.getRun(open.runId).then(
+      (latest) => {
+        setBorrower(open.borrower)
+        setRun(latest)
+      },
+      (problem) => {
+        if (isGone(problem)) remember(null)
+      },
+    )
+  }, [])
+
+  useEffect(() => {
+    if (borrower && runId) remember({ borrower, runId })
+  }, [borrower, runId])
 
   // Ask for news every second while the agent works. Stop when a person must act.
   useEffect(() => {
@@ -29,7 +51,12 @@ export default function Workspace() {
         setRun(latest)
         setError('')
       } catch (problem) {
-        if (!stopped) setError(`Could not reach the agent, trying again. ${message(problem)}`)
+        if (stopped) return
+        if (isGone(problem)) {
+          setRun((last) => last && { ...last, status: 'failed', error: message(problem) })
+          return
+        }
+        setError(`${message(problem)} Trying again.`)
       }
       if (!stopped) timer = window.setTimeout(() => check(id), 1000)
     }
@@ -50,18 +77,19 @@ export default function Workspace() {
     }
   }
 
-  const start = () => attempt(async () => setRunId(await api.startRun()))
+  const start = (isMadeUp: boolean) =>
+    attempt(async () => {
+      if (borrower) setRun(await api.startRun(borrower.case_id, isMadeUp))
+    })
 
   const decide = (decisions: Decisions) =>
     attempt(async () => {
-      if (!runId || !run) return
-      await api.sendDecisions(runId, decisions)
-      setRun({ ...run, status: 'writing' })
+      if (runId) setRun(await api.sendDecisions(runId, decisions))
     })
 
   function startOver() {
-    setDocuments([])
-    setRunId(null)
+    remember(null)
+    setBorrower(null)
     setRun(null)
     setCitation(null)
     setError('')
@@ -71,8 +99,9 @@ export default function Workspace() {
     <div className="app">
       <header className="top">
         <h1>Fine Print</h1>
-        {api.isSample && <p className="sample">Sample: replays one saved run of a made-up company</p>}
-        {documents.length > 0 && (
+        {settings?.practice && <p className="sample">Practice: prepared answers for a made-up company, no model</p>}
+        {settings && !settings.practice && <p className="hint">Model: {settings.model}</p>}
+        {borrower && !isWorking && (
           <button className="quiet" onClick={startOver}>
             Start over
           </button>
@@ -87,18 +116,20 @@ export default function Workspace() {
 
       <main className={citation ? 'workspace reading' : 'workspace'}>
         <SourcePanel
-          documents={documents}
-          notChecked={run?.not_checked ?? {}}
+          borrower={borrower}
+          notChecked={{ ...borrower?.ignored, ...run?.not_checked }}
           citation={citation}
-          isLocked={runId !== null}
-          onUpload={(files) => attempt(async () => setDocuments(await api.uploadDocuments(files)))}
-          onExample={() => attempt(async () => setDocuments(await api.loadExample()))}
+          isLocked={run !== null}
+          onUpload={(files) =>
+            attempt(async () => setBorrower(await api.uploadDocuments(files, borrower?.case_id)))
+          }
+          onExample={() => attempt(async () => setBorrower(await api.openExample()))}
           onOpen={setCitation}
         />
         <DiscussionPanel
           run={run}
-          isStarted={runId !== null}
-          hasDocuments={documents.length > 0}
+          borrower={borrower}
+          settings={settings}
           citation={citation}
           onStart={start}
           onDecide={decide}
