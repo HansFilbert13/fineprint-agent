@@ -13,23 +13,31 @@ The agent is a LangGraph workflow. It has eight tools and two information lanes:
 
 The LLM reads, plans and judges. It never writes the output files and never does arithmetic. Code builds the memo and slides from structured findings, and every claim carries a citation.
 
+## Folders
+
+- `backend/`: the agent, its tools, tests, scripts and data (Python).
+- `frontend/`: the screens (not built yet).
+
 ## Areas and folders
 
 Each area owns its own folder, so people rarely edit the same file.
 
 | # | Area | Folder or file | Owner |
 |---|---|---|---|
-| 1 | Core agent | `src/fineprint/agent/` | TBD |
-| 2 | Document tools | `src/fineprint/tools/documents.py` | TBD |
-| 3 | Web lane | `src/fineprint/tools/web.py`, `data/allowlist.yaml` | TBD |
-| 4 | Finance logic | `src/fineprint/tools/finance.py`, `data/rules/` | TBD |
-| 5 | Test set, outputs, UI | `src/fineprint/eval/`, `src/fineprint/outputs/`, `data/eval/` | TBD |
+| 1 | Core agent | `backend/src/fineprint/agent/` | TBD |
+| 2 | Document tools | `backend/src/fineprint/tools/documents.py` | TBD |
+| 3 | Web lane | `backend/src/fineprint/tools/web.py`, `backend/data/allowlist.yaml` | TBD |
+| 4 | Finance logic | `backend/src/fineprint/tools/finance.py`, `backend/data/rules/` | TBD |
+| 5 | Test set, outputs, UI | `backend/src/fineprint/eval/`, `backend/src/fineprint/outputs/`, `backend/data/eval/`, `frontend/` | TBD |
 
-The shared contract is `src/fineprint/contract.py`. Every tool returns a `ToolResult` with `Citation` objects. Do not change field names there without telling the team.
+The shared contract is `backend/src/fineprint/contract.py`. Every tool returns a `ToolResult` with `Citation` objects. Do not change field names there without telling the team.
 
 ## Run the tests
 
+Run every Python command inside `backend/`. Your `.env` belongs there too.
+
 ```bash
+cd backend
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 pytest
@@ -37,7 +45,7 @@ pytest
 
 ## Get the memo and the slides
 
-`scripts/run_agent.py` and `scripts/check_company.py` write a Word memo and a PowerPoint deck in `data/runs/` when the review is done. Install what they need with `pip install -e ".[outputs]"`. A PDF copy is added if LibreOffice is installed.
+`scripts/run_agent.py` and `scripts/check_company.py` write a Word memo and a PowerPoint deck in `backend/data/runs/` when the review is done. Install what they need with `pip install -e ".[outputs]"`. A PDF copy is added if LibreOffice is installed.
 
 ```bash
 python scripts/make_outputs.py            # make them again from the newest finished run, without a model
@@ -54,7 +62,7 @@ Four test files pass today (contract, calculate, allowlist, tool registry). The 
 
 1. Never commit an API key. Keys go in `.env`, which git ignores.
 2. Never commit real borrower data or the handbook text. The test borrower package is synthetic.
-3. Add a web domain to `data/allowlist.yaml` only after the team agrees and you have read the site's terms.
+3. Add a web domain to `backend/data/allowlist.yaml` only after the team agrees and you have read the site's terms.
 4. Work on a branch, open a pull request, and have one other person review it. See `CONTRIBUTING.md`.
 
 ## Open decisions

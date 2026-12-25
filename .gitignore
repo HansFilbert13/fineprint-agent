@@ -7,8 +7,8 @@ __pycache__/
 .DS_Store
 
 # Uploaded and fetched material stays local. The folders are kept by .gitkeep.
-data/uploads/*
-data/snapshots/*
-!data/uploads/.gitkeep
-!data/snapshots/.gitkeep
-data/runs/
+backend/data/uploads/*
+backend/data/snapshots/*
+!backend/data/uploads/.gitkeep
+!backend/data/snapshots/.gitkeep
+backend/data/runs/

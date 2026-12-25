@@ -16,7 +16,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 
 from fineprint import config
-from fineprint.agent.ratios import Figures, figure_names, find_figures, find_unit
+from fineprint.agent.ratios import Figures, figure_names, find_figures, find_unit, needed_figures
 from fineprint.agent.researcher import ToolCall, run_tool
 from fineprint.agent.state import Evidence, Source
 from fineprint.contract import Citation, Finding, Rule, Table, ToolResult
@@ -362,7 +362,10 @@ def _accountant(events: list[dict], sources: list[Source]) -> _Accounts | None:
     uploads = [s for s in sources if s.citation.kind == "upload"]
     if not replies or not uploads:
         return None
-    values, evidence, _, _, reply = find_figures(_Replay(replies), "", uploads, figure_names(load_rules()))
+    rules = load_rules()
+    values, evidence, _, _, reply = find_figures(
+        _Replay(replies), "", uploads, figure_names(rules), needed_figures(rules)
+    )
     used = next((parts[0].citation.source_id for parts in evidence.values()), "")
     unit = find_unit([s for s in uploads if s.citation.source_id == used])
     return _Accounts(values=values, evidence=evidence, reply=reply, unit=unit)
