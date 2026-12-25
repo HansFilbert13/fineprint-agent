@@ -16,7 +16,7 @@ documents = ["pymupdf", "pdfplumber", "python-docx", "openpyxl>=3.1", "numpy"]  
 web = ["firecrawl-py>=4.63", "tavily-python>=0.8.5"]    # area 3
 agent = ["langgraph", "openai"]                         # area 1
 observe = ["langfuse>=5"]                               # area 1, optional
-outputs = ["python-docx", "python-pptx"]                # area 5
+outputs = ["python-docx", "python-pptx", "matplotlib"]  # area 5
 
 [tool.setuptools.packages.find]
 where = ["src"]

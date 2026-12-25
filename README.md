@@ -35,6 +35,17 @@ pip install -e ".[dev]"
 pytest
 ```
 
+## Get the memo and the slides
+
+`scripts/run_agent.py` and `scripts/check_company.py` write a Word memo and a PowerPoint deck in `data/runs/` when the review is done. Install what they need with `pip install -e ".[outputs]"`. A PDF copy is added if LibreOffice is installed.
+
+```bash
+python scripts/make_outputs.py            # make them again from the newest finished run, without a model
+python scripts/make_outputs.py --sample   # see the layout, with prepared answers
+```
+
+A file marked SAMPLE is not a result of the agent. Never show it as one.
+
 Optional: to read scanned pages, install Tesseract (`brew install tesseract tesseract-lang` on a Mac). Without it, a scanned page is reported and not read.
 
 Four test files pass today (contract, calculate, allowlist, tool registry). The other tools raise `NotImplementedError` until their owner builds them.
