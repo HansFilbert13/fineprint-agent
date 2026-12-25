@@ -1,19 +1,21 @@
 'use client'
 
+import Image from 'next/image'
 import { useEffect, useState } from 'react'
 import { api, isGone } from '@/lib/api'
 import { remember, remembered } from '@/lib/remember'
 import DiscussionPanel from './DiscussionPanel'
 import SourcePanel from './SourcePanel'
 import StudioPanel from './StudioPanel'
-import type { Case, Citation, Decisions, Run, Settings } from '@/lib/types'
+import type { Case, Citation, Decisions, OutputFile, Run, Settings } from '@/lib/types'
 
-/** Holds what the three panels share: the files, the run and the open quote. */
+/** Holds what the three panels share: the files, the run and what is open. */
 export default function Workspace() {
   const [settings, setSettings] = useState<Settings | null>(null)
   const [borrower, setBorrower] = useState<Case | null>(null)
   const [run, setRun] = useState<Run | null>(null)
   const [citation, setCitation] = useState<Citation | null>(null)
+  const [output, setOutput] = useState<OutputFile | null>(null)
   const [error, setError] = useState('')
 
   const runId = run?.run_id
@@ -87,18 +89,33 @@ export default function Workspace() {
       if (runId) setRun(await api.sendDecisions(runId, decisions))
     })
 
+  // Only one side is open at a time, or the middle would get too narrow to read.
+  function openSource(source: Citation | null) {
+    setCitation(source)
+    if (source) setOutput(null)
+  }
+
+  function openOutput(file: OutputFile | null) {
+    setOutput(file)
+    if (file) setCitation(null)
+  }
+
   function startOver() {
     remember(null)
     setBorrower(null)
     setRun(null)
     setCitation(null)
+    setOutput(null)
     setError('')
   }
 
   return (
     <div className="app">
       <header className="top">
-        <h1>Fine Print</h1>
+        <h1>
+          <Image src="/icon.svg" alt="" width="28" height="28" />
+          Fine Print
+        </h1>
         {settings?.practice && <p className="sample">Practice: prepared answers for a made-up company, no model</p>}
         {settings && !settings.practice && <p className="hint">Model: {settings.model}</p>}
         {borrower && !isWorking && (
@@ -114,7 +131,7 @@ export default function Workspace() {
         </p>
       )}
 
-      <main className={citation ? 'workspace reading' : 'workspace'}>
+      <main className={`workspace ${citation ? 'reading' : ''} ${output ? 'viewing' : ''}`}>
         <SourcePanel
           borrower={borrower}
           notChecked={{ ...borrower?.ignored, ...run?.not_checked }}
@@ -124,7 +141,7 @@ export default function Workspace() {
             attempt(async () => setBorrower(await api.uploadDocuments(files, borrower?.case_id)))
           }
           onExample={() => attempt(async () => setBorrower(await api.openExample()))}
-          onOpen={setCitation}
+          onOpen={openSource}
         />
         <DiscussionPanel
           run={run}
@@ -133,9 +150,9 @@ export default function Workspace() {
           citation={citation}
           onStart={start}
           onDecide={decide}
-          onOpen={setCitation}
+          onOpen={openSource}
         />
-        <StudioPanel run={run} />
+        <StudioPanel run={run} output={output} onView={openOutput} />
       </main>
     </div>
   )

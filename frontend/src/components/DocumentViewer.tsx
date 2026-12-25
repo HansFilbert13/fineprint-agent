@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Document, Page, pdfjs } from 'react-pdf'
 import 'react-pdf/dist/Page/TextLayer.css'
 import { api } from '@/lib/api'
-import { findQuote, pageNumber } from '@/lib/highlight'
+import { findQuote, pageNumber, type Part } from '@/lib/highlight'
+import { Document, Page } from '@/lib/pdf'
 import type { Citation } from '@/lib/types'
-
-pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString()
+import FileIcon from './FileIcon'
 
 type Props = {
   caseId: string
@@ -21,6 +20,7 @@ export default function DocumentViewer({ caseId, citation, pages, onClose }: Pro
   const [pieces, setPieces] = useState<string[]>([])
   const [width, setWidth] = useState(0)
   const frame = useRef<HTMLDivElement>(null)
+  const hasScrolled = useRef(false)
 
   useEffect(() => {
     if (!frame.current) return
@@ -31,10 +31,18 @@ export default function DocumentViewer({ caseId, citation, pages, onClose }: Pro
 
   const isCitedPage = page === citedPage
   const marked = useMemo(
-    () => (isCitedPage ? findQuote(pieces, citation.quote) : new Set<number>()),
+    () => (isCitedPage ? findQuote(pieces, citation.quote) : new Map<number, Part>()),
     [pieces, citation.quote, isCitedPage],
   )
   const isPdf = citation.source_id.toLowerCase().endsWith('.pdf')
+
+  /** Scroll to the quote once, so the page does not jump back while someone reads on. */
+  function showQuote() {
+    const mark = frame.current?.querySelector('mark')
+    if (!mark || hasScrolled.current) return
+    mark.scrollIntoView({ block: 'nearest' })
+    hasScrolled.current = true
+  }
 
   function turnTo(next: number) {
     setPieces([])
@@ -44,6 +52,7 @@ export default function DocumentViewer({ caseId, citation, pages, onClose }: Pro
   return (
     <>
       <div className="viewer-top">
+        {citation.kind === 'upload' && <FileIcon name={citation.source_id} />}
         <h2>{citation.source_id}</h2>
         <button className="quiet" onClick={onClose}>
           Close
@@ -95,9 +104,8 @@ export default function DocumentViewer({ caseId, citation, pages, onClose }: Pro
                   width={width}
                   renderAnnotationLayer={false}
                   onGetTextSuccess={({ items }) => setPieces(items.map((item) => ('str' in item ? item.str : '')))}
-                  customTextRenderer={({ str, itemIndex }) =>
-                    marked.has(itemIndex) ? `<mark>${escapeHtml(str)}</mark>` : escapeHtml(str)
-                  }
+                  customTextRenderer={({ str, itemIndex }) => markPart(str, marked.get(itemIndex))}
+                  onRenderTextLayerSuccess={showQuote}
                 />
               </Document>
             )}
@@ -106,6 +114,12 @@ export default function DocumentViewer({ caseId, citation, pages, onClose }: Pro
       )}
     </>
   )
+}
+
+function markPart(text: string, part: Part | undefined): string {
+  if (!part) return escapeHtml(text)
+  const { from, to } = part
+  return `${escapeHtml(text.slice(0, from))}<mark>${escapeHtml(text.slice(from, to))}</mark>${escapeHtml(text.slice(to))}`
 }
 
 /** The words come from an uploaded file, so they must never run as HTML. */

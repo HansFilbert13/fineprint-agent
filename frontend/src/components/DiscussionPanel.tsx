@@ -1,4 +1,5 @@
 import type { Case, Citation, Decisions, Run, Settings } from '@/lib/types'
+import ActivityLog from './ActivityLog'
 import ClaimReview from './ClaimReview'
 import Progress from './Progress'
 import Results from './Results'
@@ -16,9 +17,17 @@ type Props = {
 
 /** The middle panel. What it shows depends on where the run is. */
 export default function DiscussionPanel(props: Props) {
+  const { run } = props
+  const isWorking = run?.status === 'running' || run?.status === 'writing'
+  // The key closes the log when the agent stops, so it does not push the claims down.
+  const log = run && run.activity.length > 0 && (
+    <ActivityLog key={isWorking ? 'working' : 'stopped'} runId={run.run_id} steps={run.activity} />
+  )
   return (
     <section className="panel" aria-label="Review">
+      {!isWorking && log}
       <Content {...props} />
+      {isWorking && log}
     </section>
   )
 }
@@ -40,6 +49,6 @@ function Content({ run, borrower, settings, citation, onStart, onDecide, onOpen 
         </div>
       )
     default:
-      return <Progress activity={run.activity} isWriting={run.status === 'writing'} />
+      return <Progress latest={run.activity.at(-1)} isWriting={run.status === 'writing'} />
   }
 }

@@ -1,19 +1,28 @@
 :root {
-  --ink: #17211f;
-  --soft: #56635f;
-  --line: #d5dcda;
-  --ground: #e9eeec;
-  --paper: #ffffff;
-  --accent: #0c5a52;
-  --accent-soft: #e2efec;
-  --marker: #ffe169;
-  /* the highlighter on a quoted passage */
-  --bad: #9a1f1f;
-  --bad-soft: #fae4e2;
-  --warn: #744600;
-  --warn-soft: #fcebcb;
+  color-scheme: light;
 
-  font: 15px/1.5 system-ui, sans-serif;
+  /* From ycombinator.com */
+  --ground: #f5f5ee;
+  --ink: #16140f;
+  --button: #000000;
+  --accent: #d9541e;
+  --edge: #8a8575;
+  /* the border of a button or a box you type in */
+
+  /* Ours, chosen to match */
+  --soft: #6b6758;
+  /* YC's gray is --edge, which is too pale for small words */
+  --line: #dcdacb;
+  --raised: #e6e5da;
+  --accent-soft: #fde6d3;
+  --marker: #ffb27a;
+  /* the highlighter on a quoted passage */
+  --bad: #a3161b;
+  --bad-soft: #f8dcd8;
+  --warn: #6d4a00;
+  --warn-soft: #f8e8b4;
+
+  font: 15px/1.5 var(--font), system-ui, sans-serif;
   color: var(--ink);
   background: var(--ground);
 }
@@ -43,13 +52,19 @@ ol {
   list-style: none;
 }
 
+h1,
+h2 {
+  font-family: var(--heading-font), serif;
+  font-weight: 400;
+}
+
 h1 {
-  font-size: 18px;
+  font-size: 22px;
 }
 
 h2 {
-  font-size: 18px;
-  line-height: 1.3;
+  font-size: 23px;
+  line-height: 1.25;
   overflow-wrap: anywhere;
 }
 
@@ -65,7 +80,10 @@ small {
 }
 
 a {
-  color: var(--accent);
+  color: var(--ink);
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
 }
 
 .hint {
@@ -94,7 +112,7 @@ button:disabled {
 
 :focus-visible,
 .button:has(input:focus-visible) {
-  outline: 3px solid var(--accent);
+  outline: 3px solid var(--ink);
   outline-offset: 2px;
 }
 
@@ -106,15 +124,23 @@ button:disabled {
   padding: 7px 14px;
   text-align: center;
   text-decoration: none;
-  background: var(--paper);
-  border: 1px solid var(--line);
+  background: var(--ground);
+  border: 1px solid var(--edge);
   border-radius: 6px;
 }
 
 .main {
-  color: white;
-  background: var(--accent);
-  border-color: var(--accent);
+  font-weight: 600;
+  color: var(--ground);
+  background: var(--button);
+  border-color: var(--button);
+}
+
+.main:disabled {
+  color: var(--soft);
+  background: var(--raised);
+  border-color: var(--raised);
+  opacity: 1;
 }
 
 .remove {
@@ -150,6 +176,13 @@ button:disabled {
   padding: 8px 20px;
 }
 
+.top h1 {
+  display: flex;
+  flex-shrink: 0;
+  gap: 10px;
+  align-items: center;
+}
+
 .top .quiet {
   margin-left: auto;
 }
@@ -183,11 +216,16 @@ button:disabled {
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) 250px;
 }
 
+.workspace.viewing {
+  grid-template-columns: 230px minmax(0, 1fr) minmax(0, 1.2fr);
+}
+
 .panel {
   position: relative;
   padding: 20px;
   overflow-y: auto;
-  background: var(--paper);
+  background: var(--ground);
+  border: 1px solid var(--line);
   border-radius: 8px;
 }
 
@@ -212,7 +250,9 @@ button:disabled {
 }
 
 .file {
-  display: block;
+  display: flex;
+  gap: 12px;
+  align-items: center;
   width: 100%;
   padding: 8px 10px;
   text-align: left;
@@ -228,6 +268,22 @@ button:disabled {
 
 .file small {
   display: block;
+}
+
+.file-icon {
+  flex-shrink: 0;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.file-icon text {
+  font-size: 8px;
+  font-weight: 700;
+  text-anchor: middle;
+  fill: var(--accent);
+  stroke: none;
 }
 
 .notes>div {
@@ -247,8 +303,12 @@ button:disabled {
 .viewer-top {
   display: flex;
   gap: 12px;
-  align-items: start;
-  justify-content: space-between;
+  align-items: center;
+}
+
+.viewer-top .quiet {
+  flex-shrink: 0;
+  margin-left: auto;
 }
 
 .quoted {
@@ -268,30 +328,38 @@ button:disabled {
   border: 1px solid var(--line);
 }
 
-/* The words are in a picture below this layer, so let them show through. */
+/* The words are in a picture below this layer, so let them show through.
+   The PDF reader measures --min-font-size, and gets 0 when Safari is zoomed out.
+   It then divides by it, which gives the highlight no height, so never go below 1. */
 .paper .textLayer {
+  --text-scale-factor: calc(var(--total-scale-factor) * max(1, var(--min-font-size)));
+  --min-font-size-inv: calc(1 / max(1, var(--min-font-size)));
+
   mix-blend-mode: multiply;
 }
 
 .paper mark {
   color: transparent;
   background: var(--marker);
+  scroll-margin: 120px;
 }
 
 /* Middle: review */
 
 .welcome {
-  max-width: 460px;
+  max-width: 520px;
   margin: 12vh auto 0;
 }
 
 .welcome h2 {
-  font-size: 24px;
+  font-size: 38px;
+  line-height: 1.15;
   text-wrap: balance;
 }
 
 .welcome p {
   margin-top: 12px;
+  text-wrap: pretty;
 }
 
 .welcome .main {
@@ -315,28 +383,133 @@ button:disabled {
   accent-color: var(--accent);
 }
 
-.activity {
-  margin-top: 16px;
+.latest {
+  margin-top: 20px;
+  font-size: 17px;
 }
 
-.activity li {
+/* The log: closed it is one line, open it lists every step */
+
+.log {
+  margin-bottom: 20px;
+}
+
+.latest + .log {
+  margin-top: 20px;
+}
+
+.log summary {
   display: flex;
-  gap: 12px;
-  padding: 6px 0;
+  gap: 10px;
+  align-items: baseline;
+  cursor: pointer;
+  list-style: none;
+}
+
+.log summary::-webkit-details-marker {
+  display: none;
+}
+
+/* An arrow that points down, and up when open */
+.log summary::after {
+  flex-shrink: 0;
+  align-self: center;
+  width: 7px;
+  height: 7px;
+  margin-left: 2px;
+  content: '';
+  border: solid var(--soft);
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.log details[open] > summary::after,
+.log[open] > summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
+
+.log > summary {
+  width: fit-content;
   color: var(--soft);
 }
 
-.activity li:first-child {
-  font-weight: 600;
+.log > summary:hover {
   color: var(--ink);
 }
 
-.activity span {
-  width: 24px;
-  font-weight: 400;
+.log ol {
+  max-height: 60vh;
+  margin-top: 10px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.log li + li {
+  border-top: 1px solid var(--line);
+}
+
+.log li summary {
+  padding: 9px 14px;
+}
+
+.log li summary:hover {
+  background: var(--accent-soft);
+}
+
+.log li summary:focus-visible {
+  outline-offset: -3px;
+}
+
+.step-number {
+  flex-shrink: 0;
+  width: 20px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
   color: var(--soft);
   text-align: right;
+}
+
+.failed {
+  color: var(--bad);
+}
+
+.step-details {
+  padding: 0 14px 14px 44px;
+}
+
+.code {
+  margin-top: 10px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.code-top {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px;
+  font-size: 13px;
+  background: var(--raised);
+}
+
+.code-top button {
+  padding: 2px 6px;
+  text-decoration: underline;
+  background: none;
+  border: 0;
+}
+
+.code pre {
+  max-height: 260px;
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  font: 12.5px/1.55 ui-monospace, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .review-top {
@@ -348,7 +521,25 @@ button:disabled {
 
 progress {
   width: 160px;
-  accent-color: var(--accent);
+  height: 8px;
+  overflow: hidden;
+  appearance: none;
+  background: var(--raised);
+  border: 0;
+  border-radius: 4px;
+}
+
+/* Chrome and Safari draw the two parts themselves, Firefox only the filled one. */
+progress::-webkit-progress-bar {
+  background: var(--raised);
+}
+
+progress::-webkit-progress-value {
+  background: var(--accent);
+}
+
+progress::-moz-progress-bar {
+  background: var(--accent);
 }
 
 .claim {
@@ -371,7 +562,7 @@ progress {
 .tag {
   padding: 1px 8px;
   font-size: 13px;
-  background: var(--ground);
+  background: var(--raised);
   border-radius: 4px;
 }
 
@@ -386,11 +577,6 @@ progress {
   background: var(--warn-soft);
 }
 
-.tag.verified {
-  color: var(--accent);
-  background: var(--accent-soft);
-}
-
 .quote {
   display: block;
   width: 100%;
@@ -398,7 +584,7 @@ progress {
   padding: 10px 12px;
   text-align: left;
   overflow-wrap: anywhere;
-  background: var(--paper);
+  background: var(--ground);
   border: 1px solid var(--line);
   border-radius: 6px;
 }
@@ -409,10 +595,6 @@ progress {
 
 .quote[aria-pressed='true'] {
   border-color: var(--accent);
-}
-
-.quote[aria-pressed='true'] q {
-  background: var(--marker);
 }
 
 .quote small {
@@ -451,7 +633,7 @@ progress {
 }
 
 .filter button[aria-pressed='true'] {
-  color: white;
+  color: var(--ink);
   background: var(--accent);
   border-color: var(--accent);
 }
@@ -475,7 +657,8 @@ progress {
 }
 
 .finding summary:hover .finding-title {
-  color: var(--accent);
+  text-decoration: underline 2px var(--accent);
+  text-underline-offset: 3px;
 }
 
 .finding-title {
@@ -498,7 +681,7 @@ progress {
   bottom: -20px;
   margin: 0 -20px -20px;
   padding: 14px 20px 20px;
-  background: var(--paper);
+  background: var(--ground);
   border-top: 1px solid var(--line);
 }
 
@@ -516,8 +699,8 @@ progress {
   flex: 1;
   min-width: 0;
   padding: 7px 12px;
-  background: var(--paper);
-  border: 1px solid var(--soft);
+  background: var(--ground);
+  border: 1px solid var(--edge);
   border-radius: 6px;
 }
 
@@ -545,6 +728,48 @@ progress {
   margin: 4px 0 12px;
   font-size: 14px;
   color: var(--soft);
+}
+
+.output .actions {
+  margin-top: 0;
+}
+
+/* The memo or the slides, opened */
+
+.viewer-top + .hint {
+  margin: 8px 0 12px;
+}
+
+.preview {
+  margin-top: 12px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+
+.preview > .hint {
+  padding: 12px;
+}
+
+.drawn > div {
+  width: fit-content;
+}
+
+/* The Word reader keeps its own styles, except for these. The memo uses Calibri,
+   which many Macs do not have, and Word leaves space at the sides of a table cell. */
+.drawn .docx {
+  background: white;
+}
+
+.drawn .docx + .docx {
+  border-top: 8px solid var(--raised);
+}
+
+.drawn .docx :is(p, span) {
+  font-family: Calibri, Carlito, 'Helvetica Neue', Arial, sans-serif;
+}
+
+.drawn .docx td {
+  padding: 0 5.4pt;
 }
 
 .output+.hint {
@@ -582,8 +807,13 @@ progress {
   }
 
   .workspace,
-  .workspace.reading {
+  .workspace.reading,
+  .workspace.viewing {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .top {
+    flex-wrap: wrap;
   }
 
   .panel {

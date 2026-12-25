@@ -2,20 +2,22 @@
 // Python and without a model. Start it with `npm run dev:sample`.
 import type { Api } from './api'
 import sample from './sample_run.json'
-import type { Claim, Decisions, DocumentInfo, Finding, Run } from './types'
+import type { Claim, Decisions, DocumentInfo, Finding, Run, Step, StepPart } from './types'
 
 const REVIEW_AFTER = 8000 // milliseconds. The real agent takes about a minute
 const WRITE_FOR = 4000
 
 const claims = sample.claims as Claim[]
 const findings = sample.findings as Finding[]
+const beforeReview = sample.activity_before_review as Step[]
+const afterReview = sample.activity_after_review as Step[]
 
 let startedAt = 0
 let decidedAt = 0
 let decisions: Decisions = {}
 
 /** The first part of the list, growing as time passes. */
-function doneSoFar(steps: string[], since: number, duration: number): string[] {
+function doneSoFar(steps: Step[], since: number, duration: number): Step[] {
   const share = Math.min(1, (Date.now() - since) / duration)
   return steps.slice(0, Math.max(1, Math.floor(steps.length * share)))
 }
@@ -50,7 +52,7 @@ export const sampleApi: Api = {
     const run: Run = {
       run_id: runId,
       status: 'running',
-      activity: doneSoFar(sample.activity_before_review, startedAt, REVIEW_AFTER),
+      activity: doneSoFar(beforeReview, startedAt, REVIEW_AFTER),
       claims: [],
       findings: [],
       passed: {},
@@ -63,8 +65,8 @@ export const sampleApi: Api = {
       return Date.now() - startedAt < REVIEW_AFTER ? run : { ...run, status: 'waiting_for_review', claims }
     }
 
-    const writing = doneSoFar(sample.activity_after_review, decidedAt, WRITE_FOR)
-    run.activity = [...sample.activity_before_review, ...writing]
+    const writing = doneSoFar(afterReview, decidedAt, WRITE_FOR)
+    run.activity = [...beforeReview, ...writing]
     if (Date.now() - decidedAt < WRITE_FOR) return { ...run, status: 'writing' }
 
     // The real agent does the same: a removed claim is listed, never lost.
@@ -80,10 +82,18 @@ export const sampleApi: Api = {
       not_checked: { ...sample.not_checked, ...Object.fromEntries(notes) },
       measures: sample.measures,
       files: [
-        { kind: 'memo', name: 'Credit memo (with every claim)', url: '/sample/memo.docx' },
-        { kind: 'slides', name: 'Slides (with every claim)', url: '/sample/slides.pptx' },
+        { kind: 'memo', name: 'Credit memo (with every claim)', file_name: 'memo.docx', url: '/sample/memo.docx' },
+        { kind: 'slides', name: 'Slides (with every claim)', file_name: 'slides.pptx', url: '/sample/slides.pptx' },
       ],
     }
+  },
+
+  // Its own file, because the requests are long and few people open them.
+  async getStep(_runId, number) {
+    const response = await fetch('/sample/steps.json')
+    if (!response.ok) throw new Error('The details could not be loaded.')
+    const steps: StepPart[][] = await response.json()
+    return steps[number - 1]
   },
 
   async sendDecisions(runId, reviewed) {

@@ -21,54 +21,475 @@
     }
   ],
   "activity_before_review": [
-    "Listed the uploaded files",
-    "Read announcement.pdf, page 1",
-    "Read annual_report.pdf, page 1",
-    "Read annual_report.pdf, page 2",
-    "Read annual_report.pdf, page 3",
-    "Read annual_report.pdf, page 4",
-    "Read annual_report.pdf, page 5",
-    "Read annual_report.pdf, page 6",
-    "Read loan_application.pdf, page 1",
-    "Planned the checks",
-    "Listed the uploaded files",
-    "Wrote 16 claims with quotes",
-    "Challenged claim 1 of 16",
-    "Challenged claim 2 of 16",
-    "Challenged claim 3 of 16",
-    "Challenged claim 4 of 16",
-    "Challenged claim 5 of 16",
-    "Challenged claim 6 of 16",
-    "Challenged claim 7 of 16",
-    "Challenged claim 8 of 16",
-    "Challenged claim 9 of 16",
-    "Challenged claim 10 of 16",
-    "Challenged claim 11 of 16",
-    "Challenged claim 12 of 16",
-    "Challenged claim 13 of 16",
-    "Challenged claim 14 of 16",
-    "Challenged claim 15 of 16",
-    "Challenged claim 16 of 16",
-    "Copied the figures from the accounts",
-    "Ran the red flag rules"
+    {
+      "text": "Listed the uploaded files",
+      "kind": "tool",
+      "failed": false,
+      "seconds": null,
+      "tokens": null
+    },
+    {
+      "text": "Read announcement.pdf, page 1",
+      "kind": "tool",
+      "failed": false,
+      "seconds": null,
+      "tokens": null
+    },
+    {
+      "text": "Read annual_report.pdf, page 1",
+      "kind": "tool",
+      "failed": false,
+      "seconds": null,
+      "tokens": null
+    },
+    {
+      "text": "Read annual_report.pdf, page 2",
+      "kind": "tool",
+      "failed": false,
+      "seconds": null,
+      "tokens": null
+    },
+    {
+      "text": "Read annual_report.pdf, page 3",
+      "kind": "tool",
+      "failed": false,
+      "seconds": null,
+      "tokens": null
+    },
+    {
+      "text": "Read annual_report.pdf, page 4",
+      "kind": "tool",
+      "failed": false,
+      "seconds": null,
+      "tokens": null
+    },
+    {
+      "text": "Read annual_report.pdf, page 5",
+      "kind": "tool",
+      "failed": false,
+      "seconds": null,
+      "tokens": null
+    },
+    {
+      "text": "Read annual_report.pdf, page 6",
+      "kind": "tool",
+      "failed": false,
+      "seconds": null,
+      "tokens": null
+    },
+    {
+      "text": "Read loan_application.pdf, page 1",
+      "kind": "tool",
+      "failed": false,
+      "seconds": null,
+      "tokens": null
+    },
+    {
+      "text": "Planned the checks",
+      "kind": "model",
+      "failed": false,
+      "seconds": 3.8,
+      "tokens": {
+        "input": 3840,
+        "output": 512
+      }
+    },
+    {
+      "text": "Chose a tool: list_documents",
+      "kind": "model",
+      "failed": false,
+      "seconds": 2.8,
+      "tokens": {
+        "input": 4066,
+        "output": 21
+      }
+    },
+    {
+      "text": "Listed the uploaded files",
+      "kind": "tool",
+      "failed": false,
+      "seconds": null,
+      "tokens": null
+    },
+    {
+      "text": "Chose a tool: get_page",
+      "kind": "model",
+      "failed": false,
+      "seconds": 2.0,
+      "tokens": {
+        "input": 4166,
+        "output": 34
+      }
+    },
+    {
+      "text": "Chose a tool: get_page",
+      "kind": "model",
+      "failed": false,
+      "seconds": 2.7,
+      "tokens": {
+        "input": 4155,
+        "output": 34
+      }
+    },
+    {
+      "text": "Wrote 16 claims with quotes",
+      "kind": "model",
+      "failed": false,
+      "seconds": 9.2,
+      "tokens": {
+        "input": 4570,
+        "output": 2338
+      }
+    },
+    {
+      "text": "Challenged claim 1",
+      "kind": "model",
+      "failed": false,
+      "seconds": 3.4,
+      "tokens": {
+        "input": 949,
+        "output": 97
+      }
+    },
+    {
+      "text": "Challenged claim 2",
+      "kind": "model",
+      "failed": false,
+      "seconds": 2.3,
+      "tokens": {
+        "input": 1007,
+        "output": 94
+      }
+    },
+    {
+      "text": "Challenged claim 3",
+      "kind": "model",
+      "failed": false,
+      "seconds": 2.1,
+      "tokens": {
+        "input": 964,
+        "output": 65
+      }
+    },
+    {
+      "text": "Challenged claim 4",
+      "kind": "model",
+      "failed": false,
+      "seconds": 1.4,
+      "tokens": {
+        "input": 1088,
+        "output": 68
+      }
+    },
+    {
+      "text": "Challenged claim 5",
+      "kind": "model",
+      "failed": false,
+      "seconds": 2.2,
+      "tokens": {
+        "input": 1080,
+        "output": 84
+      }
+    },
+    {
+      "text": "Challenged claim 6",
+      "kind": "model",
+      "failed": false,
+      "seconds": 2.6,
+      "tokens": {
+        "input": 960,
+        "output": 109
+      }
+    },
+    {
+      "text": "Challenged claim 7",
+      "kind": "model",
+      "failed": false,
+      "seconds": 2.7,
+      "tokens": {
+        "input": 978,
+        "output": 83
+      }
+    },
+    {
+      "text": "Challenged claim 8",
+      "kind": "model",
+      "failed": false,
+      "seconds": 2.8,
+      "tokens": {
+        "input": 981,
+        "output": 97
+      }
+    },
+    {
+      "text": "Challenged claim 9",
+      "kind": "model",
+      "failed": false,
+      "seconds": 2.6,
+      "tokens": {
+        "input": 1094,
+        "output": 123
+      }
+    },
+    {
+      "text": "Challenged claim 10",
+      "kind": "model",
+      "failed": false,
+      "seconds": 2.6,
+      "tokens": {
+        "input": 1066,
+        "output": 122
+      }
+    },
+    {
+      "text": "Challenged claim 11",
+      "kind": "model",
+      "failed": false,
+      "seconds": 2.8,
+      "tokens": {
+        "input": 940,
+        "output": 117
+      }
+    },
+    {
+      "text": "Challenged claim 12",
+      "kind": "model",
+      "failed": false,
+      "seconds": 3.3,
+      "tokens": {
+        "input": 940,
+        "output": 146
+      }
+    },
+    {
+      "text": "Challenged claim 13",
+      "kind": "model",
+      "failed": false,
+      "seconds": 2.3,
+      "tokens": {
+        "input": 1000,
+        "output": 80
+      }
+    },
+    {
+      "text": "Challenged claim 14",
+      "kind": "model",
+      "failed": false,
+      "seconds": 2.1,
+      "tokens": {
+        "input": 1087,
+        "output": 129
+      }
+    },
+    {
+      "text": "Challenged claim 15",
+      "kind": "model",
+      "failed": false,
+      "seconds": 2.6,
+      "tokens": {
+        "input": 956,
+        "output": 168
+      }
+    },
+    {
+      "text": "Challenged claim 16",
+      "kind": "model",
+      "failed": false,
+      "seconds": 1.9,
+      "tokens": {
+        "input": 972,
+        "output": 92
+      }
+    },
+    {
+      "text": "Copied the figures from the accounts",
+      "kind": "model",
+      "failed": false,
+      "seconds": 6.1,
+      "tokens": {
+        "input": 2786,
+        "output": 1504
+      }
+    },
+    {
+      "text": "Copied the figures from the accounts",
+      "kind": "model",
+      "failed": false,
+      "seconds": 3.7,
+      "tokens": {
+        "input": 2876,
+        "output": 519
+      }
+    },
+    {
+      "text": "Ran the red flag rules",
+      "kind": "code",
+      "failed": false,
+      "seconds": null,
+      "tokens": null
+    }
   ],
   "activity_after_review": [
-    "Wrote finding 1 of 16",
-    "Wrote finding 2 of 16",
-    "Wrote finding 3 of 16",
-    "Wrote finding 4 of 16",
-    "Wrote finding 5 of 16",
-    "Wrote finding 6 of 16",
-    "Wrote finding 7 of 16",
-    "Wrote finding 8 of 16",
-    "Wrote finding 9 of 16",
-    "Wrote finding 10 of 16",
-    "Wrote finding 11 of 16",
-    "Wrote finding 12 of 16",
-    "Wrote finding 13 of 16",
-    "Wrote finding 14 of 16",
-    "Wrote finding 15 of 16",
-    "Wrote finding 16 of 16"
+    {
+      "text": "Wrote finding 1",
+      "kind": "model",
+      "failed": false,
+      "seconds": 2.0,
+      "tokens": {
+        "input": 1047,
+        "output": 110
+      }
+    },
+    {
+      "text": "Wrote finding 2",
+      "kind": "model",
+      "failed": false,
+      "seconds": 3.1,
+      "tokens": {
+        "input": 1154,
+        "output": 160
+      }
+    },
+    {
+      "text": "Wrote finding 3",
+      "kind": "model",
+      "failed": false,
+      "seconds": 2.7,
+      "tokens": {
+        "input": 1056,
+        "output": 99
+      }
+    },
+    {
+      "text": "Wrote finding 4",
+      "kind": "model",
+      "failed": false,
+      "seconds": 4.5,
+      "tokens": {
+        "input": 1075,
+        "output": 159
+      }
+    },
+    {
+      "text": "Wrote finding 5",
+      "kind": "model",
+      "failed": false,
+      "seconds": 1.7,
+      "tokens": {
+        "input": 1264,
+        "output": 136
+      }
+    },
+    {
+      "text": "Wrote finding 6",
+      "kind": "model",
+      "failed": false,
+      "seconds": 2.4,
+      "tokens": {
+        "input": 1066,
+        "output": 142
+      }
+    },
+    {
+      "text": "Wrote finding 7",
+      "kind": "model",
+      "failed": false,
+      "seconds": 2.9,
+      "tokens": {
+        "input": 1082,
+        "output": 161
+      }
+    },
+    {
+      "text": "Wrote finding 8",
+      "kind": "model",
+      "failed": false,
+      "seconds": 2.2,
+      "tokens": {
+        "input": 1275,
+        "output": 153
+      }
+    },
+    {
+      "text": "Wrote finding 9",
+      "kind": "model",
+      "failed": false,
+      "seconds": 2.7,
+      "tokens": {
+        "input": 1084,
+        "output": 135
+      }
+    },
+    {
+      "text": "Wrote finding 10",
+      "kind": "model",
+      "failed": false,
+      "seconds": 3.3,
+      "tokens": {
+        "input": 1050,
+        "output": 146
+      }
+    },
+    {
+      "text": "Wrote finding 11",
+      "kind": "model",
+      "failed": false,
+      "seconds": 2.3,
+      "tokens": {
+        "input": 1225,
+        "output": 140
+      }
+    },
+    {
+      "text": "Wrote finding 12",
+      "kind": "model",
+      "failed": false,
+      "seconds": 2.3,
+      "tokens": {
+        "input": 1033,
+        "output": 113
+      }
+    },
+    {
+      "text": "Wrote finding 13",
+      "kind": "model",
+      "failed": false,
+      "seconds": 2.0,
+      "tokens": {
+        "input": 1291,
+        "output": 126
+      }
+    },
+    {
+      "text": "Wrote finding 14",
+      "kind": "model",
+      "failed": false,
+      "seconds": 2.9,
+      "tokens": {
+        "input": 1086,
+        "output": 146
+      }
+    },
+    {
+      "text": "Wrote finding 15",
+      "kind": "model",
+      "failed": false,
+      "seconds": 2.4,
+      "tokens": {
+        "input": 1062,
+        "output": 146
+      }
+    },
+    {
+      "text": "Wrote finding 16",
+      "kind": "model",
+      "failed": false,
+      "seconds": 2.7,
+      "tokens": {
+        "input": 1074,
+        "output": 135
+      }
+    }
   ],
   "claims": [
     {

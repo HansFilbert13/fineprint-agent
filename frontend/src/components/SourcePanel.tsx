@@ -1,6 +1,7 @@
 import dynamic from 'next/dynamic'
 import type { Case, Citation, DocumentInfo } from '@/lib/types'
 import { count, readable } from '@/lib/words'
+import FileIcon from './FileIcon'
 
 // The PDF reader is large, so it is loaded only when a file is opened. It needs
 // a browser, so Next.js must not run it on the server.
@@ -50,8 +51,11 @@ export default function SourcePanel(props: Props) {
         {documents.map((doc) => (
           <li key={doc.doc_id}>
             <button className="file" onClick={() => onOpen(firstPage(doc))}>
-              <span>{doc.name}</span>
-              <small>{doc.pages ? count(doc.pages, 'page') : 'Could not be opened'}</small>
+              <FileIcon name={doc.name} />
+              <span>
+                {doc.name}
+                <small>{doc.pages ? count(doc.pages, 'page') : 'Could not be opened'}</small>
+              </span>
             </button>
           </li>
         ))}

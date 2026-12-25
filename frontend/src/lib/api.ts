@@ -1,6 +1,6 @@
 // The only file that knows where the data comes from. The panels just call `api`.
 import { sampleApi } from './sampleApi'
-import type { Answer, Case, Decisions, Run, Settings } from './types'
+import type { Answer, Case, Decisions, Run, Settings, StepPart } from './types'
 
 export type Api = {
   getSettings(): Promise<Settings>
@@ -8,6 +8,7 @@ export type Api = {
   uploadDocuments(files: File[], caseId?: string): Promise<Case> // without caseId: a new case
   startRun(caseId: string, isMadeUp: boolean): Promise<Run>
   getRun(runId: string): Promise<Run>
+  getStep(runId: string, number: number): Promise<StepPart[]> // the first step is 1
   sendDecisions(runId: string, decisions: Decisions): Promise<Run>
   ask(runId: string, question: string): Promise<Answer>
   documentUrl(caseId: string, docId: string): string
@@ -58,6 +59,7 @@ const liveApi: Api = {
 
   startRun: (caseId, isMadeUp) => post('/runs', { case_id: caseId, is_made_up: isMadeUp }),
   getRun: (runId) => request(`/runs/${runId}`),
+  getStep: (runId, number) => request(`/runs/${runId}/steps/${number}`),
   sendDecisions: (runId, decisions) => post(`/runs/${runId}/decisions`, { decisions }),
   ask: (runId, question) => post(`/runs/${runId}/questions`, { question }),
   documentUrl: (caseId, docId) => `/api/cases/${caseId}/documents/${encodeURIComponent(docId)}`,

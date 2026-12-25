@@ -1,23 +1,17 @@
+import type { Step } from '@/lib/types'
+
 type Props = {
-  activity: string[]
+  latest: Step | undefined
   isWriting: boolean
 }
 
-/** What the agent is doing, newest first, so nothing it did is hidden. */
-export default function Progress({ activity, isWriting }: Props) {
-  const steps = activity.map((text, index) => ({ text, number: index + 1 })).reverse()
+/** What the agent is doing now. The log below it has every step. */
+export default function Progress({ latest, isWriting }: Props) {
   return (
     <>
       <h2 role="status">{isWriting ? 'Writing the findings' : 'Checking the documents'}</h2>
       <p className="hint">This usually takes a minute or two.</p>
-      <ol className="activity">
-        {steps.map(({ text, number }) => (
-          <li key={number}>
-            <span>{number}</span>
-            {text}
-          </li>
-        ))}
-      </ol>
+      {latest && <p className="latest">{latest.text}</p>}
     </>
   )
 }

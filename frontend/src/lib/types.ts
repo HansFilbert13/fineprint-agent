@@ -73,14 +73,30 @@ export type Case = {
 
 export type OutputFile = {
   kind: 'memo' | 'slides' | 'report'
-  name: string
+  name: string // for people
+  file_name: string
   url: string
+}
+
+/** One line of the log. */
+export type Step = {
+  text: string
+  kind: 'model' | 'tool' | 'code'
+  failed: boolean
+  seconds: number | null
+  tokens: { input: number; output: number } | null
+}
+
+/** The technical side of a step: what was sent, or what came back. */
+export type StepPart = {
+  title: string
+  text: string
 }
 
 export type Run = {
   run_id: string
   status: RunStatus
-  activity: string[] // what the agent has done so far, newest last
+  activity: Step[] // what the agent has done so far, newest last
   claims: Claim[] // to review, once status is waiting_for_review
   findings: Finding[]
   passed: Record<string, string>

@@ -51,7 +51,20 @@ def test_the_whole_flow_in_practice_mode():
 
     run_id = client.post("/api/runs", json={"case_id": case["case_id"]}).json()["run_id"]
     run = wait_for(client, run_id, "waiting_for_review", "failed")
-    assert "Read annual_report.pdf, page 6" in run["activity"] and "Challenged claim 13" in run["activity"]
+    steps = [step["text"] for step in run["activity"]]
+    assert "Read annual_report.pdf, page 6" in steps and "Challenged claim 13" in steps
+
+    def open_step(text):
+        return client.get(f"/api/runs/{run_id}/steps/{steps.index(text) + 1}").json()
+
+    call, result = open_step("Read annual_report.pdf, page 6")
+    assert call["text"] == 'get_page(doc_id="annual_report.pdf", page=6)'
+    assert "Notes to the financial statements" in result["text"]
+    request, reply = open_step("Challenged claim 1")
+    assert request["title"] == "Request to the model, as the skeptic" and len(request["text"]) > 100
+    assert "verdict" in reply["text"]
+    assert client.get(f"/api/runs/{run_id}/steps/0").status_code == 404
+    assert client.get(f"/api/runs/{run_id}/steps/{len(steps) + 1}").status_code == 404
 
     ids = [claim["claim_id"] for claim in run["claims"]]
     decisions = {i: "confirmed" for i in ids} | {ids[0]: "rejected"}
@@ -64,6 +77,7 @@ def test_the_whole_flow_in_practice_mode():
     assert f"f-{ids[0]}" not in [f["finding_id"] for f in run["findings"]]
     assert run["not_checked"][ids[0]].startswith("removed by the reviewer")
     assert [f["kind"] for f in run["files"]] == ["memo", "slides"]
+    assert [f["file_name"].rsplit(".")[-1] for f in run["files"]] == ["docx", "pptx"]
     for file in run["files"]:
         assert client.get(file["url"]).content.startswith(b"PK")
     assert client.post(f"/api/runs/{run_id}/decisions", json={"decisions": decisions}).status_code == 409
