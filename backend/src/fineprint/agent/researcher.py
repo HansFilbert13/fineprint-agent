@@ -41,7 +41,6 @@ Origin is 'auditor' only for audited financial statements and their notes.
 Make one claim for every statement the borrower makes, even if it is true. Leave none out.
 Set supports to false only for a quote that shows the statement is wrong, not for a related fact.
 To show what a law or regulator can do, quote the rule, not a case about others.
-Do not calculate. Use only numbers that are printed in a source.
 Compare two figures only if the year, currency and unit match. If they do not, say so in the claim.
 Do not name people or companies that have no link to the borrower.
 Use a web page about a company only if it is clearly the borrower, not another company with a similar name.
