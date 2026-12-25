@@ -173,3 +173,42 @@ def test_no_figures_gives_one_warning():
     result = run()
     assert list(result["not_checked"]) == ["red flag rules"]
     assert "audited annual report" in result["not_checked"]["red flag rules"]
+
+
+def test_a_missing_figure_is_asked_for_again():
+    """The LLM sometimes leaves out a total that is not printed."""
+    second = [figure("current_assets", INVENTORY, RECEIVABLES)]
+    result = run(LIABILITIES, TOTAL_ASSETS, second=second)
+    assert "current assets 88,000" in result["claims"][0].text
+    assert "current_ratio_low" not in result["not_checked"]
+
+
+def test_the_second_question_names_only_what_is_needed():
+    llm = FakeLLM({"accountant": [Figures(origin="auditor", figures=[LIABILITIES]), Figures()]})
+    check_ratios(RunState(request="x", sources=[source()]), llm)
+    question = llm.prompts[1][1].split("give only these figures: ")[1].split(".")[0].split(", ")
+    # The totals are needed too, or a sum could not be checked.
+    assert {"current_assets", "non_current_assets", "total_assets"} <= set(question)
+    assert "current_liabilities" not in question  # we already have it
+    assert "dividends_paid" not in question  # only an extra ratio uses it
+
+
+def test_a_shorter_second_answer_never_loses_a_good_figure():
+    borrowings = figure("total_borrowings", ("Borrowings 50,000 50,000", 50000))
+    changed = figure("current_liabilities", ("Borrowings 50,000 50,000", 50000))
+    first = [figure("current_assets", INVENTORY, RECEIVABLES), LIABILITIES, TOTAL_ASSETS]
+    result = run(*first, second=[borrowings, changed])
+    assert "current assets 88,000, current liabilities 100,000" in result["claims"][0].text
+
+
+def test_a_figure_that_is_really_not_there_is_listed_as_not_checked():
+    result = run(LIABILITIES, TOTAL_ASSETS, second=[])
+    assert result["not_checked"]["current_ratio_low"] == "missing: current_assets"
+
+
+def test_a_customer_amount_is_enough():
+    from fineprint.agent.ratios import missing_figures
+
+    needed = {"largest_customer_percent"}
+    assert missing_figures({"largest_customer_revenue": 5.0}, needed) == set()
+    assert missing_figures({}, needed) == needed
