@@ -13,7 +13,7 @@ from fineprint.agent.llm import LLM
 from fineprint.agent.state import Claim, RunState
 from fineprint.contract import Finding, FindingType, Rule, Severity
 from fineprint.tools.finance import load_rules
-from fineprint.agent.checks import CHECK_SEVERITY, CHECKS
+from fineprint.agent.checks import CHECK_SEVERITY, CHECKS, OMISSIONS
 
 # Used until every check has its own severity (issue #4).
 DEFAULT_SEVERITY: Severity = "medium"
@@ -56,7 +56,7 @@ def describe_claim(claim: Claim) -> str:
         side = "for" if e.supports else "against"
         lines.append(f'- {side}: "{e.citation.quote}" ({e.origin}, {e.citation.source_id})')
     if claim.unproven:
-        lines.append(f"Do not use these numbers. The documents do not print them: {', '.join(claim.unproven)}")
+        lines.append(f"Do not use these numbers. The quoted pages do not print them: {', '.join(claim.unproven)}")
     return "\n".join(lines)
 
 
@@ -83,10 +83,9 @@ def choose_type(claim: Claim, draft: Draft, rules: dict[str, Rule]) -> DraftType
         if against and audited and all(e.citation.kind == "web" and e.citation.tier != 1 for e in against):
             return "question"  # News alone does not overrule audited accounts.
         return "contradiction"
-    if draft.type == "contradiction":
-        return "question"
-    if draft.type == "red_flag" and draft.check_id not in rules:
-        return "question"
+    wrong_type = draft.type == "contradiction" or (draft.type == "red_flag" and draft.check_id not in rules)
+    if wrong_type:
+        return "missing" if (claim.check_id or draft.check_id) in OMISSIONS else "question"
     return draft.type
 
 
@@ -94,7 +93,7 @@ def name_check(claim: Claim, rules: dict[str, Rule]) -> str:
     """What the claim is about, for a claim whose own words hold an unproven number."""
     if claim.check_id in rules:
         return rules[claim.check_id].title
-    return CHECKS.get(claim.check_id or "", "A claim with a number that the documents do not print")
+    return CHECKS.get(claim.check_id or "", "A claim with a number that its pages do not print")
 
 
 FOLLOW_UPS = {
@@ -162,7 +161,7 @@ def write(state: RunState, llm: LLM) -> dict:
         draft = llm.ask("writer", prompt, Draft)
         finding_type = choose_type(claim, draft, rules)
         if finding_type == "no_issue":
-            note = f" (not printed in the documents: {', '.join(claim.unproven)})" if claim.unproven else ""
+            note = f" (not printed on the quoted pages: {', '.join(claim.unproven)})" if claim.unproven else ""
             passed[claim.claim_id] = claim.text + note  # Listed in the output, never lost.
             continue
 

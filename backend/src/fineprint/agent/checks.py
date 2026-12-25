@@ -14,6 +14,9 @@ CHECKS = {
     "C08": "Related party balances: the notes vs the loan application",
 }
 
+# Checks about something the application leaves out. No quote can disagree with a silence.
+OMISSIONS = {"C08"}
+
 # How serious each check is when it fails. Set by area 4, not by the LLM.
 CHECK_SEVERITY: dict[str, Severity] = {
     "C01": "high",

@@ -83,7 +83,8 @@ export default function ClaimReview({ claims, citation, onDecide, onOpen }: Prop
         <p className="claim-text">{claim.text}</p>
         {claim.unproven && claim.unproven.length > 0 && (
           <p className="unproven">
-            Check {claim.unproven.join(', ')}. The quoted pages do not print it, so the agent worked it out or made it up.
+            Check {claim.unproven.join(' and ')}: not printed on the pages quoted here. It may come from another page, or
+            the agent may have worked it out.
           </p>
         )}
 

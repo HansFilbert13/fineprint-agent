@@ -3,8 +3,9 @@ import pytest
 
 from fineprint.agent.researcher import FoundClaim, FoundQuote, build_claims
 from fineprint.agent.state import Claim, Evidence, RunState, Source
-from fineprint.agent.writer import Draft, write
+from fineprint.agent.writer import Draft, choose_type, write
 from fineprint.contract import Citation
+from fineprint.tools.finance import load_rules
 from fineprint.verify import lower_label, unproven_numbers, who_said_it
 from fakes import FakeLLM
 
@@ -111,3 +112,16 @@ def test_an_unproven_number_never_reaches_the_report():
     assert "Do not use these numbers" in prompt
     good, _ = finding(Draft(type="contradiction", title="Revenue differs", explanation="It says 212,000, not 200,000.", follow_up="Why?"))
     assert good.title == "Revenue differs"
+
+
+@pytest.mark.parametrize("check, drafted, expected", [
+    ("C08", "red_flag", "missing"),  # the application says nothing, so no quote can disagree
+    ("C08", "contradiction", "missing"),
+    ("C08", "question", "question"),  # the Writer is not sure, so a person should ask
+    ("C08", "no_issue", "no_issue"),
+    ("C01", "contradiction", "question"),  # no source disagrees
+])
+def test_something_left_out_is_reported_as_missing(check, drafted, expected):
+    made = claim("The application leaves this out", PROOF[1]).model_copy(update={"check_id": check})
+    draft = Draft(type=drafted, check_id=check, title="t", explanation="e", follow_up="f")
+    assert choose_type(made, draft, load_rules()) == expected
