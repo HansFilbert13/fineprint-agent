@@ -1,0 +1,2636 @@
+{
+  "run_id": "20261225-181513-65d7",
+  "documents": [
+    {
+      "doc_id": "announcement.pdf",
+      "name": "announcement.pdf",
+      "pages": 1,
+      "kind": "pdf"
+    },
+    {
+      "doc_id": "annual_report.pdf",
+      "name": "annual_report.pdf",
+      "pages": 6,
+      "kind": "pdf"
+    },
+    {
+      "doc_id": "loan_application.pdf",
+      "name": "loan_application.pdf",
+      "pages": 1,
+      "kind": "pdf"
+    }
+  ],
+  "activity_before_review": [
+    "Listed the uploaded files",
+    "Read announcement.pdf, page 1",
+    "Read annual_report.pdf, page 1",
+    "Read annual_report.pdf, page 2",
+    "Read annual_report.pdf, page 3",
+    "Read annual_report.pdf, page 4",
+    "Read annual_report.pdf, page 5",
+    "Read annual_report.pdf, page 6",
+    "Read loan_application.pdf, page 1",
+    "Planned the checks",
+    "Listed the uploaded files",
+    "Wrote 16 claims with quotes",
+    "Challenged claim 1 of 16",
+    "Challenged claim 2 of 16",
+    "Challenged claim 3 of 16",
+    "Challenged claim 4 of 16",
+    "Challenged claim 5 of 16",
+    "Challenged claim 6 of 16",
+    "Challenged claim 7 of 16",
+    "Challenged claim 8 of 16",
+    "Challenged claim 9 of 16",
+    "Challenged claim 10 of 16",
+    "Challenged claim 11 of 16",
+    "Challenged claim 12 of 16",
+    "Challenged claim 13 of 16",
+    "Challenged claim 14 of 16",
+    "Challenged claim 15 of 16",
+    "Challenged claim 16 of 16",
+    "Copied the figures from the accounts",
+    "Ran the red flag rules"
+  ],
+  "activity_after_review": [
+    "Wrote finding 1 of 16",
+    "Wrote finding 2 of 16",
+    "Wrote finding 3 of 16",
+    "Wrote finding 4 of 16",
+    "Wrote finding 5 of 16",
+    "Wrote finding 6 of 16",
+    "Wrote finding 7 of 16",
+    "Wrote finding 8 of 16",
+    "Wrote finding 9 of 16",
+    "Wrote finding 10 of 16",
+    "Wrote finding 11 of 16",
+    "Wrote finding 12 of 16",
+    "Wrote finding 13 of 16",
+    "Wrote finding 14 of 16",
+    "Wrote finding 15 of 16",
+    "Wrote finding 16 of 16"
+  ],
+  "claims": [
+    {
+      "claim_id": "c1",
+      "rule_id": null,
+      "check_id": "C01",
+      "text": "The loan application states revenue of HK$212,000 thousand for FY2025, but the audited income statement shows revenue of HK$184,000 thousand for 2025.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "loan_application.pdf",
+            "kind": "upload",
+            "locator": "p.1",
+            "quote": "Revenue: 212,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.439973Z",
+            "snapshot_path": null
+          },
+          "origin": "borrower",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.3",
+            "quote": "Revenue 184,000 200,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.351337Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": false
+        }
+      ],
+      "status": "contradicted",
+      "skeptic_verdict": "supports",
+      "skeptic_note": "The loan application quote shows revenue of 212,000 and the auditor quote shows 'Revenue 184,000 200,000', consistent with 184,000 for the current year versus 200,000 prior year, in thousands. Both figures, units (thousand), entity (borrower application vs auditor report), and FY2025 vs 2025 align with the claim. No quote contradicts it.",
+      "human_decision": null
+    },
+    {
+      "claim_id": "c2",
+      "rule_id": null,
+      "check_id": "C02",
+      "text": "The loan application states total borrowings of HK$78,000 thousand, but the balance sheet shows HK$92,000 thousand due within one year plus HK$18,000 thousand due after one year (HK$110,000 thousand), and note 14 shows total borrowings of HK$110,000 thousand.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "loan_application.pdf",
+            "kind": "upload",
+            "locator": "p.1",
+            "quote": "Total borrowings: 78,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.439973Z",
+            "snapshot_path": null
+          },
+          "origin": "borrower",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.4",
+            "quote": "Borrowings due within one year 92,000 55,712",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.369506Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": false
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.4",
+            "quote": "Borrowings due after one year 18,000 36,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.369506Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": false
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.6",
+            "quote": "Total borrowings 110,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.413864Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": false
+        }
+      ],
+      "status": "contradicted",
+      "skeptic_verdict": "conflicts",
+      "skeptic_note": "The loan application quote says total borrowings of HK$78,000 thousand, while the auditor's balance sheet shows HK$92,000 thousand due within one year and HK$18,000 thousand due after one year, and note 14 shows total borrowings of HK$110,000 thousand. The quotes are consistent with each other and contradict the application figure of HK$78,000 thousand.",
+      "human_decision": null
+    },
+    {
+      "claim_id": "c3",
+      "rule_id": null,
+      "check_id": "C03",
+      "text": "The loan application lists four directors, including Mr Demo Lee as Executive Director, but the annual report lists only three directors and does not include Mr Demo Lee.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "loan_application.pdf",
+            "kind": "upload",
+            "locator": "p.1",
+            "quote": "Mr Demo Lee, Executive Director",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.439973Z",
+            "snapshot_path": null
+          },
+          "origin": "borrower",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.1",
+            "quote": "Ms Demo Chan, Chairperson\nMr Demo Wong, Chief Executive Officer\nMs Demo Ho, Independent Non-executive Director",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.314585Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": false
+        }
+      ],
+      "status": "contradicted",
+      "skeptic_verdict": "partly_supports",
+      "skeptic_note": "The loan application quote lists only Mr Demo Lee as Executive Director; it does not show that four directors are listed. The annual report quote lists three directors without Mr Demo Lee, which supports the second part but not the 'four directors' assertion.",
+      "human_decision": null
+    },
+    {
+      "claim_id": "c4",
+      "rule_id": null,
+      "check_id": "C04",
+      "text": "The loan application says the auditors issued a clean audit report with no concerns, but the auditor's report contains a material uncertainty related to going concern, although the opinion itself is not modified.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "loan_application.pdf",
+            "kind": "upload",
+            "locator": "p.1",
+            "quote": "Our auditors issued a clean audit report on the FY2025 financial statements, with no concerns raised.",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.439973Z",
+            "snapshot_path": null
+          },
+          "origin": "borrower",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.2",
+            "quote": "These conditions indicate that a material uncertainty exists that may cast significant doubt on the Group's ability to continue as a going concern.",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.335944Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": false
+        }
+      ],
+      "status": "contradicted",
+      "skeptic_verdict": "partly_supports",
+      "skeptic_note": "The borrower quote supports the first half of the claim (clean audit report, no concerns). The auditor quote confirms a material uncertainty related to going concern. However, no quote states that the opinion itself is not modified; that part is not backed by the provided quotes.",
+      "human_decision": null
+    },
+    {
+      "claim_id": "c5",
+      "rule_id": null,
+      "check_id": "C05",
+      "text": "The loan application says none of the Group's assets are pledged or charged, but note 15 shows property with a carrying amount of HK$55,000 thousand is charged to a bank as security for bank loans.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "loan_application.pdf",
+            "kind": "upload",
+            "locator": "p.1",
+            "quote": "None of the Group's assets are pledged or charged to any lender.",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.439973Z",
+            "snapshot_path": null
+          },
+          "origin": "borrower",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.6",
+            "quote": "Property with a carrying amount of HK$55,000 thousand is charged to a bank as security for bank loans.",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.413864Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": false
+        }
+      ],
+      "status": "contradicted",
+      "skeptic_verdict": "supports",
+      "skeptic_note": "The two quotes directly match the claim: the borrower's loan application states no Group assets are pledged or charged, and the auditor's note states property with a carrying amount of HK$55,000 thousand is charged to a bank as security for bank loans. The numbers, units (HK$ thousand), and sources align, so the quotes fully back the claim.",
+      "human_decision": null
+    },
+    {
+      "claim_id": "c6",
+      "rule_id": null,
+      "check_id": "C06",
+      "text": "The loan application says profit grew during FY2025, but the audited figures show profit for the year fell from HK$6,012 thousand in 2024 to HK$1,586 thousand in 2025.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "loan_application.pdf",
+            "kind": "upload",
+            "locator": "p.1",
+            "quote": "Profit grew during FY2025 and our relationships with major customers remain stable.",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.439973Z",
+            "snapshot_path": null
+          },
+          "origin": "borrower",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.3",
+            "quote": "Profit for the year 1,586 6,012",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.351337Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": false
+        }
+      ],
+      "status": "contradicted",
+      "skeptic_verdict": "supports",
+      "skeptic_note": "The claim says the application reports profit grew in FY2025 while audited figures show profit fell from HK$6,012 thousand in 2024 to HK$1,586 thousand in 2025. The borrower quote confirms the loan application's growth statement, and the auditor quote shows the two profit figures '1,586 6,012' matching the claim's direction and amounts, assuming standard column order (2025 then 2024). No quote contradicts this.",
+      "human_decision": null
+    },
+    {
+      "claim_id": "c7",
+      "rule_id": null,
+      "check_id": "C07",
+      "text": "The loan application says relationships with major customers remain stable, but a February 2026 announcement states the Group's largest customer ended its purchase arrangement with immediate effect, representing about 30% of 2025 revenue.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "loan_application.pdf",
+            "kind": "upload",
+            "locator": "p.1",
+            "quote": "our relationships with major customers remain stable",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.439973Z",
+            "snapshot_path": null
+          },
+          "origin": "borrower",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "announcement.pdf",
+            "kind": "upload",
+            "locator": "p.1",
+            "quote": "The board announces that the Group's largest customer has ended its purchase arrangement with the Group with immediate effect. Sales to this customer were about 30% of the Group's revenue for 2025.",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.299775Z",
+            "snapshot_path": null
+          },
+          "origin": "other",
+          "supports": false
+        }
+      ],
+      "status": "contradicted",
+      "skeptic_verdict": "partly_supports",
+      "skeptic_note": "The loan application quote confirms the stable customer relationships statement, and the other quote confirms the largest customer ended its arrangement with immediate effect at about 30% of 2025 revenue. However, the claim calls this a 'February 2026 announcement,' and the quotes give no date for the announcement, so that date is not supported.",
+      "human_decision": null
+    },
+    {
+      "claim_id": "c8",
+      "rule_id": null,
+      "check_id": "C08",
+      "text": "The loan application does not disclose the HK$16,000 thousand due from Demo Supplies Limited, a related company controlled by Mr Demo Wong, which is unsecured, interest free and has no fixed repayment date.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.6",
+            "quote": "HK$16,000 thousand is due from Demo Supplies Limited, a company controlled by Mr Demo Wong. It is unsecured, interest free and has no fixed repayment date.",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.413864Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "loan_application.pdf",
+            "kind": "upload",
+            "locator": "p.1",
+            "quote": "The directors confirm that the information in this application is complete and accurate.",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.439973Z",
+            "snapshot_path": null
+          },
+          "origin": "borrower",
+          "supports": false
+        }
+      ],
+      "status": "contradicted",
+      "skeptic_verdict": "partly_supports",
+      "skeptic_note": "The auditor quote confirms the HK$16,000 thousand related-party receivable and its terms (unsecured, interest free, no fixed repayment date, controlled by Mr Demo Wong), but no quote shows whether the loan application discloses it. The borrower quote only asserts completeness and accuracy, which does not establish non-disclosure. The claim's 'does not disclose' element is therefore unsupported by the provided quotes.",
+      "human_decision": null
+    },
+    {
+      "claim_id": "c9",
+      "rule_id": null,
+      "check_id": "going_concern_doubt",
+      "text": "The auditor reports a material uncertainty about the Group continuing as a going concern, citing net current liabilities of HK$9,314 thousand and a net operating cash outflow of HK$17,288 thousand.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.2",
+            "quote": "The Group had net current liabilities of HK$9,314 thousand at 31 December 2025 and net operating cash outflow of HK$17,288 thousand for the year.",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.335944Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.6",
+            "quote": "The Group had net current liabilities of HK$9,314 thousand at year end.",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.413864Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        }
+      ],
+      "status": "single_source",
+      "skeptic_verdict": "partly_supports",
+      "skeptic_note": "The first quote states the Group had net current liabilities of HK$9,314 thousand at 31 December 2025 and net operating cash outflow of HK$17,288 thousand for the year, matching the claim's figures and units. The second quote confirms the net current liabilities figure. However, neither quote explicitly states that the auditor reports a material uncertainty about going concern; they only provide the underlying figures. The claim's assertion about the auditor's going concern conclusion is not directly supported by these quotes, though the numbers cited are accurate.",
+      "human_decision": null
+    },
+    {
+      "claim_id": "c10",
+      "rule_id": null,
+      "check_id": "adverse_subsequent_event",
+      "text": "After the reporting date, the Group's largest customer ended its purchase arrangement with immediate effect; sales to this customer were about 30% of 2025 revenue.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "announcement.pdf",
+            "kind": "upload",
+            "locator": "p.1",
+            "quote": "The board announces that the Group's largest customer has ended its purchase arrangement with the Group with immediate effect. Sales to this customer were about 30% of the Group's revenue for 2025.",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.299775Z",
+            "snapshot_path": null
+          },
+          "origin": "other",
+          "supports": true
+        }
+      ],
+      "status": "single_source",
+      "skeptic_verdict": "supports",
+      "skeptic_note": "The announcement quote directly states the Group's largest customer ended its purchase arrangement with immediate effect and that sales to this customer were about 30% of the Group's revenue for 2025. This matches the claim's substance and figures. The claim adds 'after the reporting date,' which is not stated in the quote itself, but the other claims reference a February 2026 announcement, consistent with a post-reporting-date event. The core facts (largest customer, immediate effect, ~30% of 2025 revenue) are fully backed.",
+      "human_decision": null
+    },
+    {
+      "claim_id": "c11",
+      "rule_id": null,
+      "check_id": "assets_pledged",
+      "text": "Property with a carrying amount of HK$55,000 thousand is charged to a bank as security for bank loans, reducing assets available to secure a new loan.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.6",
+            "quote": "Property with a carrying amount of HK$55,000 thousand is charged to a bank as security for bank loans.",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.413864Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        }
+      ],
+      "status": "single_source",
+      "skeptic_verdict": "partly_supports",
+      "skeptic_note": "The single quote fully matches the claim's first part: property with carrying amount of HK$55,000 thousand is charged to a bank as security for bank loans. However, the quote says nothing about reducing assets available to secure a new loan; that inference is not stated in any quote shown. The quantitative and attribution elements (HK$55,000 thousand, bank, security for bank loans, auditor, annual report) are consistent, but the claim's added consequence is unsupported by the quoted text.",
+      "human_decision": null
+    },
+    {
+      "claim_id": "c12",
+      "rule_id": null,
+      "check_id": "repayment_source_unclear",
+      "text": "The application gives only a vague purpose (working capital) and does not explain how the HK$30,000 thousand three-year term loan will be repaid.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "loan_application.pdf",
+            "kind": "upload",
+            "locator": "p.1",
+            "quote": "A term loan of HK$30,000 thousand for three years, to be used as working capital.",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.439973Z",
+            "snapshot_path": null
+          },
+          "origin": "borrower",
+          "supports": true
+        }
+      ],
+      "status": "single_source",
+      "skeptic_verdict": "partly_supports",
+      "skeptic_note": "The only quote about the application's purpose and repayment is 'A term loan of HK$30,000 thousand for three years, to be used as working capital.' This supports the 'vague purpose (working capital)' part. However, the claim also says the application 'does not explain how the loan will be repaid' — the quotes shown do not establish the absence of repayment explanation; no quote addresses repayment terms either way. The other claims concern revenue, borrowings, directors, audit, pledges, profit, customers, related-party balances, going concern, and inventory — none address the repayment explanation. Therefore the quotes only partially back the claim.",
+      "human_decision": null
+    },
+    {
+      "claim_id": "c13",
+      "rule_id": null,
+      "check_id": "refinancing_risk",
+      "text": "The directors rely on bank facilities being renewed to support the going concern basis, and HK$92,000 thousand of borrowings fall due within one year against cash of HK$1,000 thousand.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.6",
+            "quote": "the directors have prepared the statements on a going concern basis, because they expect bank facilities to be renewed and sales to major customers to continue.",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.413864Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.4",
+            "quote": "Borrowings due within one year 92,000 55,712",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.369506Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.4",
+            "quote": "Cash and cash equivalents 1,000 12,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.369506Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        }
+      ],
+      "status": "single_source",
+      "skeptic_verdict": "supports",
+      "skeptic_note": "The quotes back both parts of the claim: the auditor quote confirms the directors rely on bank facilities being renewed for the going concern basis, and the financial quotes confirm borrowings due within one year of 92,000 (HK$92,000 thousand) against cash of 1,000 (HK$1,000 thousand).",
+      "human_decision": null
+    },
+    {
+      "claim_id": "c14",
+      "rule_id": null,
+      "check_id": "third_party_loans",
+      "text": "HK$16,000 thousand is due from a related company controlled by Mr Demo Wong; it is unsecured, interest free and has no fixed repayment date, and a further HK$10,000 thousand advance was made during 2025.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.6",
+            "quote": "HK$16,000 thousand is due from Demo Supplies Limited, a company controlled by Mr Demo Wong. It is unsecured, interest free and has no fixed repayment date.",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.413864Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.5",
+            "quote": "Advance to a related company (10,000)",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.390523Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        }
+      ],
+      "status": "single_source",
+      "skeptic_verdict": "partly_supports",
+      "skeptic_note": "The first quote confirms the HK$16,000 thousand due from Demo Supplies Limited (controlled by Mr Demo Wong), unsecured, interest free, no fixed repayment date. The second quote shows an advance of 10,000, but it is labeled '(10,000)' which could indicate a decrease/repayment rather than an advance made; the sign/units are ambiguous and it does not clearly state the advance was made during 2025. Thus the 'further HK$10,000 thousand advance made during 2025' portion is not clearly supported.",
+      "human_decision": null
+    },
+    {
+      "claim_id": "c15",
+      "rule_id": null,
+      "check_id": "related_party_trading",
+      "text": "A significant balance of HK$16,000 thousand is due from a related company controlled by Mr Demo Wong, up from HK$6,000 thousand, with a further HK$10,000 thousand advanced during the year.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.4",
+            "quote": "Amount due from a related company 16,000 6,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.369506Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.5",
+            "quote": "Advance to a related company (10,000)",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.390523Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        }
+      ],
+      "status": "single_source",
+      "skeptic_verdict": "partly_supports",
+      "skeptic_note": "The quotes support the balance figure and the new advance, but not the 'up from HK$6,000 thousand' comparison as a movement. The first quote shows 16,000 and 6,000, consistent with a prior-year comparative, but does not explicitly state the direction or that the balance is due from a related company controlled by Mr Demo Wong. The wording 'Advance to a related company (10,000)' in the second quote indicates a further HK$10,000 thousand advance during the year. Overall, the numbers (HK$16,000 thousand, HK$6,000 thousand, HK$10,000 thousand) are consistent with the claim, though attribution to Mr Demo Wong is not directly evidenced in the quotes shown.",
+      "human_decision": null
+    },
+    {
+      "claim_id": "c16",
+      "rule_id": null,
+      "check_id": "asset_values_weak",
+      "text": "Inventory rose from HK$32,000 thousand to HK$41,000 thousand and trade receivables from HK$36,000 thousand to HK$47,000 thousand while revenue fell, tying up cash.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.4",
+            "quote": "Inventory 41,000 32,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.369506Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.4",
+            "quote": "Trade receivables 47,000 36,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.369506Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.1",
+            "quote": "Inventory and trade receivables increased.",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.314585Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        }
+      ],
+      "status": "single_source",
+      "skeptic_verdict": "partly_supports",
+      "skeptic_note": "The quotes show inventory of 41,000 vs 32,000 and trade receivables of 47,000 vs 36,000, matching the direction and figures (if 41,000/32,000 is current/prior year), and confirm both increased. However, no quote addresses revenue or cash being tied up, so only part of the claim is supported.",
+      "human_decision": null
+    },
+    {
+      "claim_id": "rule-current_ratio_low",
+      "rule_id": "current_ratio_low",
+      "check_id": null,
+      "text": "Low current ratio: 0.919 (flagged when < 1.0). Figures: current assets 105,000, current liabilities 114,314. Amounts in HK$ thousands.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.4",
+            "quote": "Inventory 41,000 32,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.369506Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.4",
+            "quote": "Trade receivables 47,000 36,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.369506Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.4",
+            "quote": "Amount due from a related company 16,000 6,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.369506Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.4",
+            "quote": "Cash and cash equivalents 1,000 12,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.369506Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.4",
+            "quote": "Trade payables 22,000 24,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.369506Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.4",
+            "quote": "Tax payable 314 1,188",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.369506Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.4",
+            "quote": "Borrowings due within one year 92,000 55,712",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.369506Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        }
+      ],
+      "status": "single_source",
+      "skeptic_verdict": null,
+      "skeptic_note": "",
+      "human_decision": null
+    },
+    {
+      "claim_id": "rule-gearing_high",
+      "rule_id": "gearing_high",
+      "check_id": null,
+      "text": "High gearing: 0.676 (flagged when > 0.5). Figures: total borrowings 110,000, total equity 52,686. Amounts in HK$ thousands.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.6",
+            "quote": "Total borrowings 110,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.413864Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.4",
+            "quote": "Total equity 52,686 51,100",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.369506Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        }
+      ],
+      "status": "single_source",
+      "skeptic_verdict": null,
+      "skeptic_note": "",
+      "human_decision": null
+    },
+    {
+      "claim_id": "rule-interest_cover_low",
+      "rule_id": "interest_cover_low",
+      "check_id": null,
+      "text": "Low interest cover: 1.339 (flagged when < 1.5). Figures: ebit 7,500, interest expense 5,600. Amounts in HK$ thousands.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.3",
+            "quote": "Operating profit 7,500 12,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.351337Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.3",
+            "quote": "Interest expense (5,600) (4,800)",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.351337Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        }
+      ],
+      "status": "single_source",
+      "skeptic_verdict": null,
+      "skeptic_note": "",
+      "human_decision": null
+    },
+    {
+      "claim_id": "rule-cash_conversion_weak",
+      "rule_id": "cash_conversion_weak",
+      "check_id": null,
+      "text": "Weak cash conversion: -10.9 (flagged when < 1.0), negative operating cash flow. Figures: operating cash flow -17,288, net profit 1,586. Amounts in HK$ thousands.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.5",
+            "quote": "Net cash used in operating activities (17,288)",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.390523Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.3",
+            "quote": "Profit for the year 1,586 6,012",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.351337Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        }
+      ],
+      "status": "single_source",
+      "skeptic_verdict": null,
+      "skeptic_note": "",
+      "human_decision": null
+    },
+    {
+      "claim_id": "rule-inventory_outpacing_revenue",
+      "rule_id": "inventory_outpacing_revenue",
+      "check_id": null,
+      "text": "Inventory outpacing revenue: 0.361 (flagged when > 0). Figures: inventory 41,000, prior inventory 32,000, revenue 184,000, prior revenue 200,000. Amounts in HK$ thousands.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.4",
+            "quote": "Inventory 41,000 32,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.369506Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.3",
+            "quote": "Revenue 184,000 200,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.351337Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        }
+      ],
+      "status": "single_source",
+      "skeptic_verdict": null,
+      "skeptic_note": "",
+      "human_decision": null
+    },
+    {
+      "claim_id": "rule-related_party_exposure_high",
+      "rule_id": "related_party_exposure_high",
+      "check_id": null,
+      "text": "High related party exposure: 0.086 (flagged when > 0.08). Figures: related party exposure 16,000, total assets 185,000. Amounts in HK$ thousands.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.4",
+            "quote": "Amount due from a related company 16,000 6,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.369506Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.4",
+            "quote": "Total assets 185,000 168,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.369506Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        }
+      ],
+      "status": "single_source",
+      "skeptic_verdict": null,
+      "skeptic_note": "",
+      "human_decision": null
+    },
+    {
+      "claim_id": "rule-significant_change-net_profit",
+      "rule_id": "significant_change",
+      "check_id": null,
+      "text": "Significant year-on-year change in net profit: fell 73.6% (flagged when > 0.15). Figures: net profit 1,586, prior net profit 6,012. Amounts in HK$ thousands.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.3",
+            "quote": "Profit for the year 1,586 6,012",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.351337Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        }
+      ],
+      "status": "single_source",
+      "skeptic_verdict": null,
+      "skeptic_note": "",
+      "human_decision": null
+    },
+    {
+      "claim_id": "rule-significant_change-cash",
+      "rule_id": "significant_change",
+      "check_id": null,
+      "text": "Significant year-on-year change in cash: fell 91.7% (flagged when > 0.15). Figures: cash 1,000, prior cash 12,000. Amounts in HK$ thousands.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.4",
+            "quote": "Cash and cash equivalents 1,000 12,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.369506Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        }
+      ],
+      "status": "single_source",
+      "skeptic_verdict": null,
+      "skeptic_note": "",
+      "human_decision": null
+    },
+    {
+      "claim_id": "rule-significant_change-inventory",
+      "rule_id": "significant_change",
+      "check_id": null,
+      "text": "Significant year-on-year change in inventory: rose 28.1% (flagged when > 0.15). Figures: inventory 41,000, prior inventory 32,000. Amounts in HK$ thousands.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.4",
+            "quote": "Inventory 41,000 32,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.369506Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        }
+      ],
+      "status": "single_source",
+      "skeptic_verdict": null,
+      "skeptic_note": "",
+      "human_decision": null
+    },
+    {
+      "claim_id": "rule-significant_change-receivables",
+      "rule_id": "significant_change",
+      "check_id": null,
+      "text": "Significant year-on-year change in receivables: rose 30.6% (flagged when > 0.15). Figures: receivables 47,000, prior receivables 36,000. Amounts in HK$ thousands.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.4",
+            "quote": "Trade receivables 47,000 36,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.369506Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        }
+      ],
+      "status": "single_source",
+      "skeptic_verdict": null,
+      "skeptic_note": "",
+      "human_decision": null
+    },
+    {
+      "claim_id": "rule-significant_change-total_borrowings",
+      "rule_id": "significant_change",
+      "check_id": null,
+      "text": "Significant year-on-year change in total borrowings: rose 19.9% (flagged when > 0.15). Figures: total borrowings 110,000, prior total borrowings 91,712. Amounts in HK$ thousands.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.6",
+            "quote": "Total borrowings 110,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.413864Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.4",
+            "quote": "Borrowings due within one year 92,000 55,712",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.369506Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.4",
+            "quote": "Borrowings due after one year 18,000 36,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.369506Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        }
+      ],
+      "status": "single_source",
+      "skeptic_verdict": null,
+      "skeptic_note": "",
+      "human_decision": null
+    },
+    {
+      "claim_id": "rule-dscr_low",
+      "rule_id": "dscr_low",
+      "check_id": null,
+      "text": "Weak debt service cover: 0.105 (flagged when < 1.15). Figures: ebit 7,500, depreciation amortisation 4,000, debt service 109,137.5. Amounts in HK$ thousands. Debt service is borrowings due within a year, last year's interest, and the first year of the new loan repaid in equal parts over 36 months at 5.125% a year (assumed: the HSBC Hong Kong dollar best lending rate from 11 December 2026, because no fixed rate is given). If every borrowing due within a year is renewed, the result is 0.67.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.3",
+            "quote": "Operating profit 7,500 12,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.351337Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.5",
+            "quote": "Depreciation 4,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.390523Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.4",
+            "quote": "Borrowings due within one year 92,000 55,712",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.369506Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.3",
+            "quote": "Interest expense (5,600) (4,800)",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.351337Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "loan_application.pdf",
+            "kind": "upload",
+            "locator": "p.1",
+            "quote": "A term loan of HK$30,000 thousand for three years, to be used as working capital.",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.439973Z",
+            "snapshot_path": null
+          },
+          "origin": "borrower",
+          "supports": true
+        }
+      ],
+      "status": "single_source",
+      "skeptic_verdict": null,
+      "skeptic_note": "",
+      "human_decision": null
+    },
+    {
+      "claim_id": "rule-debt_to_ebitda_high",
+      "rule_id": "debt_to_ebitda_high",
+      "check_id": null,
+      "text": "Debt high against earnings: 9.565 (flagged when > 5). Figures: total borrowings 110,000, ebit 7,500, depreciation amortisation 4,000. Amounts in HK$ thousands.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.6",
+            "quote": "Total borrowings 110,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.413864Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.3",
+            "quote": "Operating profit 7,500 12,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.351337Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.5",
+            "quote": "Depreciation 4,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.390523Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        }
+      ],
+      "status": "single_source",
+      "skeptic_verdict": null,
+      "skeptic_note": "",
+      "human_decision": null
+    },
+    {
+      "claim_id": "rule-ffo_to_debt_low",
+      "rule_id": "ffo_to_debt_low",
+      "check_id": null,
+      "text": "Cash earnings low against debt: 0.043 (flagged when < 0.12). Figures: ebit 7,500, depreciation amortisation 4,000, interest paid 5,600, tax paid 1,188, total borrowings 110,000. Amounts in HK$ thousands.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.3",
+            "quote": "Operating profit 7,500 12,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.351337Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.5",
+            "quote": "Depreciation 4,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.390523Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.5",
+            "quote": "Interest paid (5,600)",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.390523Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.5",
+            "quote": "Income tax paid (1,188)",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.390523Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.6",
+            "quote": "Total borrowings 110,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.413864Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        }
+      ],
+      "status": "single_source",
+      "skeptic_verdict": null,
+      "skeptic_note": "",
+      "human_decision": null
+    },
+    {
+      "claim_id": "rule-gross_margin_falling",
+      "rule_id": "gross_margin_falling",
+      "check_id": null,
+      "text": "Gross margin falling: -0.01 (flagged when < 0). Figures: gross profit 36,800, revenue 184,000, prior gross profit 42,000, prior revenue 200,000. Amounts in HK$ thousands.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.3",
+            "quote": "Gross profit 36,800 42,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.351337Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.3",
+            "quote": "Revenue 184,000 200,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.351337Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        }
+      ],
+      "status": "single_source",
+      "skeptic_verdict": null,
+      "skeptic_note": "",
+      "human_decision": null
+    },
+    {
+      "claim_id": "rule-customer_concentration",
+      "rule_id": "customer_concentration",
+      "check_id": null,
+      "text": "Reliance on a major customer: 0.3 (flagged when >= 0.10). Figures: largest customer percent 30. Amounts in HK$ thousands.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.6",
+            "quote": "Sales to the largest customer were HK$55,200 thousand, 30% of revenue.",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.413864Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        }
+      ],
+      "status": "single_source",
+      "skeptic_verdict": null,
+      "skeptic_note": "",
+      "human_decision": null
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "f-c1",
+      "type": "contradiction",
+      "title": "Revenue differs between loan application and audited accounts",
+      "explanation": "The loan application reports FY2025 revenue of HK$212,000 thousand, while the audited income statement shows revenue of HK$184,000 thousand for 2025. The two figures do not agree.",
+      "severity": "high",
+      "status": "contradicted",
+      "citations": [
+        {
+          "source_id": "loan_application.pdf",
+          "kind": "upload",
+          "locator": "p.1",
+          "quote": "Revenue: 212,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.439973Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.3",
+          "quote": "Revenue 184,000 200,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.351337Z",
+          "snapshot_path": null
+        }
+      ],
+      "documents_searched": [
+        "announcement.pdf",
+        "annual_report.pdf",
+        "loan_application.pdf"
+      ],
+      "follow_up": "Can you explain why the revenue in the loan application differs from the audited income statement, and which figure should be used?",
+      "check_id": "C01"
+    },
+    {
+      "finding_id": "f-c2",
+      "type": "contradiction",
+      "title": "The loan application states total borrowings of HK$78,000 thousand, but the balance sheet shows HK$92,000 thousand due within one year plus HK$18,000 thousand due after one year (HK$110,000 thousand), and note 14 shows total borrowings of HK$110,000 thousand.",
+      "explanation": "See the quotes for this finding.",
+      "severity": "high",
+      "status": "contradicted",
+      "citations": [
+        {
+          "source_id": "loan_application.pdf",
+          "kind": "upload",
+          "locator": "p.1",
+          "quote": "Total borrowings: 78,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.439973Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.4",
+          "quote": "Borrowings due within one year 92,000 55,712",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.369506Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.4",
+          "quote": "Borrowings due after one year 18,000 36,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.369506Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.6",
+          "quote": "Total borrowings 110,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.413864Z",
+          "snapshot_path": null
+        }
+      ],
+      "documents_searched": [
+        "announcement.pdf",
+        "annual_report.pdf",
+        "loan_application.pdf"
+      ],
+      "follow_up": "Please explain this point and send supporting documents.",
+      "check_id": "C02"
+    },
+    {
+      "finding_id": "f-c4",
+      "type": "contradiction",
+      "title": "Audit opinion described as clean but auditor flags going-concern uncertainty",
+      "explanation": "The loan application states the auditors issued a clean report on the FY2025 financial statements with no concerns raised. The auditor's report, however, states that a material uncertainty exists that may cast significant doubt on the Group's ability to continue as a going concern. The opinion itself is not modified, but the going-concern uncertainty is a concern the application does not disclose.",
+      "severity": "high",
+      "status": "contradicted",
+      "citations": [
+        {
+          "source_id": "loan_application.pdf",
+          "kind": "upload",
+          "locator": "p.1",
+          "quote": "Our auditors issued a clean audit report on the FY2025 financial statements, with no concerns raised.",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.439973Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.2",
+          "quote": "These conditions indicate that a material uncertainty exists that may cast significant doubt on the Group's ability to continue as a going concern.",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.335944Z",
+          "snapshot_path": null
+        }
+      ],
+      "documents_searched": [
+        "announcement.pdf",
+        "annual_report.pdf",
+        "loan_application.pdf"
+      ],
+      "follow_up": "The auditor's report cites a material uncertainty over going concern that your application does not mention — how do you intend to address this uncertainty, and what support is available if it crystallises?",
+      "check_id": "C04"
+    },
+    {
+      "finding_id": "f-c5",
+      "type": "contradiction",
+      "title": "Pledged assets claim contradicted by note 15",
+      "explanation": "The loan application states that none of the Group's assets are pledged or charged to any lender. Note 15 of the annual report states that property with a carrying amount of HK$55,000 thousand is charged to a bank as security for bank loans. These two statements disagree.",
+      "severity": "high",
+      "status": "contradicted",
+      "citations": [
+        {
+          "source_id": "loan_application.pdf",
+          "kind": "upload",
+          "locator": "p.1",
+          "quote": "None of the Group's assets are pledged or charged to any lender.",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.439973Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.6",
+          "quote": "Property with a carrying amount of HK$55,000 thousand is charged to a bank as security for bank loans.",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.413864Z",
+          "snapshot_path": null
+        }
+      ],
+      "documents_searched": [
+        "announcement.pdf",
+        "annual_report.pdf",
+        "loan_application.pdf"
+      ],
+      "follow_up": "Why does the loan application say no assets are pledged when note 15 shows HK$55,000 thousand of property charged to a bank, and what other charges or security are in place?",
+      "check_id": "C05"
+    },
+    {
+      "finding_id": "f-c7",
+      "type": "contradiction",
+      "title": "Customer relationship stated as stable conflicts with announcement of largest customer's exit",
+      "explanation": "The loan application states that relationships with major customers remain stable. A February 2026 announcement states the Group's largest customer ended its purchase arrangement with immediate effect, with sales to that customer representing about 30% of 2025 revenue. These two sources disagree on a material point, and the loss of a customer of this size is also an adverse event after the year end.",
+      "severity": "high",
+      "status": "contradicted",
+      "citations": [
+        {
+          "source_id": "loan_application.pdf",
+          "kind": "upload",
+          "locator": "p.1",
+          "quote": "our relationships with major customers remain stable",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.439973Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "announcement.pdf",
+          "kind": "upload",
+          "locator": "p.1",
+          "quote": "The board announces that the Group's largest customer has ended its purchase arrangement with the Group with immediate effect. Sales to this customer were about 30% of the Group's revenue for 2025.",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.299775Z",
+          "snapshot_path": null
+        }
+      ],
+      "documents_searched": [
+        "announcement.pdf",
+        "annual_report.pdf",
+        "loan_application.pdf"
+      ],
+      "follow_up": "How does the loss of the customer representing about 30% of 2025 revenue affect the Group's forecast revenue and cash flow for 2026, and what replacement sales are already contracted?",
+      "check_id": "C07"
+    },
+    {
+      "finding_id": "f-c9",
+      "type": "red_flag",
+      "title": "Auditor raises going concern doubt",
+      "explanation": "The auditor's report cites a material uncertainty about the Group continuing as a going concern, pointing to net current liabilities of HK$9,314 thousand and a net operating cash outflow of HK$17,288 thousand. This indicates the Group may not be able to meet its obligations as they fall due.",
+      "severity": "high",
+      "status": "single_source",
+      "citations": [
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.2",
+          "quote": "The Group had net current liabilities of HK$9,314 thousand at 31 December 2025 and net operating cash outflow of HK$17,288 thousand for the year.",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.335944Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.6",
+          "quote": "The Group had net current liabilities of HK$9,314 thousand at year end.",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.413864Z",
+          "snapshot_path": null
+        }
+      ],
+      "documents_searched": [
+        "announcement.pdf",
+        "annual_report.pdf",
+        "loan_application.pdf"
+      ],
+      "follow_up": "What is the Group's plan to address the net current liability position and operating cash outflow, and does it have committed funding available to cover obligations as they fall due?",
+      "check_id": "going_concern_doubt"
+    },
+    {
+      "finding_id": "f-c10",
+      "type": "red_flag",
+      "title": "Major customer ended its purchase arrangement after year end",
+      "explanation": "The announcement states that the Group's largest customer ended its purchase arrangement with immediate effect, and that sales to this customer were about 30% of 2025 revenue. This is a reliance on one customer and an adverse event after the reporting date. The claim comes from a single source and the figures were not independently checked.",
+      "severity": "high",
+      "status": "single_source",
+      "citations": [
+        {
+          "source_id": "announcement.pdf",
+          "kind": "upload",
+          "locator": "p.1",
+          "quote": "The board announces that the Group's largest customer has ended its purchase arrangement with the Group with immediate effect. Sales to this customer were about 30% of the Group's revenue for 2025.",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.299775Z",
+          "snapshot_path": null
+        }
+      ],
+      "documents_searched": [
+        "announcement.pdf",
+        "annual_report.pdf",
+        "loan_application.pdf"
+      ],
+      "follow_up": "What share of revenue and gross profit did the largest customer represent, what is the expected revenue and cash flow impact now that the arrangement has ended, and how do you plan to replace that business?",
+      "check_id": "adverse_subsequent_event"
+    },
+    {
+      "finding_id": "f-rule-dscr_low",
+      "type": "red_flag",
+      "title": "Weak debt service cover",
+      "explanation": "Weak debt service cover: 0.105 (flagged when < 1.15). Figures: ebit 7,500, depreciation amortisation 4,000, debt service 109,137.5. Amounts in HK$ thousands. Debt service is borrowings due within a year, last year's interest, and the first year of the new loan repaid in equal parts over 36 months at 5.125% a year (assumed: the HSBC Hong Kong dollar best lending rate from 11 December 2026, because no fixed rate is given). If every borrowing due within a year is renewed, the result is 0.67. Yearly earnings before interest, tax and depreciation do not comfortably cover the principal and interest due in the coming year, including the new loan.",
+      "severity": "high",
+      "status": "single_source",
+      "citations": [
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.3",
+          "quote": "Operating profit 7,500 12,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.351337Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.5",
+          "quote": "Depreciation 4,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.390523Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.4",
+          "quote": "Borrowings due within one year 92,000 55,712",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.369506Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.3",
+          "quote": "Interest expense (5,600) (4,800)",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.351337Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "loan_application.pdf",
+          "kind": "upload",
+          "locator": "p.1",
+          "quote": "A term loan of HK$30,000 thousand for three years, to be used as working capital.",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.439973Z",
+          "snapshot_path": null
+        }
+      ],
+      "documents_searched": [
+        "announcement.pdf",
+        "annual_report.pdf",
+        "loan_application.pdf"
+      ],
+      "follow_up": "Which cash will repay this loan and the borrowings due within a year?",
+      "check_id": "dscr_low"
+    },
+    {
+      "finding_id": "f-c3",
+      "type": "contradiction",
+      "title": "Director list differs between loan application and annual report",
+      "explanation": "The loan application lists four directors and names Mr Demo Lee as Executive Director. The annual report lists only three directors and does not include Mr Demo Lee.",
+      "severity": "medium",
+      "status": "contradicted",
+      "citations": [
+        {
+          "source_id": "loan_application.pdf",
+          "kind": "upload",
+          "locator": "p.1",
+          "quote": "Mr Demo Lee, Executive Director",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.439973Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.1",
+          "quote": "Ms Demo Chan, Chairperson\nMr Demo Wong, Chief Executive Officer\nMs Demo Ho, Independent Non-executive Director",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.314585Z",
+          "snapshot_path": null
+        }
+      ],
+      "documents_searched": [
+        "announcement.pdf",
+        "annual_report.pdf",
+        "loan_application.pdf"
+      ],
+      "follow_up": "Can you confirm the current composition of the board and explain why Mr Demo Lee appears in the loan application but not in the annual report?",
+      "check_id": "C03"
+    },
+    {
+      "finding_id": "f-c6",
+      "type": "contradiction",
+      "title": "Profit trend in loan application conflicts with audited accounts",
+      "explanation": "The loan application states that profit grew during FY2025, but the audited figures show profit for the year of HK$1,586 thousand in 2025 against HK$6,012 thousand in 2024, a decline rather than growth. The two sources disagree on the direction of the profit trend.",
+      "severity": "medium",
+      "status": "contradicted",
+      "citations": [
+        {
+          "source_id": "loan_application.pdf",
+          "kind": "upload",
+          "locator": "p.1",
+          "quote": "Profit grew during FY2025 and our relationships with major customers remain stable.",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.439973Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.3",
+          "quote": "Profit for the year 1,586 6,012",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.351337Z",
+          "snapshot_path": null
+        }
+      ],
+      "documents_searched": [
+        "announcement.pdf",
+        "annual_report.pdf",
+        "loan_application.pdf"
+      ],
+      "follow_up": "Why does the loan application describe profit as growing in FY2025 when the audited accounts show profit falling from HK$6,012 thousand to HK$1,586 thousand?",
+      "check_id": "C06"
+    },
+    {
+      "finding_id": "f-c8",
+      "type": "contradiction",
+      "title": "Related party balance omitted from loan application",
+      "explanation": "The auditor's annual report discloses HK$16,000 thousand due from Demo Supplies Limited, a related company controlled by Mr Demo Wong, unsecured, interest free and with no fixed repayment date. The loan application does not disclose this balance, yet the directors confirm the application is complete and accurate. The two sources therefore disagree on whether related party balances were fully disclosed.",
+      "severity": "medium",
+      "status": "contradicted",
+      "citations": [
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.6",
+          "quote": "HK$16,000 thousand is due from Demo Supplies Limited, a company controlled by Mr Demo Wong. It is unsecured, interest free and has no fixed repayment date.",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.413864Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "loan_application.pdf",
+          "kind": "upload",
+          "locator": "p.1",
+          "quote": "The directors confirm that the information in this application is complete and accurate.",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.439973Z",
+          "snapshot_path": null
+        }
+      ],
+      "documents_searched": [
+        "announcement.pdf",
+        "annual_report.pdf",
+        "loan_application.pdf"
+      ],
+      "follow_up": "Why was the HK$16,000 thousand due from Demo Supplies Limited, a related company controlled by Mr Demo Wong, not disclosed in the loan application, and what are the repayment terms and expected recovery?",
+      "check_id": "C08"
+    },
+    {
+      "finding_id": "f-c11",
+      "type": "red_flag",
+      "title": "Property with a carrying amount of HK$55,000 thousand is charged to a bank as security for bank loans, reducing assets available to secure a new loan.",
+      "explanation": "See the quotes for this finding.",
+      "severity": "medium",
+      "status": "single_source",
+      "citations": [
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.6",
+          "quote": "Property with a carrying amount of HK$55,000 thousand is charged to a bank as security for bank loans.",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.413864Z",
+          "snapshot_path": null
+        }
+      ],
+      "documents_searched": [
+        "announcement.pdf",
+        "annual_report.pdf",
+        "loan_application.pdf"
+      ],
+      "follow_up": "Please explain this point and send supporting documents.",
+      "check_id": "assets_pledged"
+    },
+    {
+      "finding_id": "f-c12",
+      "type": "red_flag",
+      "title": "Loan purpose and repayment source not clear",
+      "explanation": "The loan application states only that the HK$30,000 thousand three-year term loan is for working capital and does not describe how the facility will be repaid. The bank cannot assess the repayment source from the document provided.",
+      "severity": "medium",
+      "status": "single_source",
+      "citations": [
+        {
+          "source_id": "loan_application.pdf",
+          "kind": "upload",
+          "locator": "p.1",
+          "quote": "A term loan of HK$30,000 thousand for three years, to be used as working capital.",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.439973Z",
+          "snapshot_path": null
+        }
+      ],
+      "documents_searched": [
+        "announcement.pdf",
+        "annual_report.pdf",
+        "loan_application.pdf"
+      ],
+      "follow_up": "What is the specific use of the HK$30,000 thousand three-year term loan, and what cash flows or sources will repay it?",
+      "check_id": "repayment_source_unclear"
+    },
+    {
+      "finding_id": "f-c13",
+      "type": "red_flag",
+      "title": "Going concern depends on renewal of bank facilities",
+      "explanation": "The annual report states the going concern basis relies on expected renewal of bank facilities and continued sales to major customers. Borrowings due within one year are HK$92,000 thousand against cash of HK$1,000 thousand, so repayment depends on lenders renewing or extending facilities.",
+      "severity": "medium",
+      "status": "single_source",
+      "citations": [
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.6",
+          "quote": "the directors have prepared the statements on a going concern basis, because they expect bank facilities to be renewed and sales to major customers to continue.",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.413864Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.4",
+          "quote": "Borrowings due within one year 92,000 55,712",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.369506Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.4",
+          "quote": "Cash and cash equivalents 1,000 12,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.369506Z",
+          "snapshot_path": null
+        }
+      ],
+      "documents_searched": [
+        "announcement.pdf",
+        "annual_report.pdf",
+        "loan_application.pdf"
+      ],
+      "follow_up": "What is the committed renewal status, maturity and amount of each bank facility, and what fallback funding exists if any facility is not renewed?",
+      "check_id": "refinancing_risk"
+    },
+    {
+      "finding_id": "f-c14",
+      "type": "red_flag",
+      "title": "High related party exposure with open-ended, unsecured terms",
+      "explanation": "The annual report records HK$16,000 thousand due from Demo Supplies Limited, a company controlled by Mr Demo Wong, unsecured, interest free and with no fixed repayment date, plus a further HK$10,000 thousand advance to a related company during 2025. Related party exposure is therefore significant and the terms give no set repayment schedule or security.",
+      "severity": "medium",
+      "status": "single_source",
+      "citations": [
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.6",
+          "quote": "HK$16,000 thousand is due from Demo Supplies Limited, a company controlled by Mr Demo Wong. It is unsecured, interest free and has no fixed repayment date.",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.413864Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.5",
+          "quote": "Advance to a related company (10,000)",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.390523Z",
+          "snapshot_path": null
+        }
+      ],
+      "documents_searched": [
+        "announcement.pdf",
+        "annual_report.pdf",
+        "loan_application.pdf"
+      ],
+      "follow_up": "When will Demo Supplies Limited repay the HK$16,000 thousand and the HK$10,000 thousand advance, and what security or repayment plan supports these balances?",
+      "check_id": "third_party_loans"
+    },
+    {
+      "finding_id": "f-c15",
+      "type": "red_flag",
+      "title": "Large and rising related party balance",
+      "explanation": "The notes show HK$16,000 thousand due from a related company controlled by Mr Demo Wong, up from HK$6,000 thousand, with a further HK$10,000 thousand advanced during the year. This is a material and increasing exposure to a related party, which triggers the high related party exposure rule.",
+      "severity": "medium",
+      "status": "single_source",
+      "citations": [
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.4",
+          "quote": "Amount due from a related company 16,000 6,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.369506Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.5",
+          "quote": "Advance to a related company (10,000)",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.390523Z",
+          "snapshot_path": null
+        }
+      ],
+      "documents_searched": [
+        "announcement.pdf",
+        "annual_report.pdf",
+        "loan_application.pdf"
+      ],
+      "follow_up": "What are the terms, repayment schedule and security for the HK$16,000 thousand due from the related company, and why was a further HK$10,000 thousand advanced during the year?",
+      "check_id": "related_party_trading"
+    },
+    {
+      "finding_id": "f-c16",
+      "type": "red_flag",
+      "title": "Working capital absorbs cash while revenue falls",
+      "explanation": "The annual report shows inventory rising from HK$32,000 thousand to HK$41,000 thousand and trade receivables from HK$36,000 thousand to HK$47,000 thousand, with the auditor noting inventory and trade receivables increased, while revenue fell. Growing working capital against falling revenue ties up cash and is consistent with receivables and inventory outpacing revenue.",
+      "severity": "medium",
+      "status": "single_source",
+      "citations": [
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.4",
+          "quote": "Inventory 41,000 32,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.369506Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.4",
+          "quote": "Trade receivables 47,000 36,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.369506Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.1",
+          "quote": "Inventory and trade receivables increased.",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.314585Z",
+          "snapshot_path": null
+        }
+      ],
+      "documents_searched": [
+        "announcement.pdf",
+        "annual_report.pdf",
+        "loan_application.pdf"
+      ],
+      "follow_up": "Why have inventory and trade receivables increased while revenue has fallen, and what are your collection and inventory clearance plans?",
+      "check_id": "asset_values_weak"
+    },
+    {
+      "finding_id": "f-rule-current_ratio_low",
+      "type": "red_flag",
+      "title": "Low current ratio",
+      "explanation": "Low current ratio: 0.919 (flagged when < 1.0). Figures: current assets 105,000, current liabilities 114,314. Amounts in HK$ thousands. Current assets are small relative to current liabilities, so the borrower may struggle to pay bills due within a year.",
+      "severity": "medium",
+      "status": "single_source",
+      "citations": [
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.4",
+          "quote": "Inventory 41,000 32,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.369506Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.4",
+          "quote": "Trade receivables 47,000 36,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.369506Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.4",
+          "quote": "Amount due from a related company 16,000 6,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.369506Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.4",
+          "quote": "Cash and cash equivalents 1,000 12,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.369506Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.4",
+          "quote": "Trade payables 22,000 24,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.369506Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.4",
+          "quote": "Tax payable 314 1,188",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.369506Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.4",
+          "quote": "Borrowings due within one year 92,000 55,712",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.369506Z",
+          "snapshot_path": null
+        }
+      ],
+      "documents_searched": [
+        "announcement.pdf",
+        "annual_report.pdf",
+        "loan_application.pdf"
+      ],
+      "follow_up": "How will you pay the bills due within the next 12 months?",
+      "check_id": "current_ratio_low"
+    },
+    {
+      "finding_id": "f-rule-gearing_high",
+      "type": "red_flag",
+      "title": "High gearing",
+      "explanation": "High gearing: 0.676 (flagged when > 0.5). Figures: total borrowings 110,000, total equity 52,686. Amounts in HK$ thousands. Borrowings are more than half of borrowings plus equity, so the borrower relies heavily on lenders. Negative equity is always a red flag, whatever the ratio shows.",
+      "severity": "medium",
+      "status": "single_source",
+      "citations": [
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.6",
+          "quote": "Total borrowings 110,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.413864Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.4",
+          "quote": "Total equity 52,686 51,100",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.369506Z",
+          "snapshot_path": null
+        }
+      ],
+      "documents_searched": [
+        "announcement.pdf",
+        "annual_report.pdf",
+        "loan_application.pdf"
+      ],
+      "follow_up": "When are your borrowings due, and how will you repay them?",
+      "check_id": "gearing_high"
+    },
+    {
+      "finding_id": "f-rule-interest_cover_low",
+      "type": "red_flag",
+      "title": "Low interest cover",
+      "explanation": "Low interest cover: 1.339 (flagged when < 1.5). Figures: ebit 7,500, interest expense 5,600. Amounts in HK$ thousands. Operating profit covers interest expense less than 1.5 times, leaving little room for a fall in profit or a rise in interest rates.",
+      "severity": "medium",
+      "status": "single_source",
+      "citations": [
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.3",
+          "quote": "Operating profit 7,500 12,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.351337Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.3",
+          "quote": "Interest expense (5,600) (4,800)",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.351337Z",
+          "snapshot_path": null
+        }
+      ],
+      "documents_searched": [
+        "announcement.pdf",
+        "annual_report.pdf",
+        "loan_application.pdf"
+      ],
+      "follow_up": "How will you pay interest if profit does not recover?",
+      "check_id": "interest_cover_low"
+    },
+    {
+      "finding_id": "f-rule-cash_conversion_weak",
+      "type": "red_flag",
+      "title": "Weak cash conversion",
+      "explanation": "Weak cash conversion: -10.9 (flagged when < 1.0), negative operating cash flow. Figures: operating cash flow -17,288, net profit 1,586. Amounts in HK$ thousands. Operating cash flow is lower than net profit, so profit is not fully turning into cash. Apply only when net profit is positive. Negative operating cash flow is a concern on its own.",
+      "severity": "medium",
+      "status": "single_source",
+      "citations": [
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.5",
+          "quote": "Net cash used in operating activities (17,288)",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.390523Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.3",
+          "quote": "Profit for the year 1,586 6,012",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.351337Z",
+          "snapshot_path": null
+        }
+      ],
+      "documents_searched": [
+        "announcement.pdf",
+        "annual_report.pdf",
+        "loan_application.pdf"
+      ],
+      "follow_up": "Why is cash from operations lower than profit?",
+      "check_id": "cash_conversion_weak"
+    },
+    {
+      "finding_id": "f-rule-related_party_exposure_high",
+      "type": "red_flag",
+      "title": "High related party exposure",
+      "explanation": "High related party exposure: 0.086 (flagged when > 0.08). Figures: related party exposure 16,000, total assets 185,000. Amounts in HK$ thousands. Amounts due from related parties and guarantees given for them are large relative to total assets.",
+      "severity": "medium",
+      "status": "single_source",
+      "citations": [
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.4",
+          "quote": "Amount due from a related company 16,000 6,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.369506Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.4",
+          "quote": "Total assets 185,000 168,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.369506Z",
+          "snapshot_path": null
+        }
+      ],
+      "documents_searched": [
+        "announcement.pdf",
+        "annual_report.pdf",
+        "loan_application.pdf"
+      ],
+      "follow_up": "Who are these related parties, and when will they repay?",
+      "check_id": "related_party_exposure_high"
+    },
+    {
+      "finding_id": "f-rule-significant_change-net_profit",
+      "type": "red_flag",
+      "title": "Significant year-on-year change in net profit",
+      "explanation": "Significant year-on-year change in net profit: fell 73.6% (flagged when > 0.15). Figures: net profit 1,586, prior net profit 6,012. Amounts in HK$ thousands.",
+      "severity": "medium",
+      "status": "single_source",
+      "citations": [
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.3",
+          "quote": "Profit for the year 1,586 6,012",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.351337Z",
+          "snapshot_path": null
+        }
+      ],
+      "documents_searched": [
+        "announcement.pdf",
+        "annual_report.pdf",
+        "loan_application.pdf"
+      ],
+      "follow_up": "What caused this change, and do you expect it to continue?",
+      "check_id": "significant_change"
+    },
+    {
+      "finding_id": "f-rule-significant_change-cash",
+      "type": "red_flag",
+      "title": "Significant year-on-year change in cash",
+      "explanation": "Significant year-on-year change in cash: fell 91.7% (flagged when > 0.15). Figures: cash 1,000, prior cash 12,000. Amounts in HK$ thousands.",
+      "severity": "medium",
+      "status": "single_source",
+      "citations": [
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.4",
+          "quote": "Cash and cash equivalents 1,000 12,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.369506Z",
+          "snapshot_path": null
+        }
+      ],
+      "documents_searched": [
+        "announcement.pdf",
+        "annual_report.pdf",
+        "loan_application.pdf"
+      ],
+      "follow_up": "What caused this change, and do you expect it to continue?",
+      "check_id": "significant_change"
+    },
+    {
+      "finding_id": "f-rule-significant_change-inventory",
+      "type": "red_flag",
+      "title": "Significant year-on-year change in inventory",
+      "explanation": "Significant year-on-year change in inventory: rose 28.1% (flagged when > 0.15). Figures: inventory 41,000, prior inventory 32,000. Amounts in HK$ thousands.",
+      "severity": "medium",
+      "status": "single_source",
+      "citations": [
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.4",
+          "quote": "Inventory 41,000 32,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.369506Z",
+          "snapshot_path": null
+        }
+      ],
+      "documents_searched": [
+        "announcement.pdf",
+        "annual_report.pdf",
+        "loan_application.pdf"
+      ],
+      "follow_up": "What caused this change, and do you expect it to continue?",
+      "check_id": "significant_change"
+    },
+    {
+      "finding_id": "f-rule-significant_change-receivables",
+      "type": "red_flag",
+      "title": "Significant year-on-year change in receivables",
+      "explanation": "Significant year-on-year change in receivables: rose 30.6% (flagged when > 0.15). Figures: receivables 47,000, prior receivables 36,000. Amounts in HK$ thousands.",
+      "severity": "medium",
+      "status": "single_source",
+      "citations": [
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.4",
+          "quote": "Trade receivables 47,000 36,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.369506Z",
+          "snapshot_path": null
+        }
+      ],
+      "documents_searched": [
+        "announcement.pdf",
+        "annual_report.pdf",
+        "loan_application.pdf"
+      ],
+      "follow_up": "What caused this change, and do you expect it to continue?",
+      "check_id": "significant_change"
+    },
+    {
+      "finding_id": "f-rule-significant_change-total_borrowings",
+      "type": "red_flag",
+      "title": "Significant year-on-year change in total borrowings",
+      "explanation": "Significant year-on-year change in total borrowings: rose 19.9% (flagged when > 0.15). Figures: total borrowings 110,000, prior total borrowings 91,712. Amounts in HK$ thousands.",
+      "severity": "medium",
+      "status": "single_source",
+      "citations": [
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.6",
+          "quote": "Total borrowings 110,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.413864Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.4",
+          "quote": "Borrowings due within one year 92,000 55,712",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.369506Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.4",
+          "quote": "Borrowings due after one year 18,000 36,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.369506Z",
+          "snapshot_path": null
+        }
+      ],
+      "documents_searched": [
+        "announcement.pdf",
+        "annual_report.pdf",
+        "loan_application.pdf"
+      ],
+      "follow_up": "What caused this change, and do you expect it to continue?",
+      "check_id": "significant_change"
+    },
+    {
+      "finding_id": "f-rule-debt_to_ebitda_high",
+      "type": "red_flag",
+      "title": "Debt high against earnings",
+      "explanation": "Debt high against earnings: 9.565 (flagged when > 5). Figures: total borrowings 110,000, ebit 7,500, depreciation amortisation 4,000. Amounts in HK$ thousands. Borrowings are more than five years of earnings before interest, tax and depreciation.",
+      "severity": "medium",
+      "status": "single_source",
+      "citations": [
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.6",
+          "quote": "Total borrowings 110,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.413864Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.3",
+          "quote": "Operating profit 7,500 12,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.351337Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.5",
+          "quote": "Depreciation 4,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.390523Z",
+          "snapshot_path": null
+        }
+      ],
+      "documents_searched": [
+        "announcement.pdf",
+        "annual_report.pdf",
+        "loan_application.pdf"
+      ],
+      "follow_up": "How and when will you bring borrowings down?",
+      "check_id": "debt_to_ebitda_high"
+    },
+    {
+      "finding_id": "f-rule-ffo_to_debt_low",
+      "type": "red_flag",
+      "title": "Cash earnings low against debt",
+      "explanation": "Cash earnings low against debt: 0.043 (flagged when < 0.12). Figures: ebit 7,500, depreciation amortisation 4,000, interest paid 5,600, tax paid 1,188, total borrowings 110,000. Amounts in HK$ thousands. Cash earnings after interest and tax are small relative to borrowings, so the debt would take many years to repay.",
+      "severity": "medium",
+      "status": "single_source",
+      "citations": [
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.3",
+          "quote": "Operating profit 7,500 12,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.351337Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.5",
+          "quote": "Depreciation 4,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.390523Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.5",
+          "quote": "Interest paid (5,600)",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.390523Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.5",
+          "quote": "Income tax paid (1,188)",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.390523Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.6",
+          "quote": "Total borrowings 110,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.413864Z",
+          "snapshot_path": null
+        }
+      ],
+      "documents_searched": [
+        "announcement.pdf",
+        "annual_report.pdf",
+        "loan_application.pdf"
+      ],
+      "follow_up": "What will increase the cash left to repay debt?",
+      "check_id": "ffo_to_debt_low"
+    },
+    {
+      "finding_id": "f-rule-customer_concentration",
+      "type": "red_flag",
+      "title": "Reliance on a major customer",
+      "explanation": "Reliance on a major customer: 0.3 (flagged when >= 0.10). Figures: largest customer percent 30. Amounts in HK$ thousands. One customer gives 10% or more of revenue, so losing it would hurt.",
+      "severity": "medium",
+      "status": "single_source",
+      "citations": [
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.6",
+          "quote": "Sales to the largest customer were HK$55,200 thousand, 30% of revenue.",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.413864Z",
+          "snapshot_path": null
+        }
+      ],
+      "documents_searched": [
+        "announcement.pdf",
+        "annual_report.pdf",
+        "loan_application.pdf"
+      ],
+      "follow_up": "How long is the contract with this customer, and who could replace it?",
+      "check_id": "customer_concentration"
+    },
+    {
+      "finding_id": "f-rule-inventory_outpacing_revenue",
+      "type": "red_flag",
+      "title": "Inventory outpacing revenue",
+      "explanation": "Inventory outpacing revenue: 0.361 (flagged when > 0). Figures: inventory 41,000, prior inventory 32,000, revenue 184,000, prior revenue 200,000. Amounts in HK$ thousands. Inventory grew faster than revenue. This is a weak signal, so use it as a prompt for a question, not as a conclusion.",
+      "severity": "low",
+      "status": "single_source",
+      "citations": [
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.4",
+          "quote": "Inventory 41,000 32,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.369506Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.3",
+          "quote": "Revenue 184,000 200,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.351337Z",
+          "snapshot_path": null
+        }
+      ],
+      "documents_searched": [
+        "announcement.pdf",
+        "annual_report.pdf",
+        "loan_application.pdf"
+      ],
+      "follow_up": "Why has inventory grown faster than sales, and can it all be sold?",
+      "check_id": "inventory_outpacing_revenue"
+    },
+    {
+      "finding_id": "f-rule-gross_margin_falling",
+      "type": "red_flag",
+      "title": "Gross margin falling",
+      "explanation": "Gross margin falling: -0.01 (flagged when < 0). Figures: gross profit 36,800, revenue 184,000, prior gross profit 42,000, prior revenue 200,000. Amounts in HK$ thousands. Less of each sale is left after direct costs than last year. Any fall counts, so treat a small one as a question.",
+      "severity": "low",
+      "status": "single_source",
+      "citations": [
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.3",
+          "quote": "Gross profit 36,800 42,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.351337Z",
+          "snapshot_path": null
+        },
+        {
+          "source_id": "annual_report.pdf",
+          "kind": "upload",
+          "locator": "p.3",
+          "quote": "Revenue 184,000 200,000",
+          "tier": 1,
+          "retrieved_at": "2026-12-25T10:15:14.351337Z",
+          "snapshot_path": null
+        }
+      ],
+      "documents_searched": [
+        "announcement.pdf",
+        "annual_report.pdf",
+        "loan_application.pdf"
+      ],
+      "follow_up": "Why did the gross margin fall, and will it recover?",
+      "check_id": "gross_margin_falling"
+    }
+  ],
+  "passed": {
+    "read for, none reported": "modified audit opinion; documents name different companies; missed payment or broken loan terms; contingent liabilities; profit relies on unusual items; cash the group cannot freely use; earlier figures were changed; accounts are old or not audited; auditor, key people or owner changed; depends on one supplier or market; large payments already promised; auditor points out a concern",
+    "receivables_outpacing_revenue": "Receivables outpacing revenue: 1.419 (flagged when > 1.465). Figures: receivables 47,000, revenue 184,000, prior receivables 36,000, prior revenue 200,000.",
+    "significant_change (revenue)": "Significant year-on-year change in revenue: fell 8.0% (flagged when > 0.15). Figures: revenue 184,000, prior revenue 200,000.",
+    "significant_change (gross_profit)": "Significant year-on-year change in gross profit: fell 12.4% (flagged when > 0.15). Figures: gross profit 36,800, prior gross profit 42,000.",
+    "significant_change (total_equity)": "Significant year-on-year change in total equity: rose 3.1% (flagged when > 0.15). Figures: total equity 52,686, prior total equity 51,100.",
+    "interest_not_covered": "Interest not covered: 1.339 (flagged when < 1.0). Figures: ebit 7,500, interest expense 5,600.",
+    "loss_latest_year": "Loss in the latest year: 1586.0 (flagged when < 0). Figures: net profit 1,586.",
+    "accounts_do_not_balance": "Accounts do not balance: 0.0 (flagged when > 2). Figures: total assets 185,000, total liabilities 132,314, total equity 52,686.",
+    "customer_dependence": "Dependence on one customer: 0.3 (flagged when >= 0.50). Figures: largest customer percent 30."
+  },
+  "not_checked": {
+    "gearing_after_loan_high": "already covered by gearing_high",
+    "web sources": "web search was off, so only the uploaded files were checked"
+  },
+  "measures": {
+    "Quick ratio (current assets without inventory / current liabilities)": "0.56",
+    "Cash / borrowings due within a year": "0.01",
+    "Share of borrowings due within a year": "84%",
+    "Days customers take to pay": "93 days, last year 66 days",
+    "Days inventory is held": "102 days, last year 74 days",
+    "Days taken to pay suppliers": "55 days, last year 55 days",
+    "Net profit margin": "0.9%, last year 3.0%",
+    "Operating cash flow after buying property and equipment": "-19,288"
+  }
+}

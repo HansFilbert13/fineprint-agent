@@ -1,0 +1,82 @@
+// The same shapes as backend/src/fineprint/contract.py and agent/state.py.
+// Do not rename a field here without changing it there too.
+
+export type Severity = 'high' | 'medium' | 'low'
+export type Status = 'verified' | 'single_source' | 'contradicted' | 'unverifiable'
+export type FindingType = 'contradiction' | 'missing' | 'red_flag' | 'question'
+export type RunStatus = 'running' | 'waiting_for_review' | 'writing' | 'done' | 'failed'
+
+export type Decision = 'confirmed' | 'rejected'
+export type Decisions = Record<string, Decision> // by claim_id
+
+export type Citation = {
+  source_id: string
+  kind: 'upload' | 'web'
+  locator: string
+  quote: string
+  tier: number | null
+  retrieved_at: string
+  snapshot_path: string | null
+}
+
+export type Finding = {
+  finding_id: string
+  type: FindingType
+  title: string
+  explanation: string
+  severity: Severity
+  status: Status
+  citations: Citation[]
+  documents_searched: string[]
+  follow_up: string
+  check_id: string | null
+}
+
+export type Evidence = {
+  citation: Citation
+  origin: string
+  supports: boolean
+}
+
+export type Claim = {
+  claim_id: string
+  rule_id: string | null
+  check_id: string | null
+  text: string
+  evidence: Evidence[]
+  status: Status
+  skeptic_verdict: 'supports' | 'partly_supports' | 'does_not_support' | 'conflicts' | null
+  skeptic_note: string
+  human_decision: Decision | null
+}
+
+export type DocumentInfo = {
+  doc_id: string
+  name: string
+  pages: number
+  kind: 'pdf' | 'docx' | 'xlsx' | 'txt'
+}
+
+export type OutputFile = {
+  kind: 'memo' | 'slides'
+  name: string
+  url: string
+}
+
+export type Run = {
+  run_id: string
+  status: RunStatus
+  activity: string[] // what the agent has done so far, newest last
+  claims: Claim[] // to review, once status is waiting_for_review
+  findings: Finding[]
+  passed: Record<string, string>
+  not_checked: Record<string, string>
+  measures: Record<string, string>
+  files: OutputFile[]
+  error: string | null
+}
+
+export type Answer = {
+  answer: string
+  citations: Citation[]
+}
