@@ -1,10 +1,14 @@
 """Tests for the four document tools. All files are made here, nothing real."""
 import os
+import re
+import shutil
 
 import pytest
 
 from fineprint import config
-from fineprint.tools.documents import get_page, get_table, list_documents, search_text
+from fineprint.tools import documents, pdf_pages
+from fineprint.tools.documents import _cut, _is_squashed, get_page, get_table, list_documents, search_text
+from fineprint.tools.pdf_pages import _agrees, _in_rows
 from fineprint.verify import quote_in_text
 
 pytest.importorskip("pdfplumber")
@@ -352,6 +356,265 @@ def test_tables_in_the_sample_annual_report(monkeypatch):
     income = get_table("annual_report.pdf", 3).data.rows
     assert income[:2] == [["HK$ thousands", "2025", "2024"], ["Revenue", "184,000", "200,000"]]
     assert income[-1] == ["Profit for the year", "1,586", "6,012"]
+
+
+# -------------- Layouts found in real Hong Kong and US filings ---------------
+
+
+def test_words_printed_close_together_are_split(uploads):
+    # Some filings store no spaces, only small gaps. Here the gap is 2.4 points.
+    words = [("", "2025", "2024")] + [("", "1,000", "2,000")] * 3
+    extra = [(60, 500, "bank"), (60 + 4 * 5.4 + 2.4, 500, "loans")]
+    make_table_pdf(uploads / "a.pdf", words, [400, 520], extra=extra)
+    assert "bank loans" in get_page("a.pdf", 1).data
+    assert [h.page for h in search_text("bank loans").data] == [1]
+
+
+@pytest.mark.parametrize("dots", ["........", ". . . . . ."])
+def test_dots_between_label_and_figure_are_dropped(uploads, dots):
+    rows = [("", "2025", "2024"), (f"Inventories {dots}", "41,000", "32,000"), (f"Cash {dots}", "1,000", "2,000"),
+            (f"Total {dots}", "42,000", "34,000")]
+    make_table_pdf(uploads / "a.pdf", rows, [400, 520])
+    assert get_table("a.pdf", 1).data.rows[1] == ["Inventories", "41,000", "32,000"]
+    assert "Inventories 41,000" in get_page("a.pdf", 1).data
+
+
+def test_leader_signs_without_a_letter_are_dropped():
+    def char(text, x, top=100):
+        return {"text": text, "x0": x, "top": top, "fontname": "F"}
+
+    class Page:
+        chars = [char("A", 1), *(char("(cid:3)", x) for x in range(2, 9)), char("(cid:3)", 1, 120), char("(cid:7)", 2, 120)]
+
+        def filter(self, keep):
+            return [c["text"] for c in self.chars if keep(c)]
+
+    # A lone (cid:7) may be a real letter that the file does not name, so it stays.
+    assert pdf_pages._without_leaders(Page()) == ["A", "(cid:7)"]
+
+
+def test_headings_above_a_section_label_are_kept(uploads):
+    rows = [("", "2025", "2024"), ("", "HK$000", "HK$000"), ("", "", "(restated)"), ("Non-current assets",),
+            ("Goodwill", "41,000", "32,000"), ("Deposits", "1,000", "12,000"), ("Total", "42,000", "44,000")]
+    make_table_pdf(uploads / "a.pdf", rows, [400, 520])
+    found = get_table("a.pdf", 1).data.rows
+    assert found[:4] == [["", "2025", "2024"], ["", "HK$000", "HK$000"], ["", "", "(restated)"], ["Non-current assets", "", ""]]
+
+
+@pytest.mark.parametrize("labels", [3, 6, 10])
+def test_many_label_lines_do_not_split_a_table(uploads, labels):
+    rows = [("", "2025", "2024"), ("Profit", "1,586", "6,012"), ("Tax", "(300)", "(900)"),
+            *[(f"Words {n}",) for n in range(labels)], ("Total", "1,286", "5,112")]
+    make_table_pdf(uploads / "a.pdf", rows, [400, 520])
+    assert get_table("a.pdf", 1).data.rows[-1] == ["Total", "1,286", "5,112"]
+    assert not get_table("a.pdf", 1, 1).ok
+
+
+def test_a_year_over_two_columns_does_not_join_them(uploads):
+    rows = [("Germany", "123", "0.8", "290", "0.7"), ("Spain", "36", "0", "40", "0"), ("Total", "159", "0.8", "330", "0.7")]
+    years = [(300, 714, "2025"), (420, 714, "2024")]
+    make_table_pdf(uploads / "a.pdf", rows, [300, 345, 420, 465], extra=years)
+    assert ["Germany", "123", "0.8", "290", "0.7"] in get_table("a.pdf", 1).data.rows
+
+
+def test_headings_do_not_take_rows_from_the_table_above(uploads):
+    first = [("", "2025", "2024"), ("Cash", "1,000", "2,000"), ("Stock", "3,000", "4,000"), ("", "4,111", "6,111")]
+    second = [(385, 640, "Gross"), (480, 640, "Loss"), (60, 626, "Current"), (375, 626, "7,000"), (485, 626, "80"),
+              (60, 612, "Overdue"), (375, 612, "9,000"), (485, 612, "90"), (60, 598, "Old"), (375, 598, "5,000"), (485, 598, "70")]
+    make_table_pdf(uploads / "a.pdf", first, [400, 500], extra=second)
+    tables = [get_table("a.pdf", 1, n) for n in range(3)]
+    cells = [c for t in tables if t.ok for row in t.data.rows for c in row]
+    assert cells.count("4,111") == 1
+
+
+def test_wrapped_date_is_not_read_as_figures(uploads):
+    rows = [("", "Land", "Total"), ("As at 1 January", "1,000", "2,000"), ("Additions", "50", "60"),
+            ("As at December 31, 2024 and January",), ("1, 2025", "1,050", "2,060"), ("Write-off", "(5)", "(5)")]
+    make_table_pdf(uploads / "a.pdf", rows, [400, 520])
+    assert ["1, 2025", "1,050", "2,060"] in get_table("a.pdf", 1).data.rows
+
+
+def test_currency_sign_stays_with_its_figure(uploads):
+    rows = [("", "2025", "2024"), ("Cash", "8,625", "14,760"), ("Stock", "56,576", "56,511"), ("Total", "65,201", "71,271")]
+    make_table_pdf(uploads / "a.pdf", rows, [400, 520], extra=[(340, 686, "$"), (460, 686, "$")])
+    assert get_table("a.pdf", 1).data.rows[1] == ["Cash", "$ 8,625", "$ 14,760"]
+
+
+@pytest.mark.parametrize(
+    "cells, squashed",
+    [
+        (["Short-term investments 1,456 223", None, ""], True),
+        (["Current assets", "", ""], False),
+        (["Revenue", "1,456", "223"], False),
+        (["Note 24", "", ""], False),
+    ],
+)
+def test_row_squashed_into_one_cell_is_noticed(cells, squashed):
+    assert _is_squashed(cells) is squashed
+
+
+@pytest.mark.parametrize("shift", range(12))
+def test_chinese_snippets_never_cut_a_figure(uploads, shift):
+    text = "款" * shift + "其他貸款為120,000千港元，" * 15 + "銀行存款" + "，其他貸款為120,000千港元" * 15
+    (uploads / "a.txt").write_text(text, encoding="utf-8")
+    (hit,) = search_text("銀行存款").data
+    assert set(re.findall(r"[\d,.]+", hit.snippet)) == {"120,000"}
+
+
+@pytest.mark.parametrize("length", range(385, 401))
+def test_long_quotes_never_cut_a_figure(length):
+    quote = _cut("款" * length + "120,000千港元" * 5)
+    assert len(quote) <= 400 and set(re.findall(r"[\d,.]+", quote)) <= {"120,000"}
+
+
+# ------------------------------- Scans ---------------------------------------
+
+needs_tesseract = pytest.mark.skipif(not shutil.which("tesseract"), reason="Tesseract is not installed")
+
+
+@pytest.fixture
+def scan(uploads):
+    """The balance sheet as a picture, the way an office scanner saves it."""
+    import pdfplumber
+
+    make_table_pdf(uploads / "a.pdf", BALANCE_SHEET, [280, 400, 520], ruled=True)
+    with pdfplumber.open(uploads / "a.pdf") as pdf:
+        picture = pdf.pages[0].to_image(resolution=300).original.convert("L")
+    (uploads / "a.pdf").unlink()
+    picture.save(uploads / "scan.pdf", resolution=300)
+
+
+@needs_tesseract
+def test_scanned_table_is_read_and_marked(scan):
+    r = get_table("scan.pdf", 1)
+    assert ["Inventories", "18", "41,000", "32,000"] in r.data.rows
+    assert r.citations[0].locator == "p.1 (scan) table 1"
+    assert get_page("scan.pdf", 1).citations[0].locator == "p.1 (scan)"
+    assert search_text("bank borrowings").citations[0].locator == "p.1 (scan)"
+
+
+@needs_tesseract
+def test_figures_on_a_scan_are_right_or_marked_unclear(scan):
+    printed = {figure for row in BALANCE_SHEET for figure in row[1:]}
+    for row in get_table("scan.pdf", 1).data.rows:
+        wrong = [cell for cell in row[1:] if re.search(r"\d", cell) and cell not in printed and "[unclear]" not in cell]
+        assert wrong == [], f"in the row {row}"
+
+
+def test_scan_without_tesseract_says_what_to_install(scan, monkeypatch):
+    monkeypatch.setattr(pdf_pages, "_ocr_languages", lambda: "")
+    pdf_pages._scan_words.cache_clear()
+    assert "Install Tesseract" in get_page("scan.pdf", 1).error
+    assert "scanned pages 1" in search_text("bank borrowings").error  # never "not found"
+
+
+def test_scans_over_the_limit_are_reported_as_unread(scan, monkeypatch):
+    monkeypatch.setattr(documents, "MAX_SCANS", 0)
+    assert "scanned pages 1" in search_text("bank borrowings").error
+
+
+def word(text, x=100, top=100, size=10):
+    return {"text": text, "x0": x, "x1": x + 6 * len(text), "top": top, "bottom": top + size}
+
+
+@pytest.mark.parametrize(
+    "first, second, agree",
+    [
+        ("41,000", "41,000", True),
+        ("(41,000)", "41,000", True),
+        ("HK$41,000", "HK$41,000", True),
+        ("7,023", "7,623", False),
+        ("$46,141", "$46,141", False),  # both readings took a 5 for a $
+        ("RMBS0,946", "RMBS0,946", False),
+        ("0,946,000", "0,946,000", False),
+        ("01,391", "01,391", False),
+        ("4.351", "4.351", False),
+        ("12,34", "12,34", False),
+    ],
+)
+def test_only_figures_read_the_same_twice_are_kept(first, second, agree):
+    assert _agrees(word(first), [word(second)]) is agree
+
+
+@pytest.mark.parametrize("read, meant", [("HKSO00", "HK$000"), ("RMB’O00", "RMB’000"), ("HK$’000", "HK$’000"), ("US$000", "US$000"), ("HKS$000", "HK$000")])
+def test_unit_headings_are_repaired(read, meant):
+    assert pdf_pages._UNIT.sub(lambda m: f"{m[1]}{m[2] and '$'}{m[3]}000", read) == meant
+
+
+def test_same_figure_somewhere_else_does_not_count():
+    assert not _agrees(word("41,000"), [word("41,000", top=300)])
+
+
+def test_words_on_a_tilted_scan_stay_in_their_row():
+    words = [word("Cash", 60, 100), word("1,000", 300, 102), word("12,000", 480, 104), word("Stock", 60, 114), word("5", 300, 116)]
+    assert [w["text"] for w in _in_rows(words)] == ["Cash", "1,000", "12,000", "Stock", "5"]
+
+
+def test_a_tiny_speck_on_a_scan_does_not_stop_the_reading():
+    words = [word("Cash", 60, 100), word(".", 5, 50, size=1), word("1,000", 300, 100)]
+    assert [w["text"] for w in _in_rows(words)] == [".", "Cash", "1,000"]
+
+
+def test_a_figure_that_tesseract_split_is_joined():
+    words = [word("Goodwill", 60), word("(1,", 300), word("234,", 322), word("567)", 350), word("12,", 480), word("400", 502)]
+    assert [w["text"] for w in pdf_pages._join_figures(words)] == ["Goodwill", "(1,234,567)", "12,400"]
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        [word("sections", 60), word("336,", 112), word("352", 140), word("and", 162)],  # a list in a sentence
+        [word("12,", 60), word("400", 200)],  # two columns
+        [word("12,", 60), word("400", 82, top=120)],  # two lines
+        [word("31,", 60), word("2024", 82)],  # a date
+    ],
+)
+def test_other_numbers_with_a_comma_are_not_joined(words):
+    assert pdf_pages._join_figures(words) == words
+
+
+def test_page_with_unnamed_letters_is_treated_as_a_picture():
+    page = type("Page", (), {"images": [], "width": 600, "height": 800})
+    assert pdf_pages._is_picture(page, "(cid:12)(cid:7)(cid:44) " * 20 + "12")
+    assert not pdf_pages._is_picture(page, "Total assets (cid:12) 185,000")
+    assert not pdf_pages._is_picture(page, "")  # an empty page is not a scan
+
+
+def test_scan_with_a_printed_page_number_is_still_a_scan():
+    picture = {"width": 590, "height": 790}
+    page = type("Page", (), {"images": [picture], "width": 600, "height": 800})
+    assert pdf_pages._is_picture(page, "Page 12")
+    logo = type("Page", (), {"images": [{"width": 50, "height": 20}], "width": 600, "height": 800})
+    assert not pdf_pages._is_picture(logo, "Chapter 3")
+
+
+def test_a_scan_with_a_page_number_is_not_read_silently(uploads, monkeypatch):
+    pymupdf = pytest.importorskip("pymupdf")
+    monkeypatch.setattr(pdf_pages, "_ocr_languages", lambda: "")
+    picture = pymupdf.open()
+    picture.new_page().insert_text((50, 100), "Total equity 52,686")
+    pdf = pymupdf.open()
+    page = pdf.new_page()
+    page.insert_image(page.rect, stream=picture[0].get_pixmap(dpi=100).tobytes("png"))
+    page.insert_text((300, 800), "Page 12")
+    pdf.save(uploads / "a.pdf")
+    assert get_page("a.pdf", 1).data == f"Page 12\n{pdf_pages.UNREAD_NOTE}"
+    assert "scanned pages 1" in search_text("equity").error
+    assert search_text("Page 12").data and not search_text("could not read").ok  # our note is not a hit
+
+
+def test_hidden_figures_are_not_in_a_table(uploads):
+    pymupdf = pytest.importorskip("pymupdf")
+    pdf = pymupdf.open()
+    page = pdf.new_page()
+    for n, row in enumerate((("", "2025", "2024"), ("Cash", "1,000", "2,000"), ("Stock", "3,000", "4,000"), ("Debt", "5,000", "6,000"))):
+        for x, cell in zip((50, 300, 420), row):
+            page.insert_text((x, 100 + 16 * n), cell)
+    page.insert_text((300, 164), "9,999", color=(1, 1, 1))
+    page.insert_text((420, 164), "8,888", color=(1, 1, 1))
+    pdf.save(uploads / "a.pdf")
+    assert get_table("a.pdf", 1).data.rows[-1] == ["Debt", "5,000", "6,000"]
+    assert "9,999" in get_page("a.pdf", 1).data.split(pdf_pages.HIDDEN_NOTE)[1]
 
 
 # ------------------------------ Excel files ---------------------------------
