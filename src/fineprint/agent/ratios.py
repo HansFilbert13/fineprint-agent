@@ -111,6 +111,24 @@ def figure_names(rules: dict[str, Rule]) -> list[str]:
     return sorted(names - WORKED_OUT)
 
 
+def needed_figures(rules: dict[str, Rule]) -> set[str]:
+    """The figures a red flag rule cannot be checked without."""
+    names = {n for rule in rules.values() if rule.formula for n in rule.inputs} - {"current", "prior"}
+    names |= {n for item in CHANGE_ITEMS for n in (item, f"prior_{item}")}
+    return names - WORKED_OUT | {"short_term_borrowings"}  # part of debt_service
+
+
+def missing_figures(values: dict[str, float], needed: set[str]) -> set[str]:
+    """What to ask for again, with the totals that are used to check it."""
+    missing = needed - values.keys()
+    if "largest_customer_revenue" in values:
+        missing.discard("largest_customer_percent")  # code works it out
+    for name, partners in TOTALS.items():
+        if name in missing:
+            missing |= set(partners) - values.keys()
+    return missing
+
+
 def quote_numbers(quote: str) -> list[float]:
     """Every number printed in the quote. Numbers in brackets are negative."""
     found = []
@@ -223,37 +241,61 @@ def annualise(values: dict[str, float], months: int, prior_months: int) -> dict[
     return result
 
 
+def merge_replies(first: Figures, second: Figures, asked: set[str]) -> Figures:
+    """Take only the figures we asked for again, so a good figure is never lost."""
+    figures = {f.name: f for f in reversed(first.figures)}
+    figures |= {f.name: f for f in reversed(second.figures) if f.name in asked}
+    return first.model_copy(update={"figures": list(figures.values())})
+
+
 def find_figures(
-    llm: LLM, prompt: str, sources: list[Source], names: list[str]
+    llm: LLM, prompt: str, sources: list[Source], names: list[str], needed: set[str]
 ) -> tuple[
     dict[str, float], dict[str, list[Evidence]], dict[str, str], tuple[int, int], Figures
 ]:
-    """Ask for the figures. If some look wrong, say why and ask once more."""
-    best = None
-    for _ in range(2):
-        try:
-            reply = llm.ask("accountant", prompt, Figures)
-        except Exception:
-            if best is None:
-                raise
-            break  # Keep the first answer if the second one fails.
+    """Ask for the figures. If some are missing or look wrong, ask once more for those."""
+
+    def check(reply: Figures) -> tuple[dict[str, float], dict[str, list[Evidence]], dict[str, str]]:
         values, evidence = check_figures(reply, sources, names)
-        problems = find_problems(values, evidence)
-        dropped = {
-            f.name: f"{f.name} was not used: each quote must be a printed row that holds the number"
-            for f in reply.figures
-            if f.name in names and f.name not in values
-        }
-        months = (reply.period_months, reply.prior_period_months)
-        months = tuple(m if 0 < m <= 24 and months_printed(m, sources) else 12 for m in months)
-        if best is None or len(values) - len(problems) > best[5]:
-            best = values, evidence, problems, months, reply, len(values) - len(problems)
-        if not problems and not dropped:
-            break
-        listed = "\n".join(f"- {problem}" for problem in {**dropped, **problems}.values())
-        prompt += f"\n\nYour last answer had these problems:\n{listed}\nGive all the figures again."
-    assert best is not None
-    values, evidence, problems, months, reply, _ = best
+        return values, evidence, find_problems(values, evidence)
+
+    reply = llm.ask("accountant", prompt, Figures)
+    values, evidence, problems = check(reply)
+    dropped = {
+        f.name: f"{f.name} was not used: each quote must be a printed row that holds the number"
+        for f in reply.figures
+        if f.name in names and f.name not in values
+    }
+    # With no figures at all there are no accounts to look in again.
+    missing = missing_figures(values, needed) if values else set()
+    asked = missing | dropped.keys() | problems.keys()
+    for name, partners in TOTALS.items():
+        if name in problems:
+            asked |= set(partners)  # the mistake can be in any of the three
+    if asked:
+        notes = [*dropped.values(), *problems.values()]
+        notes += [f"{name} is missing" for name in sorted(missing - dropped.keys())]
+        listed = "\n".join(f"- {note}" for note in notes)
+        question = (
+            f"Your last answer had these problems:\n{listed}\n"
+            f"Look again and give only these figures: {', '.join(sorted(asked))}.\n"
+            "If a total is not printed, give every row that belongs to it as a part. "
+            "Leave a figure out only if no row shows it."
+        )
+        try:
+            second = llm.ask("accountant", f"{prompt}\n\n{question}", Figures)
+        except Exception:
+            pass  # Keep the first answer if the second one fails.
+        else:
+            merged = merge_replies(reply, second, asked)
+            new = check(merged)
+            if len(new[0]) - len(new[2]) > len(values) - len(problems):
+                reply, (values, evidence, problems) = merged, new
+
+    def period(months: int) -> int:
+        return months if 0 < months <= 24 and months_printed(months, sources) else 12
+
+    months = period(reply.period_months), period(reply.prior_period_months)
     return {n: v for n, v in values.items() if n not in problems}, evidence, problems, months, reply
 
 
@@ -408,7 +450,9 @@ def check_ratios(state: RunState, llm: LLM) -> dict:
         )
         prompt = f"{RULES}\n\nFigures to find: {', '.join(names)}\n\n{pages}"
         try:
-            values, evidence, problems, months, reply = find_figures(llm, prompt, sources, names)
+            values, evidence, problems, months, reply = find_figures(
+                llm, prompt, sources, names, needed_figures(rules)
+            )
         except Exception as error:  # Keep the other claims if this step fails.
             return {"not_checked": {**state.not_checked, "red flag rules": f"the model failed: {error}"}}
 
