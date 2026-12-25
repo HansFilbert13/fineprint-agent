@@ -23,7 +23,7 @@ from fineprint.tools.finance import (
     measure_inputs,
     run_rules,
 )
-from fineprint.verify import label_claim, quote_in_text
+from fineprint.verify import label_claim, quote_in_text, who_said_it
 
 RULES = """Copy the figures below from the audited financial statements.
 Use one document only. Never take a figure from the loan application.
@@ -182,7 +182,7 @@ def check_figures(
                 break
             numbers.append(number)
             citation = source.citation.model_copy(update={"quote": part.quote, "tier": 1})
-            quotes.append(Evidence(citation=citation, origin=reply.origin, supports=True))
+            quotes.append(Evidence(citation=citation, origin=who_said_it(source, reply.origin, sources), supports=True))
         if not numbers or len(numbers) != len(figure.parts):
             continue  # Never use half of a total.
 

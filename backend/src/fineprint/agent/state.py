@@ -32,6 +32,7 @@ class Claim(BaseModel):
     check_id: str | None = Field(default=None, description="The check or red flag it is about")
     text: str
     evidence: list[Evidence] = Field(default_factory=list)
+    unproven: list[str] = Field(default_factory=list, description="Numbers in text that no quoted page prints")
     status: Status = "unverifiable"
     skeptic_verdict: Verdict | None = None
     skeptic_note: str = ""

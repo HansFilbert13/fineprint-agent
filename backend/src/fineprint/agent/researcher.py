@@ -25,7 +25,7 @@ from fineprint.tools.documents import ignored_files
 from fineprint.tools.pdf_pages import HIDDEN_NOTE, SCAN_NOTE
 from fineprint.tools.web import PART_NOTE
 from fineprint.tools.finance import load_rules
-from fineprint.verify import label_claim, quote_in_text
+from fineprint.verify import label_claim, lower_label, quote_in_text, unproven_numbers, who_said_it
 
 MAX_TOOL_CALLS = 25
 MAX_PAGES = 30  # above this, the LLM chooses which pages to read
@@ -41,6 +41,7 @@ Origin is 'auditor' only for audited financial statements and their notes.
 Make one claim for every statement the borrower makes, even if it is true. Leave none out.
 Set supports to false only for a quote that shows the statement is wrong, not for a related fact.
 To show what a law or regulator can do, quote the rule, not a case about others.
+Do not calculate. Use only numbers that are printed in a source.
 Compare two figures only if the year, currency and unit match. If they do not, say so in the claim.
 Do not name people or companies that have no link to the borrower.
 Use a web page about a company only if it is clearly the borrower, not another company with a similar name.
@@ -266,18 +267,18 @@ def build_claims(found: list[FoundClaim], sources: list[Source]) -> list[Claim]:
             citation = source.citation.model_copy(
                 update={"quote": q.quote, "tier": 1 if is_upload else source.citation.tier}
             )
-            origin = q.origin if is_upload else source.citation.source_id
+            origin = who_said_it(source, q.origin, sources)
             evidence.append(Evidence(citation=citation, origin=origin, supports=q.supports))
         if evidence:
-            claims.append(
-                Claim(
-                    claim_id=f"c{len(claims) + 1}",
-                    check_id=item.check_id if item.check_id in {*CHECKS, *text_rules} else None,
-                    text=item.text,
-                    evidence=evidence,
-                    status=label_claim(evidence),
-                )
+            claim = Claim(
+                claim_id=f"c{len(claims) + 1}",
+                check_id=item.check_id if item.check_id in {*CHECKS, *text_rules} else None,
+                text=item.text,
+                evidence=evidence,
+                unproven=unproven_numbers(item.text, evidence, sources),
+                status=label_claim(evidence),
             )
+            claims.append(claim.model_copy(update={"status": lower_label(claim)}))
     return claims
 
 # ---------------------------- The Research Step -----------------------------------------

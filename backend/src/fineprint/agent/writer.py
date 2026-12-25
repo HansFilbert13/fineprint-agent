@@ -55,12 +55,20 @@ def describe_claim(claim: Claim) -> str:
     for e in claim.evidence:
         side = "for" if e.supports else "against"
         lines.append(f'- {side}: "{e.citation.quote}" ({e.origin}, {e.citation.source_id})')
+    if claim.unproven:
+        lines.append(f"Do not use these numbers. The documents do not print them: {', '.join(claim.unproven)}")
     return "\n".join(lines)
 
 
 def numbers(text: str) -> set[str]:
     """Every number in the text, with commas removed."""
     return {n.replace(",", "") for n in re.findall(r"\d+(?:[.,]\d+)*", text)}
+
+
+def allowed_numbers(claim: Claim) -> set[str]:
+    """The numbers a finding may use."""
+    quoted = numbers(" ".join(f"{e.citation.quote} {e.citation.source_id}" for e in claim.evidence))
+    return quoted | numbers(claim.text) - {n.replace(",", "") for n in claim.unproven}
 
 
 def choose_type(claim: Claim, draft: Draft, rules: dict[str, Rule]) -> DraftType:
@@ -80,6 +88,13 @@ def choose_type(claim: Claim, draft: Draft, rules: dict[str, Rule]) -> DraftType
     if draft.type == "red_flag" and draft.check_id not in rules:
         return "question"
     return draft.type
+
+
+def name_check(claim: Claim, rules: dict[str, Rule]) -> str:
+    """What the claim is about, for a claim whose own words hold an unproven number."""
+    if claim.check_id in rules:
+        return rules[claim.check_id].title
+    return CHECKS.get(claim.check_id or "", "A claim with a number that the documents do not print")
 
 
 FOLLOW_UPS = {
@@ -147,13 +162,14 @@ def write(state: RunState, llm: LLM) -> dict:
         draft = llm.ask("writer", prompt, Draft)
         finding_type = choose_type(claim, draft, rules)
         if finding_type == "no_issue":
-            passed[claim.claim_id] = claim.text  # Listed in the output, never lost.
+            note = f" (not printed in the documents: {', '.join(claim.unproven)})" if claim.unproven else ""
+            passed[claim.claim_id] = claim.text + note  # Listed in the output, never lost.
             continue
 
         title, explanation, follow_up = draft.title, draft.explanation, draft.follow_up
-        if numbers(f"{title} {explanation} {follow_up}") - numbers(shown):
+        if numbers(f"{title} {explanation} {follow_up}") - allowed_numbers(claim):
             # The LLM used a number that is not in the evidence, so drop its text.
-            title = claim.text
+            title = claim.text if not claim.unproven else name_check(claim, rules)
             explanation = "See the quotes for this finding."
             follow_up = "Please explain this point and send supporting documents."
 
