@@ -1,102 +1,72 @@
 // The only file that knows where the data comes from. The panels just call `api`.
-//
-// For now it replays one saved run, so building screens costs nothing. To connect
-// the real agent, replace each function with a fetch to the backend:
-//
-//   uploadDocuments   POST /api/documents
-//   startRun          POST /api/runs
-//   getRun            GET  /api/runs/{id}
-//   sendDecisions     POST /api/runs/{id}/decisions
-//   ask               POST /api/runs/{id}/questions
-//   documentUrl       GET  /api/documents/{doc_id}
-import sample from './sample_run.json'
-import type { Answer, Claim, Decisions, DocumentInfo, Finding, Run } from './types'
+import { sampleApi } from './sampleApi'
+import type { Answer, Case, Decisions, Run, Settings } from './types'
 
-const REVIEW_AFTER = 8000 // milliseconds. The real agent takes about a minute
-const WRITE_FOR = 4000
-
-const claims = sample.claims as Claim[]
-const findings = sample.findings as Finding[]
-
-let startedAt = 0
-let decidedAt = 0
-let decisions: Decisions = {}
-
-/** The first part of the list, growing as time passes. */
-function doneSoFar(steps: string[], since: number, duration: number): string[] {
-  const share = Math.min(1, (Date.now() - since) / duration)
-  return steps.slice(0, Math.max(1, Math.floor(steps.length * share)))
+export type Api = {
+  getSettings(): Promise<Settings>
+  openExample(): Promise<Case>
+  uploadDocuments(files: File[], caseId?: string): Promise<Case> // without caseId: a new case
+  startRun(caseId: string, isMadeUp: boolean): Promise<Run>
+  getRun(runId: string): Promise<Run>
+  sendDecisions(runId: string, decisions: Decisions): Promise<Run>
+  ask(runId: string, question: string): Promise<Answer>
+  documentUrl(caseId: string, docId: string): string
 }
 
-export const api = {
-  isSample: true,
+class ServerError extends Error {
+  status: number
 
-  async loadExample(): Promise<DocumentInfo[]> {
-    return sample.documents as DocumentInfo[]
-  },
-
-  // A saved run must never be shown as the result for somebody's own files.
-  async uploadDocuments(_files: File[]): Promise<DocumentInfo[]> {
-    throw new Error('Your own files need the live agent, which is not connected yet. Use the example company for now.')
-  },
-
-  async startRun(): Promise<string> {
-    startedAt = Date.now()
-    decidedAt = 0
-    decisions = {}
-    return sample.run_id
-  },
-
-  async getRun(runId: string): Promise<Run> {
-    const run: Run = {
-      run_id: runId,
-      status: 'running',
-      activity: doneSoFar(sample.activity_before_review, startedAt, REVIEW_AFTER),
-      claims: [],
-      findings: [],
-      passed: {},
-      not_checked: {},
-      measures: {},
-      files: [],
-      error: null,
-    }
-    if (!decidedAt) {
-      return Date.now() - startedAt < REVIEW_AFTER ? run : { ...run, status: 'waiting_for_review', claims }
-    }
-
-    const writing = doneSoFar(sample.activity_after_review, decidedAt, WRITE_FOR)
-    run.activity = [...sample.activity_before_review, ...writing]
-    if (Date.now() - decidedAt < WRITE_FOR) return { ...run, status: 'writing' }
-
-    // The real agent does the same: a removed claim is listed, never lost.
-    const removed = claims.filter((claim) => decisions[claim.claim_id] === 'rejected')
-    const removedIds = new Set(removed.map((claim) => `f-${claim.claim_id}`))
-    const notes = removed.map((claim) => [claim.claim_id, `removed by the reviewer: ${claim.text}`])
-    return {
-      ...run,
-      status: 'done',
-      claims,
-      findings: findings.filter((finding) => !removedIds.has(finding.finding_id)),
-      passed: sample.passed,
-      not_checked: { ...sample.not_checked, ...Object.fromEntries(notes) },
-      measures: sample.measures,
-      files: [
-        { kind: 'memo', name: 'Credit memo', url: '/sample/memo.docx' },
-        { kind: 'slides', name: 'Slides', url: '/sample/slides.pptx' },
-      ],
-    }
-  },
-
-  async sendDecisions(_runId: string, reviewed: Decisions): Promise<void> {
-    decisions = reviewed
-    decidedAt = Date.now()
-  },
-
-  async ask(_runId: string, _question: string): Promise<Answer> {
-    throw new Error('Questions need the live agent, which is not connected yet.')
-  },
-
-  documentUrl(docId: string): string {
-    return `/sample/${encodeURIComponent(docId)}`
-  },
+  constructor(message: string, status: number) {
+    super(message)
+    this.status = status
+  }
 }
+
+/** Every path starts with /api. next.config.ts passes those on to the Python server. */
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const response = await fetch(`/api${path}`, options)
+  if (response.ok) return response.json()
+
+  // The server explains a problem in "detail". Next.js answers without it if the server is off.
+  const body = await response.json().catch(() => null)
+  if (typeof body?.detail === 'string') throw new ServerError(body.detail, response.status)
+  throw new ServerError('The agent server does not answer. Is it running?', response.status)
+}
+
+function post<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
+const MAX_UPLOAD = 190_000_000 // bytes at once. next.config.ts stops at 200 MB
+
+const liveApi: Api = {
+  getSettings: () => request('/settings'),
+  openExample: () => post('/cases/example', {}),
+
+  async uploadDocuments(files, caseId) {
+    if (files.reduce((total, file) => total + file.size, 0) > MAX_UPLOAD) {
+      throw new Error('These files are too large to add at once. Add them in smaller groups.')
+    }
+    const form = new FormData()
+    for (const file of files) form.append('files', file)
+    return request(caseId ? `/cases?case_id=${caseId}` : '/cases', { method: 'POST', body: form })
+  },
+
+  startRun: (caseId, isMadeUp) => post('/runs', { case_id: caseId, is_made_up: isMadeUp }),
+  getRun: (runId) => request(`/runs/${runId}`),
+  sendDecisions: (runId, decisions) => post(`/runs/${runId}/decisions`, { decisions }),
+  ask: (runId, question) => post(`/runs/${runId}/questions`, { question }),
+  documentUrl: (caseId, docId) => `/api/cases/${caseId}/documents/${encodeURIComponent(docId)}`,
+}
+
+/** True if the server has forgotten this run, so asking again is no use. */
+export function isGone(problem: unknown): boolean {
+  return problem instanceof ServerError && problem.status === 404
+}
+
+// `npm run dev:sample` replays a saved run, for work on the screens without Python.
+export const api: Api = process.env.NEXT_PUBLIC_SAMPLE === '1' ? sampleApi : liveApi

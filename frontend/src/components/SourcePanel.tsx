@@ -1,5 +1,5 @@
 import dynamic from 'next/dynamic'
-import type { Citation, DocumentInfo } from '@/lib/types'
+import type { Case, Citation, DocumentInfo } from '@/lib/types'
 import { count, readable } from '@/lib/words'
 
 // The PDF reader is large, so it is loaded only when a file is opened. It needs
@@ -12,7 +12,7 @@ const DocumentViewer = dynamic(() => import('./DocumentViewer'), {
 const REMOVED = 'removed by the reviewer: ' // written by the agent before a removed claim
 
 type Props = {
-  documents: DocumentInfo[]
+  borrower: Case | null
   notChecked: Record<string, string>
   citation: Citation | null
   isLocked: boolean // a run has started, so the files cannot change
@@ -22,7 +22,8 @@ type Props = {
 }
 
 export default function SourcePanel(props: Props) {
-  const { documents, notChecked, citation, isLocked, onUpload, onExample, onOpen } = props
+  const { borrower, notChecked, citation, isLocked, onUpload, onExample, onOpen } = props
+  const documents = borrower?.documents ?? []
 
   if (citation) {
     const pages = documents.find((doc) => doc.doc_id === citation.source_id)?.pages ?? 1
@@ -30,6 +31,7 @@ export default function SourcePanel(props: Props) {
       <section className="panel" aria-label="Source document">
         <DocumentViewer
           key={`${citation.source_id} ${citation.locator} ${citation.quote}`}
+          caseId={borrower?.case_id ?? ''}
           citation={citation}
           pages={pages}
           onClose={() => onOpen(null)}
@@ -55,10 +57,10 @@ export default function SourcePanel(props: Props) {
         ))}
       </ul>
 
-      {!isLocked && (
+      {!isLocked && !borrower?.is_example && (
         <div className="stack">
           <label className="button">
-            Upload files
+            {documents.length ? 'Add more files' : 'Upload files'}
             <input
               type="file"
               multiple

@@ -43,6 +43,23 @@ pip install -e ".[dev]"
 pytest
 ```
 
+## Run the app
+
+It needs two terminals. First the server, from `backend/`:
+
+```bash
+pip install -e ".[agent,documents,web,outputs,api]"
+python scripts/serve.py --practice   # prepared answers for the example company. Free, no model
+python scripts/serve.py              # the real agent, with the model in .env. Every review uses API credit
+```
+
+Then the screens, from `frontend/`:
+
+```bash
+npm install
+npm run dev                          # open http://localhost:3000
+```
+
 ## Get the memo and the slides
 
 `scripts/run_agent.py` and `scripts/check_company.py` write a Word memo and a PowerPoint deck in `backend/data/runs/` when the review is done. Install what they need with `pip install -e ".[outputs]"`. A PDF copy is added if LibreOffice is installed.

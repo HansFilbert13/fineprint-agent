@@ -6,7 +6,8 @@
   --paper: #ffffff;
   --accent: #0c5a52;
   --accent-soft: #e2efec;
-  --marker: #ffe169; /* the highlighter on a quoted passage */
+  --marker: #ffe169;
+  /* the highlighter on a quoted passage */
   --bad: #9a1f1f;
   --bad-soft: #fae4e2;
   --warn: #744600;
@@ -229,7 +230,7 @@ button:disabled {
   display: block;
 }
 
-.notes > div {
+.notes>div {
   margin-top: 10px;
 }
 
@@ -295,6 +296,23 @@ button:disabled {
 
 .welcome .main {
   margin-top: 20px;
+}
+
+.confirm {
+  display: flex;
+  gap: 10px;
+  align-items: start;
+  margin-top: 20px;
+  padding: 12px;
+  background: var(--warn-soft);
+  border-radius: 6px;
+}
+
+.confirm input {
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
 }
 
 .activity {
@@ -529,11 +547,11 @@ progress {
   color: var(--soft);
 }
 
-.output + .hint {
+.output+.hint {
   margin-top: 10px;
 }
 
-.ratios > div {
+.ratios>div {
   display: flex;
   gap: 12px;
   justify-content: space-between;

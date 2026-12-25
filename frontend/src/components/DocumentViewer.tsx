@@ -8,13 +8,14 @@ import type { Citation } from '@/lib/types'
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString()
 
 type Props = {
+  caseId: string
   citation: Citation
   pages: number
   onClose: () => void
 }
 
 /** Shows the cited page with the quote marked. */
-export default function DocumentViewer({ citation, pages, onClose }: Props) {
+export default function DocumentViewer({ caseId, citation, pages, onClose }: Props) {
   const citedPage = pageNumber(citation.locator) ?? 1
   const [page, setPage] = useState(citedPage)
   const [pieces, setPieces] = useState<string[]>([])
@@ -61,7 +62,7 @@ export default function DocumentViewer({ citation, pages, onClose }: Props) {
         </a>
       )}
       {citation.kind === 'upload' && !isPdf && (
-        <a href={api.documentUrl(citation.source_id)} download>
+        <a href={api.documentUrl(caseId, citation.source_id)} download>
           Download the file to see the full text
         </a>
       )}
@@ -85,7 +86,7 @@ export default function DocumentViewer({ citation, pages, onClose }: Props) {
           <div className="paper" ref={frame}>
             {width > 0 && (
               <Document
-                file={api.documentUrl(citation.source_id)}
+                file={api.documentUrl(caseId, citation.source_id)}
                 loading={<p className="hint">Opening the document…</p>}
                 error={<p className="hint">This file could not be opened.</p>}
               >

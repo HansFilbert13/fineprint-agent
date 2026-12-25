@@ -1,4 +1,4 @@
-// The same shapes as backend/src/fineprint/contract.py and agent/state.py.
+// The same shapes as backend/src/fineprint/contract.py, agent/state.py and api/server.py.
 // Do not rename a field here without changing it there too.
 
 export type Severity = 'high' | 'medium' | 'low'
@@ -57,8 +57,22 @@ export type DocumentInfo = {
   kind: 'pdf' | 'docx' | 'xlsx' | 'txt'
 }
 
+export type Settings = {
+  model: string
+  sends_to: string | null // who gets the text of the files, null if it stays on this computer
+  practice: boolean // prepared answers, no model
+}
+
+/** One borrower's files. */
+export type Case = {
+  case_id: string
+  is_example: boolean
+  documents: DocumentInfo[]
+  ignored: Record<string, string>
+}
+
 export type OutputFile = {
-  kind: 'memo' | 'slides'
+  kind: 'memo' | 'slides' | 'report'
   name: string
   url: string
 }
