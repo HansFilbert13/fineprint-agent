@@ -50,6 +50,7 @@ def fake(tmp_path, monkeypatch):
     monkeypatch.setattr(web, "_firecrawl", lambda: client)
     monkeypatch.setattr(config, "FIRECRAWL_API_KEY", "fake-key")
     monkeypatch.setattr(config, "TAVILY_API_KEY", "")
+    monkeypatch.setattr(config, "COMPANY_SITES", "")
     monkeypatch.setattr(config, "SNAPSHOT_DIR", tmp_path / "snapshots")
     return client
 
@@ -249,3 +250,55 @@ def test_long_pdf_is_capped_and_says_so(fake):
 def test_a_paywalled_article_says_it_may_be_a_part(fake, url, tier2):
     fake.page = fake.make_page(markdown="Profit fell. Subscribe to continue reading.", url=url)
     assert ("only part of the article" in fetch_url(url).data.title) == tier2
+
+
+# The borrower's own sites ----------------------------------------------------
+
+
+def test_company_site_is_allowed_as_self_reported(fake, monkeypatch):
+    assert tier_for("https://ir.demo-trading.com.hk/about") is None
+    monkeypatch.setattr(config, "COMPANY_SITES", " https://www.Demo-Trading.com.hk/home , demo.wixsite.com")
+    assert tier_for("https://ir.demo-trading.com.hk/about") == 4
+    assert tier_for("https://demo.wixsite.com/") == 4
+    assert tier_for("https://other.wixsite.com/") is None
+    assert tier_for("https://notdemo-trading.com.hk/") is None
+    assert tier_for("https://demo-trading.com.hk.evil.com/") is None
+    web_search("x")
+    assert "demo-trading.com.hk" in fake.calls[0][1]["include_domains"]
+
+
+@pytest.mark.parametrize(
+    "entry",
+    ["com.hk", "hk", "com", "org.hk", "github.io", "wordpress.com", "facebook.com/demo", "hk.linkedin.com",
+     "sites.google.com/view/demo", "www1.hkexnews.hk", "*", "*.hk", "localhost", "127.0.0.1", "a b.com"],
+)
+def test_entry_that_would_open_many_sites_is_ignored_with_a_warning(monkeypatch, caplog, entry):
+    web._company_sites.cache_clear()
+    monkeypatch.setattr(config, "COMPANY_SITES", entry)
+    assert web.allowed_sites() == web.load_allowlist()
+    assert "Ignored" in caplog.text
+
+
+def test_company_setting_cannot_change_the_tier_of_an_official_site(monkeypatch):
+    monkeypatch.setattr(config, "COMPANY_SITES", "hkma.gov.hk")
+    assert tier_for(URL) == 1
+
+
+def test_fetched_company_page_is_marked_tier_4(fake, monkeypatch):
+    page = "https://www.demo-trading.com.hk/about"
+    monkeypatch.setattr(config, "COMPANY_SITES", "demo-trading.com.hk")
+    fake.page.metadata.url = fake.page.metadata.source_url = page
+    r = fetch_url(page)
+    assert r.ok and r.data.tier == 4 and r.citations[0].tier == 4
+
+
+def test_company_site_never_confirms_what_the_borrower_says():
+    from fineprint.agent.state import Evidence
+    from fineprint.contract import Citation
+    from fineprint.verify import label_claim
+
+    def says(origin, tier):
+        citation = Citation(source_id="x", kind="web", locator="p.1", quote="q", tier=tier)
+        return Evidence(citation=citation, origin=origin, supports=True)
+
+    assert label_claim([says("borrower", 1), says("https://demo-trading.com.hk/about", 4)]) == "single_source"

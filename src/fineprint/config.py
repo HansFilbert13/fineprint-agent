@@ -20,6 +20,8 @@ ALLOWLIST_PATH = Path(os.getenv("FINEPRINT_ALLOWLIST", ROOT / "data" / "allowlis
 
 FIRECRAWL_API_KEY = os.getenv("FIRECRAWL_API_KEY", "")
 TAVILY_API_KEY = os.getenv("TAVILY_API_KEY", "")
+# The borrower's own websites for this case, split by commas. See tools/web.py.
+COMPANY_SITES = os.getenv("FINEPRINT_COMPANY_SITES", "")
 
 # Optional. Shows each test run in a dashboard, see agent/observe.py.
 LANGFUSE_PUBLIC_KEY = os.getenv("LANGFUSE_PUBLIC_KEY", "")

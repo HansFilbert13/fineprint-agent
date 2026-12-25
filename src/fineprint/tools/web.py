@@ -1,6 +1,7 @@
 """Web lane tools. AREA 3 owns web_search and fetch_url.
 
-The agent may only use sites on data/allowlist.yaml. Every page it reads is
+The agent may only use sites on data/allowlist.yaml, plus the borrower's own
+sites for this case (FINEPRINT_COMPANY_SITES in .env). Every page it reads is
 saved as a snapshot so the memo can point to exactly what was seen.
 
 Two services do the reading, so the free credits of both are used and one can
@@ -63,6 +64,38 @@ def load_allowlist() -> dict[str, int]:
     return out
 
 
+# Many companies share these, so they can never be allowed as one company's site.
+# HKEX is here because the organizers have not said yet whether we may use it.
+_NOT_ONE_COMPANY = re.compile(
+    r"((com|org|gov|edu|net|idv|co|ac)\.)?[a-z]{2,3}"  # com.hk
+    r"|([a-z0-9-]+\.)*(facebook|instagram|linkedin|youtube|twitter|x|weibo|google|medium|substack|github|gitlab)\.com"
+    r"|(github|gitlab)\.io|(vercel|netlify)\.app|pages\.dev|notion\.site"
+    r"|(blogspot|wordpress|wixsite|weebly|squarespace|myshopify|shoplineapp)\.com"
+    r"|([a-z0-9-]+\.)*(hkexnews\.hk|hkex\.com\.hk)"
+)
+
+
+@lru_cache(maxsize=8)
+def _company_sites(setting: str) -> dict[str, int]:
+    sites = {}
+    for entry in filter(None, (part.strip() for part in setting.split(","))):
+        domain = re.sub(r"^https?://", "", entry.lower()).split("/")[0].removeprefix("www.")
+        if re.fullmatch(r"([a-z0-9-]+\.)+[a-z]{2,}", domain) and not _NOT_ONE_COMPANY.fullmatch(domain):
+            sites[domain] = 4
+        else:
+            log.warning("Ignored %r in FINEPRINT_COMPANY_SITES. Give the company's own domain", entry)
+    return sites
+
+
+def allowed_sites() -> dict[str, int]:
+    """Return {domain: tier}: the team's allowlist plus the borrower's own sites.
+
+    A person sets the borrower's sites, never the agent. They are tier 4, which
+    means self-reported. The allowlist wins if a site is in both.
+    """
+    return {**_company_sites(config.COMPANY_SITES), **load_allowlist()}
+
+
 def tier_for(url: str) -> int | None:
     """Tier of a URL, or None if its domain (or a parent domain) is not allowed."""
     # Backslashes, spaces and logins can make two programs read one URL as two sites.
@@ -75,7 +108,7 @@ def tier_for(url: str) -> int | None:
         return None
     if parsed.scheme not in ("http", "https") or "@" in parsed.netloc:
         return None
-    allow = load_allowlist()
+    allow = allowed_sites()
     parts = host.split(".")
     for i in range(len(parts) - 1):
         candidate = ".".join(parts[i:])
@@ -116,7 +149,7 @@ def _tavily():
 
 def _firecrawl_search(query: str, limit: int) -> list[tuple[str, str, str]]:
     found = _firecrawl().search(
-        query, limit=limit, include_domains=sorted(load_allowlist()), timeout=TIMEOUT_S * 1000
+        query, limit=limit, include_domains=sorted(allowed_sites()), timeout=TIMEOUT_S * 1000
     )
     return [(getattr(h, "url", None) or "", h.title or "", h.description or "") for h in found.web or []]
 
@@ -126,7 +159,7 @@ def _tavily_search(query: str, limit: int) -> list[tuple[str, str, str]]:
         query,
         search_depth="basic",
         max_results=limit,
-        include_domains=sorted(load_allowlist()),
+        include_domains=sorted(allowed_sites()),
         timeout=TIMEOUT_S,
     )
     return [(h.get("url") or "", h.get("title") or "", h.get("content") or "") for h in found["results"]]
@@ -232,6 +265,9 @@ def _save_snapshot(page: _Page, service: str, when: datetime) -> str:
 
 def web_search(query: str, max_results: int = 5) -> ToolResult:
     """Search the web, keeping only allowlisted domains. data: list[WebResult].
+
+    Tier 1 is official, 2 is news, 3 is a database and 4 is the borrower's own
+    site. Tier 4 is the borrower speaking, so it never confirms what they claim.
 
     Results are leads, not evidence, so they carry no Citation. Call fetch_url
     on a result before you rely on what it says.
