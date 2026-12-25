@@ -1,4 +1,5 @@
-import type { Run } from '@/lib/types'
+import type { OutputFile, Run } from '@/lib/types'
+import OutputViewer from './OutputViewer'
 
 const ABOUT = {
   memo: 'Word file with every finding, its quotes and what was not checked',
@@ -6,10 +7,24 @@ const ABOUT = {
   report: 'The memo could not be made, so here are the findings in a simple file',
 }
 
-/** The right panel: files to take away, and ratios nobody judges. */
-export default function StudioPanel({ run }: { run: Run | null }) {
+type Props = {
+  run: Run | null
+  output: OutputFile | null // the file that is open
+  onView: (output: OutputFile | null) => void
+}
+
+/** The right panel: files to view or take away, and ratios nobody judges. */
+export default function StudioPanel({ run, output, onView }: Props) {
   const files = run?.files ?? []
   const measures = Object.entries(run?.measures ?? {})
+
+  if (output) {
+    return (
+      <section className="panel" aria-label={output.name}>
+        <OutputViewer key={output.url} file={output} onClose={() => onView(null)} />
+      </section>
+    )
+  }
 
   return (
     <section className="panel" aria-labelledby="studio">
@@ -19,9 +34,14 @@ export default function StudioPanel({ run }: { run: Run | null }) {
         <div className="output" key={file.url}>
           <h3>{file.name}</h3>
           <p>{ABOUT[file.kind]}</p>
-          <a className="button" href={file.url} download>
-            Download
-          </a>
+          <div className="actions">
+            <button className="quiet" aria-label={`View ${file.name}`} onClick={() => onView(file)}>
+              View
+            </button>
+            <a className="button" aria-label={`Download ${file.name}`} href={file.url} download>
+              Download
+            </a>
+          </div>
         </div>
       ))}
 

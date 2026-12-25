@@ -24,12 +24,13 @@ class Trace:
         self.listener: Callable[[str, dict], None] | None = None  # told about each event, for the screen
         path.parent.mkdir(parents=True, exist_ok=True)
 
-    def add(self, event: str, **details) -> None:
+    def add(self, event: str, screen_only: dict | None = None, **details) -> None:
+        """screen_only goes to the listener but not to the file, because it is long."""
         line = {"time": datetime.now(timezone.utc), "event": event, **details}
         with self.path.open("a", encoding="utf-8") as file:
             file.write(json.dumps(to_jsonable_python(line), ensure_ascii=False) + "\n")
         if self.listener:
-            self.listener(event, details)
+            self.listener(event, details | (screen_only or {}))
 
 
 class TracedLLM:
@@ -47,12 +48,12 @@ class TracedLLM:
         try:
             reply = self.llm.ask(role, prompt, reply_type)
         except Exception as error:
-            self.trace.add("llm_error", role=role, error=str(error), tokens=self._tokens())
+            self.trace.add("llm_error", {"request": prompt}, role=role, error=str(error), tokens=self._tokens())
             observer.end(step, error=str(error), usage_details=self._tokens())
             raise
         seconds = round(time.time() - start, 1)
         print(f"{seconds}s", flush=True)
-        self.trace.add("llm", role=role, seconds=seconds, tokens=self._tokens(), reply=reply)
+        self.trace.add("llm", {"request": prompt}, role=role, seconds=seconds, tokens=self._tokens(), reply=reply)
         observer.end(step, reply, usage_details=self._tokens())
         return reply
 

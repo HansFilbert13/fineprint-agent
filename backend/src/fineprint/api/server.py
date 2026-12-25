@@ -25,7 +25,7 @@ from fineprint import config
 from fineprint.agent.followup import Answered
 from fineprint.agent.run import CreditReview, ready_tools
 from fineprint.agent.state import Claim, Decision
-from fineprint.api.activity import describe
+from fineprint.api.activity import Part, Step, describe
 from fineprint.contract import DocumentInfo, Finding
 from fineprint.outputs.case import Case as FinishedCase
 from fineprint.outputs.files import make_files, save_files
@@ -59,13 +59,14 @@ class CaseInfo(BaseModel):
 class OutputFile(BaseModel):
     kind: Literal["memo", "slides", "report"]
     name: str
+    file_name: str
     url: str
 
 
 class RunInfo(BaseModel):
     run_id: str
     status: Literal["running", "waiting_for_review", "writing", "done", "failed"] = "running"
-    activity: list[str] = Field(default_factory=list)
+    activity: list[Step] = Field(default_factory=list)
     claims: list[Claim] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)
     passed: dict[str, str] = Field(default_factory=dict)
@@ -105,10 +106,13 @@ class _Run:
         self.info = RunInfo(run_id=uuid4().hex)
         self.review: CreditReview | None = None
         self.files: list[Path] = []
+        self.parts: list[list[Part]] = []  # the details of each step in info.activity
 
     def listen(self, event: str, details: dict) -> None:
-        if line := describe(event, details, self.info.activity):
-            self.info.activity.append(line)
+        if found := describe(event, details, self.info.activity):
+            step, parts = found
+            self.parts.append(parts)  # first, so a step on the screen always has its details
+            self.info.activity.append(step)
 
     def work(self, step: Callable[[], None]) -> None:
         """Do one step of the review. A problem ends the run and is shown on the screen."""
@@ -273,6 +277,14 @@ def create_app(practice: bool = False, make_review: Callable[[], CreditReview] |
     def get_run(run_id: str) -> RunInfo:
         return find_run(run_id).info
 
+    @app.get("/api/runs/{run_id}/steps/{number}")
+    def get_step(run_id: str, number: int) -> list[Part]:
+        """What was sent and what came back in one step of the log. The first step is number 1."""
+        parts = find_run(run_id).parts
+        if not 1 <= number <= len(parts):
+            raise HTTPException(404, "There is no such step.")
+        return parts[number - 1]
+
     @app.post("/api/runs/{run_id}/decisions")
     def decide(run_id: str, answer: Decisions) -> RunInfo:
         run = find_run(run_id)
@@ -333,4 +345,4 @@ def _describe_file(run_id: str, number: int, path: Path) -> OutputFile:
         kind, name = "slides", "Slides"
     if path.suffix == ".pdf":
         name += " (PDF)"
-    return OutputFile(kind=kind, name=name, url=f"/api/runs/{run_id}/files/{number}")
+    return OutputFile(kind=kind, name=name, file_name=path.name, url=f"/api/runs/{run_id}/files/{number}")
