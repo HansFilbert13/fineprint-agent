@@ -16,7 +16,7 @@ The LLM reads, plans and judges. It never writes the output files and never does
 ## Folders
 
 - `backend/`: the agent, its tools, tests, scripts and data (Python).
-- `frontend/`: the screens (not built yet).
+- `frontend/`: the screens (Next.js, React and TypeScript).
 
 ## Areas and folders
 

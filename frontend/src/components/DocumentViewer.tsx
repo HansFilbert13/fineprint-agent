@@ -1,0 +1,113 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Document, Page, pdfjs } from 'react-pdf'
+import 'react-pdf/dist/Page/TextLayer.css'
+import { api } from '@/lib/api'
+import { findQuote, pageNumber } from '@/lib/highlight'
+import type { Citation } from '@/lib/types'
+
+pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString()
+
+type Props = {
+  citation: Citation
+  pages: number
+  onClose: () => void
+}
+
+/** Shows the cited page with the quote marked. */
+export default function DocumentViewer({ citation, pages, onClose }: Props) {
+  const citedPage = pageNumber(citation.locator) ?? 1
+  const [page, setPage] = useState(citedPage)
+  const [pieces, setPieces] = useState<string[]>([])
+  const [width, setWidth] = useState(0)
+  const frame = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!frame.current) return
+    const watcher = new ResizeObserver(([entry]) => setWidth(Math.floor(entry.contentRect.width)))
+    watcher.observe(frame.current)
+    return () => watcher.disconnect()
+  }, [])
+
+  const isCitedPage = page === citedPage
+  const marked = useMemo(
+    () => (isCitedPage ? findQuote(pieces, citation.quote) : new Set<number>()),
+    [pieces, citation.quote, isCitedPage],
+  )
+  const isPdf = citation.source_id.toLowerCase().endsWith('.pdf')
+
+  function turnTo(next: number) {
+    setPieces([])
+    setPage(next)
+  }
+
+  return (
+    <>
+      <div className="viewer-top">
+        <h2>{citation.source_id}</h2>
+        <button className="quiet" onClick={onClose}>
+          Close
+        </button>
+      </div>
+
+      {citation.quote && (
+        <p className="quoted">
+          {citation.locator}: “{citation.quote}”
+        </p>
+      )}
+
+      {citation.kind === 'web' && (
+        <a href={citation.source_id} target="_blank" rel="noreferrer">
+          Open the web page
+        </a>
+      )}
+      {citation.kind === 'upload' && !isPdf && (
+        <a href={api.documentUrl(citation.source_id)} download>
+          Download the file to see the full text
+        </a>
+      )}
+
+      {citation.kind === 'upload' && isPdf && (
+        <>
+          <div className="turn">
+            <button className="quiet" disabled={page <= 1} onClick={() => turnTo(page - 1)}>
+              Previous
+            </button>
+            <span>
+              Page {page} of {pages}
+            </span>
+            <button className="quiet" disabled={page >= pages} onClick={() => turnTo(page + 1)}>
+              Next
+            </button>
+          </div>
+          {citation.quote && isCitedPage && pieces.length > 0 && marked.size === 0 && (
+            <p className="hint">We could not mark the quote on this page. Look for the words above.</p>
+          )}
+          <div className="paper" ref={frame}>
+            {width > 0 && (
+              <Document
+                file={api.documentUrl(citation.source_id)}
+                loading={<p className="hint">Opening the document…</p>}
+                error={<p className="hint">This file could not be opened.</p>}
+              >
+                <Page
+                  pageNumber={page}
+                  width={width}
+                  renderAnnotationLayer={false}
+                  onGetTextSuccess={({ items }) => setPieces(items.map((item) => ('str' in item ? item.str : '')))}
+                  customTextRenderer={({ str, itemIndex }) =>
+                    marked.has(itemIndex) ? `<mark>${escapeHtml(str)}</mark>` : escapeHtml(str)
+                  }
+                />
+              </Document>
+            )}
+          </div>
+        </>
+      )}
+    </>
+  )
+}
+
+/** The words come from an uploaded file, so they must never run as HTML. */
+function escapeHtml(text: string): string {
+  return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+}
