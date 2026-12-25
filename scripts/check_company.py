@@ -10,7 +10,7 @@ from pathlib import Path
 from fineprint import config
 from fineprint.agent.console import ask_human, show_result, take_questions
 from fineprint.agent.run import CreditReview
-from fineprint.outputs.report import save_report
+from fineprint.outputs.files import save_files
 
 parser = argparse.ArgumentParser()
 parser.add_argument("folder", type=Path, help="holds the loan application and the annual report")
@@ -34,8 +34,5 @@ while waiting:
     waiting = review.decide(ask_human(waiting))
 
 show_result(review)
-report = save_report(
-    config.RUN_DIR / f"{review.run_id}.docx", review.findings, review.measures, review.passed, review.not_checked
-)
-print(f"\nReport: {report}")
+print("\nFiles:", *save_files(review), sep="\n  ")
 take_questions(review)
