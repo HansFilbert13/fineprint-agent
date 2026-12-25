@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import functools
 import json
+import threading
 import time
 from collections.abc import Callable
 from datetime import datetime, timezone
@@ -22,15 +23,17 @@ class Trace:
         self.path = path
         self.observer = observer or Observer(path.stem)
         self.listener: Callable[[str, dict], None] | None = None  # told about each event, for the screen
+        self._lock = threading.Lock()  # several LLM calls can finish at the same time
         path.parent.mkdir(parents=True, exist_ok=True)
 
     def add(self, event: str, screen_only: dict | None = None, **details) -> None:
         """screen_only goes to the listener but not to the file, because it is long."""
         line = {"time": datetime.now(timezone.utc), "event": event, **details}
-        with self.path.open("a", encoding="utf-8") as file:
-            file.write(json.dumps(to_jsonable_python(line), ensure_ascii=False) + "\n")
-        if self.listener:
-            self.listener(event, details | (screen_only or {}))
+        with self._lock:
+            with self.path.open("a", encoding="utf-8") as file:
+                file.write(json.dumps(to_jsonable_python(line), ensure_ascii=False) + "\n")
+            if self.listener:
+                self.listener(event, details | (screen_only or {}))
 
 
 class TracedLLM:
@@ -39,20 +42,21 @@ class TracedLLM:
     def __init__(self, llm: LLM, trace: Trace):
         self.llm = llm
         self.trace = trace
+        self.parallel = getattr(llm, "parallel", 1)
 
     def ask(self, role: str, prompt: str, reply_type: type[Reply]) -> Reply:
         start = time.time()
         observer = self.trace.observer
         step = observer.start(role, "generation", prompt, model=config.LLM_MODEL)
-        print(f"  {role} is working...", end=" ", flush=True)
         try:
             reply = self.llm.ask(role, prompt, reply_type)
         except Exception as error:
+            print(f"  {role} did not answer: {type(error).__name__}", flush=True)
             self.trace.add("llm_error", {"request": prompt}, role=role, error=str(error), tokens=self._tokens())
             observer.end(step, error=str(error), usage_details=self._tokens())
             raise
         seconds = round(time.time() - start, 1)
-        print(f"{seconds}s", flush=True)
+        print(f"  {role}: {seconds}s", flush=True)
         self.trace.add("llm", {"request": prompt}, role=role, seconds=seconds, tokens=self._tokens(), reply=reply)
         observer.end(step, reply, usage_details=self._tokens())
         return reply
