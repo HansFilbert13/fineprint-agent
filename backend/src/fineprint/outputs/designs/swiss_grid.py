@@ -138,7 +138,43 @@ class PageMemo(Memo):
             {"top": line, "pad": (0.18, 0, 0, 0.3)}, {"top": line, "pad": (0.18, 0, bottom, 0)}, split=True,
         )
         self.text(left, title, bold=True, size=10)
+        self.last_band = right
         return right
+
+    def anchor(self) -> None:
+        """Keep the label, the headings and the first two rows of a long table on one page.
+
+        Word ignores "keep with next" in a table inside a table, so the other rows get a box of their own.
+        """
+        from docx.oxml import OxmlElement
+        from docx.oxml.ns import qn
+
+        cell = self.last_band
+        inner, first = cell.tables[0], cell._tc.getparent()
+        rows = inner._tbl.tr_lst
+        if len(rows) < 5:
+            return
+        outer = self.doc.tables[-1]
+        outer.widths = [self.label, self.content]
+        _, rest = self.row(outer, {}, {"pad": (0, 0, 0.4, 0)}, split=True)
+        table = self.grid(rest, [c.width.cm for c in inner.columns])
+        after = list(inner._tbl.itersiblings())
+        for row in rows[3:]:
+            table._tbl.append(row)
+        for element in after:
+            rest._tc.append(element)
+        first.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
+        cell._tc.tcPr.find(qn("w:tcMar")).find(qn("w:bottom")).set(qn("w:w"), "0")
+
+    def warning_signs(self):
+        super().warning_signs()
+        if self.story.calculated:
+            self.anchor()
+
+    def questions(self):
+        super().questions()
+        if self.case.questions():
+            self.anchor()
 
     def section(self, title, new_page=False):
         if new_page and title.startswith("Appendix"):  # the findings follow the key figures

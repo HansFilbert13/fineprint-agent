@@ -422,6 +422,53 @@ def test_only_ratios_that_fit_on_one_scale_are_drawn(sample):
     assert "Weak cash conversion" not in [g.title for g in drawn]  # -10.9 against 1.0
 
 
+@pytest.fixture(scope="module")
+def reviewed(tmp_path_factory):
+    """The same run, but the reviewer removed some of the claims."""
+    from fineprint.agent.run import CreditReview
+
+    def run(*removed):
+        decide = CreditReview.decide
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(CreditReview, "decide", lambda self, answers: decide(
+                self, {c: "rejected" if c in removed else a for c, a in answers.items()}))
+            return Case.from_log(sample_run(tmp_path_factory.mktemp("reviewed")).trace.path)
+    return run
+
+
+def test_no_headline_brings_back_what_the_reviewer_removed(reviewed, tmp_path):
+    case = reviewed("c1", "c2")
+    story = Story(case)
+    assert not story.mismatches and "15%" not in story.headline()
+    assert "removed the finding about revenue and total borrowings" in story.red_note
+    for design in DESIGNS:
+        texts = slide_texts(case, tmp_path, design)
+        assert not any("figures do not match" in t.lower() or "15% higher" in t for t in texts)
+        text = memo_text(case, tmp_path, design)
+        assert "15% higher" not in text and "212,000" in text  # still in the table of figures
+
+
+def test_a_difference_that_was_kept_stays_in_the_headline(reviewed):
+    assert [m.label for m in Story(reviewed("c1")).mismatches] == ["Total borrowings"]
+    assert len(Story(reviewed("c3", "c6")).mismatches) == 2  # other claims say nothing about these figures
+
+
+def test_redline_says_how_many_findings_did_not_fit_on_page_1(sample, tmp_path):
+    more = "more to read first on the next pages"
+    assert more not in memo_text(sample, tmp_path, "redline")
+    long = finding(citations=[cite("Some words that go on for quite a while. " * 9)])
+    text = memo_text(Case(run_id="r", findings=[long] * 6), tmp_path, "redline")
+    assert re.search(rf"[1-5] findings? {more}", text)
+
+
+def test_swiss_grid_keeps_the_start_of_a_long_table_together(sample, tmp_path):
+    d = docx.Document(build_memo(sample, "swiss-grid", tmp_path))
+    box = next(r for t in d.tables for r in t.rows if r.cells[0].text == "Warning signs")
+    assert len(box.cells[1].tables[0].rows) == 3 and box._tr.trPr.xpath("w:cantSplit")
+    text = memo_text(sample, tmp_path, "swiss-grid")
+    assert all(f.title.split(":")[0] in text for f in sample.findings)
+
+
 @pytest.mark.parametrize("quote, explanation, marked", [
     ("Our auditors issued a clean audit report on the FY2025 financial statements", "", "clean audit report"),
     ("Revenue 184,000 200,000", "The application gives 212,000. The audited accounts show 184,000.", "184,000"),

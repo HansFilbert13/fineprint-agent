@@ -484,8 +484,7 @@ class Memo:
         note = f"{printed}. Code checked every figure against its page."
         if any(f.claimed for f in self.case.key_figures):
             note += " Applied: the figure in the application."
-        if self.story.mismatches:
-            note += " Red does not match the accounts."
+        note += self.story.red_note
         return f"{self.story.unit}. {note}" if unit and self.story.unit else note
 
     # Findings
