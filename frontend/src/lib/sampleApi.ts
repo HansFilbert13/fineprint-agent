@@ -63,6 +63,7 @@ function show(saved: Saved): Research {
     updated_at: new Date(saved.updatedAt).toISOString(),
     outputs: saved.outputs,
     is_example: saved.hasFiles,
+    hide_names: true,
     names_hidden: null,
     documents: saved.hasFiles ? (sample.documents as DocumentInfo[]) : [],
     ignored: {},

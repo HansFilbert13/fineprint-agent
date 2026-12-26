@@ -125,6 +125,7 @@ export type Research = {
   updated_at: string
   outputs: OutputKind[] // the files the user wants
   is_example: boolean
+  hide_names: boolean // the choice for the next review
   names_hidden: boolean | null // what the review did. null: not started, or nothing was sent
   documents: DocumentInfo[]
   ignored: Record<string, string> // files that will not be read, and why

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { api, message } from '@/lib/api'
 import type { Privacy } from '@/lib/types'
 import { count } from '@/lib/words'
@@ -20,11 +20,13 @@ const KINDS: Record<string, string> = {
 type Props = {
   researchId: string
   sendsTo: string // who gets the text
+  warning: ReactNode // shown while names are not hidden
+  onChoice: (hideNames: boolean) => void
   onBusy: (isBusy: boolean) => void // true until the choice is saved, so a review cannot start with the old one
 }
 
 /** Hide names from the model or not, and which ones. Code cannot find every name, so a person checks the list. */
-export default function PrivacyBox({ researchId, sendsTo, onBusy }: Props) {
+export default function PrivacyBox({ researchId, sendsTo, warning, onChoice, onBusy }: Props) {
   const [privacy, setPrivacy] = useState<Privacy | null>(null)
   const [word, setWord] = useState('')
   const [isSaving, setIsSaving] = useState(false)
@@ -41,12 +43,18 @@ export default function PrivacyBox({ researchId, sendsTo, onBusy }: Props) {
     }
   }, [researchId])
 
+  const isOn = privacy?.hide_names ?? true
+  const mine = privacy?.also_hide ?? []
+  const found = privacy?.found.filter((item) => !mine.includes(item.text)) ?? []
+
   async function save(hideNames: boolean, words: string[]) {
     setIsSaving(true)
     onBusy(true)
     setProblem('')
     try {
-      setPrivacy(await api.choosePrivacy(researchId, hideNames, words))
+      const saved = await api.choosePrivacy(researchId, hideNames, words)
+      setPrivacy(saved)
+      if (saved.hide_names !== isOn) onChoice(saved.hide_names)
       setWord('')
     } catch (error) {
       setProblem(message(error))
@@ -54,10 +62,6 @@ export default function PrivacyBox({ researchId, sendsTo, onBusy }: Props) {
     setIsSaving(false)
     onBusy(false)
   }
-
-  const isOn = privacy?.hide_names ?? true
-  const mine = privacy?.also_hide ?? []
-  const found = privacy?.found.filter((item) => !mine.includes(item.text)) ?? []
 
   function add(event: FormEvent) {
     event.preventDefault()
@@ -83,9 +87,7 @@ export default function PrivacyBox({ researchId, sendsTo, onBusy }: Props) {
           {sendsTo} gets codes such as [PERSON_1] instead. Figures are not hidden.
         </p>
       ) : (
-        <p className="unproven" role="alert">
-          {sendsTo} will see every name, address and ID number in these files.
-        </p>
+        warning
       )}
       {problem && (
         <p className="problem" role="alert">

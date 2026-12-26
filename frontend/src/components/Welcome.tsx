@@ -5,24 +5,38 @@ import type { Research, Settings } from '@/lib/types'
 type Props = {
   research: Research
   settings: Settings | null // null while the server does not answer
-  onStart: (isMadeUp: boolean) => Promise<void>
+  onStart: (maySendNames: boolean) => Promise<void>
 }
 
 /** Before the review: what it does, and who will see the files. Also after a problem, to try again. */
 export default function Welcome({ research, settings, onStart }: Props) {
-  const [isMadeUp, setIsMadeUp] = useState(false)
+  const [isHiding, setIsHiding] = useState(research.hide_names)
+  const [isAllowed, setIsAllowed] = useState(false) // to send the names
   const [isChoosing, setIsChoosing] = useState(false) // the privacy choice is not saved yet
   const [isStarting, setIsStarting] = useState(false)
   const hasFiles = research.documents.length > 0
   const hasStopped = research.status !== 'not_started'
-  const mustConfirm = Boolean(settings?.sends_to && hasFiles && !research.is_example)
-  const isReady = settings !== null && hasFiles && (!mustConfirm || isMadeUp)
+  const showsNames = Boolean(settings?.sends_to && hasFiles && !(settings.hides_names && isHiding))
+  const mustAllow = showsNames && !research.is_example
+  const isReady = settings !== null && hasFiles && (!mustAllow || isAllowed)
 
   async function start() {
     setIsStarting(true) // a second click would start, and pay for, a second review
-    await onStart(isMadeUp)
+    await onStart(mustAllow && isAllowed)
     setIsStarting(false)
   }
+
+  const warning = showsNames && (
+    <div className="confirm">
+      <p role="alert">{settings?.sends_to} will see every name, address and ID number in these files.</p>
+      {mustAllow && (
+        <label>
+          <input type="checkbox" checked={isAllowed} onChange={(event) => setIsAllowed(event.target.checked)} />
+          <span>I understand, and I am allowed to send them.</span>
+        </label>
+      )}
+    </div>
+  )
 
   return (
     <div className="welcome">
@@ -41,20 +55,20 @@ export default function Welcome({ research, settings, onStart }: Props) {
         </>
       )}
 
-      {mustConfirm && (
-        <label className="confirm">
-          <input type="checkbox" checked={isMadeUp} onChange={(event) => setIsMadeUp(event.target.checked)} />
-          <span>These files are about a made-up company. Files of a real borrower must not be sent to an online model.</span>
-        </label>
-      )}
-
-      {settings?.hides_names && hasFiles && (
+      {settings?.hides_names && hasFiles ? (
         <PrivacyBox
           key={research.documents.map((doc) => doc.name).join()}
           researchId={research.id}
           sendsTo={settings.sends_to ?? 'The model'}
+          warning={warning}
           onBusy={setIsChoosing}
+          onChoice={(hideNames) => {
+            setIsHiding(hideNames)
+            setIsAllowed(false) // a new choice needs a new yes
+          }}
         />
+      ) : (
+        warning
       )}
 
       <button className="main" disabled={!isReady || isStarting || isChoosing} onClick={start}>

@@ -9,7 +9,7 @@ type Props = {
   research: Research
   settings: Settings | null
   citation: Citation | null
-  onStart: (isMadeUp: boolean) => Promise<void>
+  onStart: (maySendNames: boolean) => Promise<void>
   onDecide: (decisions: Decisions) => void
   onOpen: (citation: Citation) => void
 }

@@ -14,7 +14,7 @@ export type Api = {
   removeDocument(id: string, docId: string): Promise<Research> // only before the review starts
   getPrivacy(id: string): Promise<Privacy>
   choosePrivacy(id: string, hideNames: boolean, words: string[]): Promise<Privacy> // all of the user's words
-  start(id: string, isMadeUp: boolean): Promise<Research>
+  start(id: string, maySendNames: boolean): Promise<Research> // needed if names are not hidden
   getStep(id: string, number: number): Promise<StepPart[]> // the first step is 1
   saveDecisions(id: string, decisions: Decisions): Promise<void> // the answers so far
   sendDecisions(id: string, decisions: Decisions): Promise<Research> // all of them, to write the report
@@ -77,7 +77,7 @@ const liveApi: Api = {
   getPrivacy: (id) => request(`/researches/${id}/privacy`),
   choosePrivacy: (id, hideNames, words) =>
     send('PUT', `/researches/${id}/privacy`, { hide_names: hideNames, also_hide: words }),
-  start: (id, isMadeUp) => send('POST', `/researches/${id}/start`, { is_made_up: isMadeUp }),
+  start: (id, maySendNames) => send('POST', `/researches/${id}/start`, { may_send_names: maySendNames }),
   getStep: (id, number) => request(`/researches/${id}/steps/${number}`),
   saveDecisions: (id, decisions) => send('PUT', `/researches/${id}/decisions`, { decisions }),
   sendDecisions: (id, decisions) => send('POST', `/researches/${id}/decisions`, { decisions }),

@@ -87,7 +87,7 @@ class NewResearch(Name):
 
 
 class Start(BaseModel):
-    is_made_up: bool = Field(default=False, description="The analyst says these are not a real borrower's files")
+    may_send_names: bool = Field(default=False, description="Needed if names are not hidden: the user may send them")
 
 
 class Decisions(BaseModel):
@@ -343,15 +343,18 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
         record = find(research_id)
         if not record.documents:
             raise HTTPException(400, "Add the files first.")
-        if settings().sends_to and not record.is_example and not asked.is_made_up:
-            raise HTTPException(400, "Only files of a made-up company may be sent to an online model.")
         take_turn()
-        if find(research_id).status not in CAN_START:
+        # Read again, because the user can have changed the privacy choice a moment ago.
+        record = find(research_id)
+        shows_names = settings().sends_to is not None and not (config.HIDE_NAMES and record.hide_names)
+        if record.status not in CAN_START:
             reading.release()
             raise HTTPException(409, "This review has already been started.")
+        if shows_names and not record.is_example and not asked.may_send_names:
+            reading.release()
+            raise HTTPException(400, "Names are not hidden. Confirm that you are allowed to send them, or hide them.")
         store.clear_steps(record.id)
-        # Read again, because the user can have changed the privacy choice a moment ago.
-        names_hidden = find(research_id).hide_names and config.HIDE_NAMES if settings().sends_to else None
+        names_hidden = not shows_names if settings().sends_to else None
         record = store.change(
             record.id, status="running", error=None, claims=[], decisions={}, names_hidden=names_hidden
         )
