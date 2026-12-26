@@ -67,6 +67,9 @@ class Research(BaseModel):
     is_example: bool = False
     documents: list[DocumentInfo] = Field(default_factory=list)
     ignored: dict[str, str] = Field(default_factory=dict, description="Files that will not be read, and why")
+    hide_names: bool = Field(default=True, description="The user's choice. Only matters if the model is online")
+    names_hidden: bool | None = Field(default=None, description="What the review did. None: not started, or nothing left this computer")
+    also_hide: list[str] = Field(default_factory=list, description="Words the user wants hidden from the model")
     claims: list[Claim] = Field(default_factory=list)
     decisions: dict[str, Decision] = Field(default_factory=dict, description="Saved after each answer")
     findings: list[Finding] = Field(default_factory=list)

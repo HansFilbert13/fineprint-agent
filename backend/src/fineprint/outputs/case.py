@@ -110,6 +110,7 @@ class Case(BaseModel):
     request: str = ""
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     model: str = "not recorded"
+    names_hidden: bool | None = Field(default=None, description="From the online model. None: not online or not recorded")
     is_sample: bool = Field(default=False, description="True for the prepared practice run")
     findings: list[Finding] = Field(default_factory=list)
     doubted: list[str] = Field(default_factory=list, description="Findings the Skeptic did not fully back")
@@ -148,6 +149,7 @@ class Case(BaseModel):
             request=_last(events, "start").get("request", ""),
             created_at=done["time"],
             model=settings.get("model", "not recorded"),
+            names_hidden=settings.get("names_hidden"),
             is_sample=settings.get("sample", False),
             findings=sorted(findings, key=lambda f: (is_calculated(f, rules), SEVERITY.index(f.severity))),
             doubted=_doubted(events),

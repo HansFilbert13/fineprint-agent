@@ -740,13 +740,22 @@ button:disabled {
 }
 
 .confirm {
-  display: flex;
-  gap: 10px;
-  align-items: start;
-  margin-top: 20px;
+  margin-top: 10px;
   padding: 12px;
   background: var(--warn-soft);
   border-radius: 6px;
+}
+
+.welcome .confirm p {
+  margin: 0;
+}
+
+.confirm label {
+  display: flex;
+  gap: 10px;
+  align-items: start;
+  margin-top: 10px;
+  cursor: pointer;
 }
 
 .confirm input {
@@ -754,6 +763,97 @@ button:disabled {
   height: 18px;
   margin: 2px 0 0;
   accent-color: var(--accent);
+}
+
+.privacy {
+  margin-top: 20px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.privacy summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.privacy details {
+  margin-top: 10px;
+}
+
+.privacy .hint {
+  margin-top: 6px;
+}
+
+.switch {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.switch input {
+  flex-shrink: 0;
+  width: 38px;
+  height: 22px;
+  margin: 0;
+  padding: 2px;
+  appearance: none;
+  cursor: inherit;
+  background: var(--edge);
+  border-radius: 11px;
+}
+
+.switch input::before {
+  display: block;
+  width: 18px;
+  height: 18px;
+  content: '';
+  background: white;
+  border-radius: 50%;
+  transition: transform 0.15s;
+}
+
+.switch input:checked {
+  background: var(--accent);
+}
+
+.switch input:checked::before {
+  transform: translateX(16px);
+}
+
+.switch:has(input:disabled) {
+  cursor: default;
+}
+
+.privacy h3 {
+  margin: 14px 0 6px;
+  font-size: 14px;
+}
+
+.privacy .tag {
+  overflow-wrap: anywhere;
+}
+
+.privacy .tag.mine {
+  background: var(--accent-soft);
+}
+
+.privacy .tag button {
+  padding: 0 0 0 6px;
+  background: none;
+  border: 0;
+}
+
+.privacy form button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.privacy form {
+  margin-top: 16px;
 }
 
 .latest {
@@ -993,6 +1093,10 @@ progress::-moz-progress-bar {
   display: flex;
   flex-direction: column;
   min-height: 100%;
+}
+
+.results-list > .hint {
+  margin-bottom: 12px;
 }
 
 .results-list {

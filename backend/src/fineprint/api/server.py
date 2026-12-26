@@ -13,7 +13,7 @@ import threading
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, UploadFile
@@ -23,7 +23,8 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from fineprint import config
 from fineprint.agent.followup import Answered
-from fineprint.agent.run import CreditReview, ready_tools
+from fineprint.agent.privacy import Mask
+from fineprint.agent.run import CreditReview, read_everything, ready_tools
 from fineprint.agent.state import Decision
 from fineprint.api.activity import Part, Step, describe
 from fineprint.api.store import WORKING, Agent, OutputFile, OutputKind, Record, Research, Store, Summary
@@ -34,6 +35,7 @@ from fineprint.tools.documents import KINDS, ignored_files, list_documents
 
 REQUEST = "Check this loan application before we lend."
 UNTITLED = "Untitled research"
+CAN_START = ("not_started", "failed", "stopped")
 MAX_FILES = 20
 MAX_BYTES = 50 * 1024 * 1024  # for one file
 PROVIDER_NAMES = {"scnet": "SCNet.AI"}
@@ -46,6 +48,24 @@ class Settings(BaseModel):
     model: str
     sends_to: str | None = Field(description="Who gets the text of the files. None: it stays here")
     practice: bool
+    hides_names: bool = Field(description="Names are replaced by codes before anything is sent")
+    uses_web: bool = Field(description="A web search sends the name of the borrower to the search service")
+
+
+class HiddenWord(BaseModel):
+    kind: str
+    text: str
+
+
+class Privacy(BaseModel):
+    found: list[HiddenWord] = Field(description="What code found, and what the user added")
+    also_hide: list[str]
+    hide_names: bool
+
+
+class PrivacyChoice(BaseModel):
+    hide_names: bool = True
+    also_hide: list[Annotated[str, Field(min_length=2, max_length=100)]] = Field(max_length=100)
 
 
 class OpenResearch(Research):
@@ -67,7 +87,7 @@ class NewResearch(Name):
 
 
 class Start(BaseModel):
-    is_made_up: bool = Field(default=False, description="The analyst says these are not a real borrower's files")
+    may_send_names: bool = Field(default=False, description="Needed if names are not hidden: the user may send them")
 
 
 class Decisions(BaseModel):
@@ -91,11 +111,16 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
     # Practice results are in their own file and folder, so nobody mistakes them for real ones.
     store = Store(config.DB_PATH.with_stem(f"{config.DB_PATH.stem}-practice") if practice else config.DB_PATH)
     run_dir = config.RUN_DIR / "practice" if practice else config.RUN_DIR
+    texts: dict[str, list[str]] = {}  # the pages of a research, because reading a PDF is slow
     reviews: dict[str, CreditReview] = {}  # opened since the server started, by research
     reading = threading.Lock()  # held while the tools use config.UPLOAD_DIR
 
     def take_turn() -> None:
-        if not reading.acquire(blocking=False):
+        if reading.acquire(blocking=False):
+            return
+        # Looking for names or counting pages takes seconds, so wait for that. A review takes minutes.
+        is_review = any(card.status in WORKING for card in store.summaries())
+        if is_review or not reading.acquire(timeout=60):
             raise HTTPException(409, "Another review is still working. Try again when it is done.")
 
     @contextmanager
@@ -134,6 +159,7 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
         return OpenResearch(**shown, activity=store.steps(record.id))
 
     def save_documents(record: Record, folder: Path, is_example: bool = False) -> Record:
+        texts.pop(record.id, None)
         take_turn()
         with files_of(folder):
             documents, ignored = list_documents().data, ignored_files()
@@ -156,10 +182,10 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
     @app.get("/api/settings")
     def settings() -> Settings:
         if practice:
-            return Settings(model="Prepared answers", sends_to=None, practice=True)
+            return Settings(model="Prepared answers", sends_to=None, practice=True, hides_names=False, uses_web=False)
         name = config.LLM_PROVIDER
         sends_to = None if name == "ollama" else PROVIDER_NAMES.get(name, name)
-        return Settings(model=config.LLM_MODEL, sends_to=sends_to, practice=False)
+        return Settings(model=config.LLM_MODEL, sends_to=sends_to, practice=False, hides_names=config.HIDE_NAMES, uses_web="web_search" in ready_tools())
 
     @app.get("/api/researches")
     def list_researches() -> list[Summary]:
@@ -186,6 +212,7 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
             raise HTTPException(409, "The agent is still working on this. Delete it when the agent is done.")
         store.delete(research_id)
         reviews.pop(research_id, None)
+        texts.pop(research_id, None)
         # Only ever a folder that upload() made. The example company must stay.
         if record.folder and record.folder.parent == uploads and not record.is_example:
             shutil.rmtree(record.folder, ignore_errors=True)
@@ -252,6 +279,31 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
             reading.release()
         return show(save_documents(record, record.folder))
 
+    # What is hidden from the model -------------------------------------------------
+
+    @app.get("/api/researches/{research_id}/privacy")
+    def get_privacy(research_id: str) -> Privacy:
+        """The names and details in the files, for the user to check before the start."""
+        record = find(research_id)
+        if record.folder and record.documents and research_id not in texts:
+            take_turn()
+            with files_of(record.folder):
+                texts[research_id] = read_everything(ready_tools())
+        mask = Mask(record.also_hide)
+        mask.read(texts.get(research_id, []))
+        found = [HiddenWord(kind=item.kind, text=item.text) for item in mask.found]
+        return Privacy(found=found, also_hide=record.also_hide, hide_names=record.hide_names)
+
+    @app.put("/api/researches/{research_id}/privacy")
+    def choose_privacy(research_id: str, choice: PrivacyChoice) -> Privacy:
+        """Hide names or not, and words that code did not find. Fixed once the review has started."""
+        if find(research_id).status not in CAN_START:
+            raise HTTPException(409, "The review has started, so this cannot be changed any more.")
+        words = dict.fromkeys(" ".join(word.split()) for word in choice.also_hide)
+        also_hide = [word for word in words if len(word) > 1]
+        store.change(research_id, hide_names=choice.hide_names, also_hide=also_hide)
+        return get_privacy(research_id)
+
     # The review -----------------------------------------------------------------
 
     def new_review(record: Record, run_id: str | None = None) -> CreditReview:
@@ -265,7 +317,10 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
                 review.trace.add("settings", sample=True, model="prepared answers, no model", folder=record.folder)
         else:
             # Langfuse gets whole prompts, so only the example company may be sent there.
-            review = CreditReview(observe=record.is_example, saver=store.saver, run_id=run_id)
+            review = CreditReview(
+                observe=record.is_example, saver=store.saver, run_id=run_id, also_hide=record.also_hide,
+                hide_names=config.HIDE_NAMES and record.hide_names,
+            )
 
         def listen(event: str, details: dict) -> None:
             if found := describe(event, details, store.steps(record.id)):
@@ -288,14 +343,21 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
         record = find(research_id)
         if not record.documents:
             raise HTTPException(400, "Add the files first.")
-        if settings().sends_to and not record.is_example and not asked.is_made_up:
-            raise HTTPException(400, "Only files of a made-up company may be sent to an online model.")
         take_turn()
-        if find(research_id).status not in ("not_started", "failed", "stopped"):
+        # Read again, because the user can have changed the privacy choice a moment ago.
+        record = find(research_id)
+        shows_names = settings().sends_to is not None and not (config.HIDE_NAMES and record.hide_names)
+        if record.status not in CAN_START:
             reading.release()
             raise HTTPException(409, "This review has already been started.")
+        if shows_names and not record.is_example and not asked.may_send_names:
+            reading.release()
+            raise HTTPException(400, "Names are not hidden. Confirm that you are allowed to send them, or hide them.")
         store.clear_steps(record.id)
-        record = store.change(record.id, status="running", error=None, claims=[], decisions={})
+        names_hidden = not shows_names if settings().sends_to else None
+        record = store.change(
+            record.id, status="running", error=None, claims=[], decisions={}, names_hidden=names_hidden
+        )
 
         def first_part() -> None:
             review = new_review(record)

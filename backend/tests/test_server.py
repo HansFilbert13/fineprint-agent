@@ -71,7 +71,8 @@ def upload(client, research, name="loan.pdf", content=PDF):
 
 def test_the_whole_flow_in_practice_mode():
     client = TestClient(create_app(practice=True))
-    assert client.get("/api/settings").json() == {"model": "Prepared answers", "sends_to": None, "practice": True}
+    settings = client.get("/api/settings").json()
+    assert settings["practice"] and settings["sends_to"] is None and not settings["hides_names"]
     research = example(client)
     url = f"/api/researches/{research}"
     assert [d["pages"] for d in client.get(url).json()["documents"]] == [1, 6, 1]
@@ -265,7 +266,7 @@ def test_deleting_leaves_nothing_behind():
     keep, research = create(client, name="Keep"), create(client, name="Secret Borrower Limited")
     upload(client, keep, "keep.pdf")
     upload(client, research, "secret-file.pdf")
-    start(client, research, is_made_up=True)
+    start(client, research, may_send_names=True)
     answer(client, research, wait_for(client, research, "waiting_for_review", "failed"))
     wait_for(client, research, "done", "failed")
     assert list(config.RUN_DIR.iterdir())
@@ -348,7 +349,7 @@ def test_a_file_in_use_and_the_example_cannot_be_removed():
     assert refused.status_code == 409 and (sample.PACKAGE / "loan_application.pdf").is_file()
 
     upload(client, research)
-    start(client, research, is_made_up=True)
+    start(client, research, may_send_names=True)
     shown = wait_for(client, research, "waiting_for_review", "failed")
     url = f"/api/researches/{research}/documents/loan.pdf"
     assert client.delete(url).status_code == 409
@@ -361,25 +362,104 @@ def test_a_file_in_use_and_the_example_cannot_be_removed():
 def test_files_cannot_change_after_the_start():
     client = TestClient(create_app(make_review=fake_review))
     research = create(client)
-    assert start(client, research, is_made_up=True).status_code == 400  # no files yet
+    assert start(client, research, may_send_names=True).status_code == 400  # no files yet
     upload(client, research)
-    start(client, research, is_made_up=True)
+    start(client, research, may_send_names=True)
     wait_for(client, research, "waiting_for_review")
     assert upload(client, research, "late.pdf").status_code == 409
-    assert start(client, research, is_made_up=True).status_code == 409
+    assert start(client, research, may_send_names=True).status_code == 409
+
+
+def test_a_quick_lookup_waits_for_another_one(monkeypatch):
+    client = TestClient(create_app(make_review=no_model))
+    research = create(client)
+    upload(client, research, "notes.txt", b"Ms. Ho Wing Shan")
+
+    def slow(tools):
+        time.sleep(0.3)
+        return ["Ms. Ho Wing Shan"]
+
+    monkeypatch.setattr("fineprint.api.server.read_everything", slow)
+    answers = []
+    ask = lambda: answers.append(client.get(f"/api/researches/{research}/privacy").status_code)  # noqa: E731
+    both = [threading.Thread(target=ask) for _ in range(2)]
+    [thread.start() for thread in both]
+    [thread.join() for thread in both]
+    assert answers == [200, 200]
+
+
+def test_the_user_sees_what_is_hidden_and_can_add_to_it():
+    client = TestClient(create_app(make_review=fake_review))
+    research = create(client)
+    url = f"/api/researches/{research}/privacy"
+    assert client.get(url).json() == {"found": [], "also_hide": [], "hide_names": True}
+    upload(client, research, "notes.txt", b"Ms. Ho Wing Shan runs bamboo garden.")
+    assert [w["text"] for w in client.get(url).json()["found"]] == ["Ho Wing Shan"]
+    more = client.put(url, json={"also_hide": [" bamboo  garden", "bamboo garden"]}).json()
+    assert more["also_hide"] == ["bamboo garden"]
+    assert {w["text"] for w in more["found"]} == {"Ho Wing Shan", "bamboo garden"}
+    assert client.put(url, json={"also_hide": ["x"]}).status_code == 422
+    # A file with the same name can have other words in it.
+    client.delete(f"/api/researches/{research}/documents/notes.txt")
+    upload(client, research, "notes.txt", b"Mr. Yau Sze Yeung runs it.")
+    assert "Yau Sze Yeung" in [w["text"] for w in client.get(url).json()["found"]]
+
+    start(client, research, may_send_names=True)
+    wait_for(client, research, "waiting_for_review", "failed")
+    assert client.put(url, json={"also_hide": []}).status_code == 409
+
+
+def test_the_user_can_turn_the_privacy_filter_off(monkeypatch):
+    """The choice is saved, reaches the review, and cannot change once something was sent."""
+    used = []
+
+    class Spy(CreditReview):
+        def __init__(self, *, observe=False, also_hide=(), hide_names=None, **saved):
+            used.append(hide_names)
+            super().__init__(make_llm(), FAKE_TOOLS, **saved)
+
+    monkeypatch.setattr("fineprint.api.server.CreditReview", Spy)
+    monkeypatch.setattr(config, "HIDE_NAMES", True)
+    client = TestClient(create_app())
+    on, off = example(client), example(client)
+    url = f"/api/researches/{off}/privacy"
+    assert client.get(url).json()["hide_names"] is True  # unless the user says otherwise
+    assert client.put(url, json={"hide_names": False, "also_hide": ["bamboo garden"]}).json()["hide_names"] is False
+    client = TestClient(create_app())  # after a restart
+    assert client.get(url).json()["hide_names"] is False and client.get(url).json()["also_hide"] == ["bamboo garden"]
+
+    for research in (on, off):
+        start(client, research)
+        wait_for(client, research, "waiting_for_review", "failed")
+    assert used == [True, False]
+    assert [client.get(f"/api/researches/{r}").json()["names_hidden"] for r in (on, off)] == [True, False]
+    assert client.put(url, json={"hide_names": True, "also_hide": []}).status_code == 409
 
 
 # The review -------------------------------------------------------------------------
 
 
-def test_real_borrower_files_are_not_sent_to_an_online_model(monkeypatch):
+@pytest.mark.parametrize("server_hides, user_hides, may_start", [(True, True, True), (True, False, False), (False, True, False)])
+def test_names_are_only_sent_if_the_user_allows_it(monkeypatch, server_hides, user_hides, may_start):
+    monkeypatch.setattr(config, "HIDE_NAMES", server_hides)
     client = TestClient(create_app(make_review=no_model))
     research = create(client)
     upload(client, research)
-    refused = start(client, research)
-    assert refused.status_code == 400 and "made-up" in refused.json()["detail"]
-    # A model on this computer sends nothing away, so there is nothing to confirm.
+    client.put(f"/api/researches/{research}/privacy", json={"hide_names": user_hides, "also_hide": []})
+    first = start(client, research)
+    assert first.status_code == (200 if may_start else 400)
+    if not may_start:
+        assert "allowed to send them" in first.json()["detail"]
+        assert client.get(f"/api/researches/{research}").json()["status"] == "not_started"
+        assert start(client, research, may_send_names=True).status_code == 200
+
+
+def test_a_model_on_this_computer_needs_no_permission(monkeypatch):
+    monkeypatch.setattr(config, "HIDE_NAMES", False)
     monkeypatch.setattr(config, "LLM_PROVIDER", "ollama")
+    client = TestClient(create_app(make_review=no_model))
+    research = create(client)
+    upload(client, research)
     assert start(client, research).status_code == 200
 
 

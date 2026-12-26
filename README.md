@@ -62,6 +62,8 @@ npm run dev                          # open http://localhost:3000
 
 Every research is saved on this computer in `backend/data/fineprint.db`, so it is still there after a restart. The file is not encrypted and holds text from the uploaded files. Git ignores it, so never add it by hand. Deleting a research on the home page also deletes its uploaded files, log, memo and slides. Practice runs have their own file, `fineprint-practice.db`.
 
+Before anything goes to an online model, names and personal details are replaced by codes such as `[PERSON_1]`, and put back in the answer on this computer. See `backend/src/fineprint/agent/privacy.py`. Figures are not hidden, and code cannot find every name, so check the list on the page before you start a review. It is on unless you switch it off for a research, and the memo says which one it was. With Ollama nothing leaves the computer, so nothing is hidden. A web search still sends the name of the borrower to the search service.
+
 A run from before the database can be added with `python scripts/import_run.py data/runs/NAME.jsonl --name "Name on the card"`.
 
 ## Get the memo and the slides

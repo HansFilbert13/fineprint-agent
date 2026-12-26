@@ -109,7 +109,7 @@ export default function Workspace({ id }: { id: string }) {
             research={research}
             settings={settings}
             citation={citation}
-            onStart={(isMadeUp) => attempt(() => api.start(id, isMadeUp))}
+            onStart={(maySendNames) => attempt(() => api.start(id, maySendNames))}
             onDecide={(decisions: Decisions) => attempt(() => api.sendDecisions(id, decisions))}
             onOpen={openSource}
           />
