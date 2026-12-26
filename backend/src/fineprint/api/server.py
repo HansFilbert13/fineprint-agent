@@ -1,7 +1,7 @@
 """The server between the screens and the agent. AREA 1.
 
-It runs on one computer for one person. Uploaded files stay in data/uploads/ and runs
-in data/runs/, but the list of runs is kept in memory, so a restart forgets it.
+It runs on one computer for one person. Every research is saved in a database, see
+store.py. Uploaded files stay in data/uploads/, and logs, memos and slides in data/runs/.
 
 The tools read one folder at a time (config.UPLOAD_DIR), so only one review can work
 at a time. A review that waits for the analyst does not block the others.
@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import shutil
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Literal
@@ -18,27 +18,28 @@ from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from fineprint import config
 from fineprint.agent.followup import Answered
 from fineprint.agent.run import CreditReview, ready_tools
-from fineprint.agent.state import Claim, Decision
+from fineprint.agent.state import Decision
 from fineprint.api.activity import Part, Step, describe
-from fineprint.contract import DocumentInfo, Finding
-from fineprint.outputs.case import Case as FinishedCase
+from fineprint.api.store import WORKING, Agent, OutputFile, OutputKind, Record, Research, Store, Summary
+from fineprint.outputs.case import Case
 from fineprint.outputs.files import make_files, save_files
 from fineprint.outputs.sample import PACKAGE, PreparedReplies
 from fineprint.tools.documents import KINDS, ignored_files, list_documents
 
 REQUEST = "Check this loan application before we lend."
+UNTITLED = "Untitled research"
 MAX_FILES = 20
 MAX_BYTES = 50 * 1024 * 1024  # for one file
 PROVIDER_NAMES = {"scnet": "SCNet.AI"}
 
 
-# What the screens get. frontend/src/lib/types.ts has the same shapes. ---------------
+# What the screens send and get. frontend/src/lib/types.ts has the same shapes. ------
 
 
 class Settings(BaseModel):
@@ -47,37 +48,25 @@ class Settings(BaseModel):
     practice: bool
 
 
-class CaseInfo(BaseModel):
-    """One borrower's files."""
-
-    case_id: str
-    is_example: bool
-    documents: list[DocumentInfo]
-    ignored: dict[str, str] = Field(description="Files that will not be read, and why")
+class OpenResearch(Research):
+    activity: list[Step] = Field(description="What the agent has done so far, newest last")
 
 
-class OutputFile(BaseModel):
-    kind: Literal["memo", "slides", "report"]
-    name: str
-    file_name: str
-    url: str
+class Name(BaseModel):
+    name: str = Field(default="", max_length=100, validate_default=True)
+
+    @field_validator("name")
+    @classmethod
+    def never_empty(cls, name: str) -> str:
+        return " ".join(name.split()) or UNTITLED
 
 
-class RunInfo(BaseModel):
-    run_id: str
-    status: Literal["running", "waiting_for_review", "writing", "done", "failed"] = "running"
-    activity: list[Step] = Field(default_factory=list)
-    claims: list[Claim] = Field(default_factory=list)
-    findings: list[Finding] = Field(default_factory=list)
-    passed: dict[str, str] = Field(default_factory=dict)
-    not_checked: dict[str, str] = Field(default_factory=dict)
-    measures: dict[str, str] = Field(default_factory=dict)
-    files: list[OutputFile] = Field(default_factory=list)
-    error: str | None = None
+class NewResearch(Name):
+    agent: Agent = "credit"
+    outputs: list[OutputKind] = Field(default=["memo", "slides"], min_length=1)
 
 
-class StartRun(BaseModel):
-    case_id: str
+class Start(BaseModel):
     is_made_up: bool = Field(default=False, description="The analyst says these are not a real borrower's files")
 
 
@@ -89,48 +78,20 @@ class Question(BaseModel):
     question: str = Field(min_length=1, max_length=500)
 
 
-# What the server remembers ----------------------------------------------------------
+class NewFile(BaseModel):
+    kind: OutputKind
 
 
-class _Case:
-    def __init__(self, folder: Path, is_example: bool = False):
-        self.id = uuid4().hex
-        self.folder = folder
-        self.is_example = is_example
-        self.is_locked = False  # a review has started, so the files must not change
-
-
-class _Run:
-    def __init__(self, case: _Case):
-        self.case = case
-        self.info = RunInfo(run_id=uuid4().hex)
-        self.review: CreditReview | None = None
-        self.files: list[Path] = []
-        self.parts: list[list[Part]] = []  # the details of each step in info.activity
-
-    def listen(self, event: str, details: dict) -> None:
-        if found := describe(event, details, self.info.activity):
-            step, parts = found
-            self.parts.append(parts)  # first, so a step on the screen always has its details
-            self.info.activity.append(step)
-
-    def work(self, step: Callable[[], None]) -> None:
-        """Do one step of the review. A problem ends the run and is shown on the screen."""
-        try:
-            step()
-        except Exception as error:
-            self.info.error = str(error) or type(error).__name__
-            self.info.status = "failed"
-
-
-def create_app(practice: bool = False, make_review: Callable[[], CreditReview] | None = None) -> FastAPI:
+def create_app(practice: bool = False, make_review: Callable[..., CreditReview] | None = None) -> FastAPI:
     """practice: use prepared answers instead of a model. make_review is for tests."""
     app = FastAPI(title="Fine Print")
     # Only this computer may use it. Without this, a web page could reach it through its own name.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"])
     uploads = config.UPLOAD_DIR
-    cases: dict[str, _Case] = {}
-    runs: dict[str, _Run] = {}
+    # Practice results are in their own file and folder, so nobody mistakes them for real ones.
+    store = Store(config.DB_PATH.with_stem(f"{config.DB_PATH.stem}-practice") if practice else config.DB_PATH)
+    run_dir = config.RUN_DIR / "practice" if practice else config.RUN_DIR
+    reviews: dict[str, CreditReview] = {}  # opened since the server started, by research
     reading = threading.Lock()  # held while the tools use config.UPLOAD_DIR
 
     def take_turn() -> None:
@@ -138,52 +99,59 @@ def create_app(practice: bool = False, make_review: Callable[[], CreditReview] |
             raise HTTPException(409, "Another review is still working. Try again when it is done.")
 
     @contextmanager
-    def files_of(case: _Case) -> Iterator[None]:
+    def files_of(folder: Path) -> Iterator[None]:
         """Point the tools at one borrower's files. Call take_turn() first."""
-        before, config.UPLOAD_DIR = config.UPLOAD_DIR, case.folder
+        before, config.UPLOAD_DIR = config.UPLOAD_DIR, folder
         try:
             yield
         finally:
             config.UPLOAD_DIR = before
             reading.release()
 
-    def in_background(run: _Run, step: Callable[[], None]) -> None:
-        def work() -> None:
-            with files_of(run.case):
-                run.work(step)
+    def in_background(record: Record, step: Callable[[], None]) -> None:
+        """Do one step of the review. A problem ends it and is shown on the screen."""
+        assert record.folder is not None
 
-        threading.Thread(target=work, daemon=True).start()
+        def work(folder: Path) -> None:
+            with files_of(folder):
+                try:
+                    step()
+                except Exception as error:
+                    # The answers are saved, so after a problem with writing only that part is done again.
+                    status = "waiting_for_review" if find(record.id).status == "writing" else "failed"
+                    store.change(record.id, status=status, error=str(error) or type(error).__name__)
 
-    def find_case(case_id: str) -> _Case:
-        if case_id not in cases:
-            raise HTTPException(404, "These files are no longer open. Add them again.")
-        return cases[case_id]
+        threading.Thread(target=work, args=(record.folder,), daemon=True).start()
 
-    def find_run(run_id: str) -> _Run:
-        if run_id not in runs:
-            raise HTTPException(404, "This review is no longer open, because the server was restarted.")
-        return runs[run_id]
+    def find(research_id: str) -> Record:
+        if record := store.get(research_id):
+            return record
+        raise HTTPException(404, "This research does not exist any more.")
 
-    def describe_case(case: _Case) -> CaseInfo:
+    def show(record: Record) -> OpenResearch:
+        """Without the parts that only the server needs, such as paths on this computer."""
+        shown = record.model_dump(include=set(Research.model_fields))
+        return OpenResearch(**shown, activity=store.steps(record.id))
+
+    def save_documents(record: Record, folder: Path, is_example: bool = False) -> Record:
         take_turn()
-        with files_of(case):
-            documents = list_documents().data
-            ignored = ignored_files()
-        return CaseInfo(case_id=case.id, is_example=case.is_example, documents=documents, ignored=ignored)
+        with files_of(folder):
+            documents, ignored = list_documents().data, ignored_files()
+        return store.change(record.id, folder=folder, documents=documents, ignored=ignored, is_example=is_example)
 
-    def new_review(case: _Case) -> CreditReview:
-        if make_review:
-            return make_review()
-        if practice:
-            tools = {n: t for n, t in ready_tools().items() if n not in ("web_search", "fetch_url")}
-            # In their own folder, so nobody mistakes them for real runs.
-            review = CreditReview(PreparedReplies(), tools, config.RUN_DIR / "practice")
-            review.trace.add("settings", sample=True, model="prepared answers, no model", folder=case.folder)
-            return review
-        # Langfuse gets whole prompts, so only the example company may be sent there.
-        return CreditReview(observe=case.is_example)
+    def find_document(record: Record, name: str) -> Path:
+        # Compare with the real names, so "../" can never leave the folder.
+        inside = record.folder.iterdir() if record.folder and record.folder.is_dir() else ()
+        path = next((p for p in inside if p.name == name and p.suffix.lower() in KINDS), None)
+        if path is None:
+            raise HTTPException(404, "There is no such file.")
+        return path
 
-    # The files ------------------------------------------------------------------
+    def refuse_if_started(record: Record) -> None:
+        if record.status != "not_started":
+            raise HTTPException(409, "These files cannot be changed any more. Create a new research to use other files.")
+
+    # The home page --------------------------------------------------------------
 
     @app.get("/api/settings")
     def settings() -> Settings:
@@ -193,23 +161,59 @@ def create_app(practice: bool = False, make_review: Callable[[], CreditReview] |
         sends_to = None if name == "ollama" else PROVIDER_NAMES.get(name, name)
         return Settings(model=config.LLM_MODEL, sends_to=sends_to, practice=False)
 
-    @app.post("/api/cases/example")
-    def open_example() -> CaseInfo:
-        case = _Case(PACKAGE, is_example=True)
-        info = describe_case(case)
-        cases[case.id] = case
-        return info
+    @app.get("/api/researches")
+    def list_researches() -> list[Summary]:
+        return store.summaries()
 
-    @app.post("/api/cases")
-    def upload(files: list[UploadFile], case_id: str | None = None) -> CaseInfo:
-        """Add files to a case, or to a new one."""
+    @app.post("/api/researches")
+    def create_research(new: NewResearch) -> OpenResearch:
+        return show(store.create(new.name, new.agent, list(dict.fromkeys(new.outputs))))
+
+    @app.get("/api/researches/{research_id}")
+    def open_research(research_id: str) -> OpenResearch:
+        return show(find(research_id))
+
+    @app.patch("/api/researches/{research_id}")
+    def rename_research(research_id: str, new: Name) -> OpenResearch:
+        find(research_id)
+        return show(store.change(research_id, name=new.name))
+
+    @app.delete("/api/researches/{research_id}", status_code=204)
+    def delete_research(research_id: str) -> None:
+        """Delete it from this computer, with its uploaded files, log, memo and slides."""
+        record = find(research_id)
+        if record.status in WORKING:
+            raise HTTPException(409, "The agent is still working on this. Delete it when the agent is done.")
+        store.delete(research_id)
+        reviews.pop(research_id, None)
+        # Only ever a folder that upload() made. The example company must stay.
+        if record.folder and record.folder.parent == uploads and not record.is_example:
+            shutil.rmtree(record.folder, ignore_errors=True)
+        for run_id in record.run_ids:
+            for path in run_dir.glob(f"{run_id}*"):
+                path.unlink(missing_ok=True)
+
+    # The files ------------------------------------------------------------------
+
+    @app.post("/api/researches/{research_id}/example")
+    def use_example(research_id: str) -> OpenResearch:
+        record = find(research_id)
+        refuse_if_started(record)
+        if record.documents:
+            raise HTTPException(409, "This research already has files.")
+        return show(save_documents(record, PACKAGE, is_example=True))
+
+    @app.post("/api/researches/{research_id}/documents")
+    def upload(research_id: str, files: list[UploadFile]) -> OpenResearch:
+        record = find(research_id)
         if practice:
             raise HTTPException(409, "Practice mode has prepared answers for the example company only.")
-        case = find_case(case_id) if case_id else _Case(uploads / uuid4().hex)
-        if case.is_example or case.is_locked:
-            raise HTTPException(409, "These files cannot be changed any more. Start over to use other files.")
+        refuse_if_started(record)
+        if record.is_example:
+            raise HTTPException(409, "The example company has its own files. Create a new research to use yours.")
+        folder = record.folder or uploads / uuid4().hex
         names = [_safe_name(file.filename) for file in files]
-        kept = {p.name for p in case.folder.iterdir()} if case.folder.is_dir() else set()
+        kept = {p.name for p in folder.iterdir()} if folder.is_dir() else set()
         if len(kept | set(names)) > MAX_FILES:
             raise HTTPException(400, f"Add at most {MAX_FILES} files.")
         for file, name in zip(files, names):
@@ -218,110 +222,176 @@ def create_app(practice: bool = False, make_review: Callable[[], CreditReview] |
 
         take_turn()  # so nothing is saved while another review works
         reading.release()
-        case.folder.mkdir(parents=True, exist_ok=True)
+        store.change(record.id, folder=folder)  # first, so deleting the research always finds the files
+        folder.mkdir(parents=True, exist_ok=True)
         for file, name in zip(files, names):
-            with (case.folder / name).open("wb") as target:
+            with (folder / name).open("wb") as target:
                 shutil.copyfileobj(file.file, target)
-        cases[case.id] = case
-        return describe_case(case)
+        return show(save_documents(record, folder))
 
-    @app.get("/api/cases/{case_id}/documents/{name}")
-    def open_document(case_id: str, name: str) -> FileResponse:
-        folder = find_case(case_id).folder
-        # Compare with the real names, so "../" can never leave the folder.
-        path = next((p for p in folder.iterdir() if p.name == name and p.suffix.lower() in KINDS), None)
-        if path is None:
-            raise HTTPException(404, "There is no such file.")
+    @app.get("/api/researches/{research_id}/documents/{name}")
+    def open_document(research_id: str, name: str) -> FileResponse:
+        path = find_document(find(research_id), name)
         return FileResponse(
             path, filename=name, content_disposition_type="inline", headers={"X-Content-Type-Options": "nosniff"}
         )
 
+    @app.delete("/api/researches/{research_id}/documents/{name}")
+    def remove_document(research_id: str, name: str) -> OpenResearch:
+        """Remove one file before the review. Later the findings quote it, so it must stay."""
+        record = find(research_id)
+        refuse_if_started(record)
+        if record.is_example or record.folder is None:
+            raise HTTPException(409, "The files of the example company cannot be removed.")
+        path = find_document(record, name)
+        take_turn()  # so a review cannot start while the file is removed
+        try:
+            refuse_if_started(find(research_id))
+            path.unlink(missing_ok=True)
+        finally:
+            reading.release()
+        return show(save_documents(record, record.folder))
+
     # The review -----------------------------------------------------------------
 
-    @app.post("/api/runs")
-    def start_run(start: StartRun) -> RunInfo:
-        case = find_case(start.case_id)
-        if settings().sends_to and not case.is_example and not start.is_made_up:
+    def new_review(record: Record, run_id: str | None = None) -> CreditReview:
+        """A review that has not started, or a saved one if run_id is given."""
+        if make_review:
+            review = make_review(saver=store.saver, run_id=run_id)
+        elif practice:
+            tools = {n: t for n, t in ready_tools().items() if n not in ("web_search", "fetch_url")}
+            review = CreditReview(PreparedReplies(), tools, run_dir, saver=store.saver, run_id=run_id)
+            if not run_id:
+                review.trace.add("settings", sample=True, model="prepared answers, no model", folder=record.folder)
+        else:
+            # Langfuse gets whole prompts, so only the example company may be sent there.
+            review = CreditReview(observe=record.is_example, saver=store.saver, run_id=run_id)
+
+        def listen(event: str, details: dict) -> None:
+            if found := describe(event, details, store.steps(record.id)):
+                store.add_step(record.id, *found)
+
+        review.trace.listener = listen
+        reviews[record.id] = review
+        return review
+
+    def saved_review(record: Record) -> CreditReview:
+        """The review as it was, also after a restart."""
+        if review := reviews.get(record.id):
+            return review
+        review = new_review(record, record.run_ids[-1])
+        review.reopen()
+        return review
+
+    @app.post("/api/researches/{research_id}/start")
+    def start(research_id: str, asked: Start) -> OpenResearch:
+        record = find(research_id)
+        if not record.documents:
+            raise HTTPException(400, "Add the files first.")
+        if settings().sends_to and not record.is_example and not asked.is_made_up:
             raise HTTPException(400, "Only files of a made-up company may be sent to an online model.")
         take_turn()
-        case.is_locked = True
-        run = _Run(case)
-        runs[run.info.run_id] = run
+        if find(research_id).status not in ("not_started", "failed", "stopped"):
+            reading.release()
+            raise HTTPException(409, "This review has already been started.")
+        store.clear_steps(record.id)
+        record = store.change(record.id, status="running", error=None, claims=[], decisions={})
 
         def first_part() -> None:
-            run.review = new_review(case)
-            run.review.trace.listener = run.listen
-            run.info.claims = run.review.start(REQUEST)
-            if run.info.claims:
-                run.info.status = "waiting_for_review"
+            review = new_review(record)
+            store.change(record.id, run_ids=[*record.run_ids, review.run_id], log=review.trace.path)
+            if claims := review.start(REQUEST):
+                store.change(record.id, status="waiting_for_review", claims=claims)
             else:
-                finish(run)
+                save_results(record.id, review)
 
-        in_background(run, first_part)
-        return run.info
+        in_background(record, first_part)
+        return show(record)
 
-    def finish(run: _Run) -> None:
-        review = run.review
-        assert review is not None
+    def save_results(research_id: str, review: CreditReview) -> None:
+        record = find(research_id)
         if practice:  # save_files would say that a real model was used
-            made = make_files(FinishedCase.from_log(review.trace.path), review.trace.path.parent)
+            made = make_files(Case.from_log(review.trace.path), run_dir, record.outputs)
         else:
-            made = save_files(review)
-        run.files = [Path(path) for path in made]
-        run.info.files = [_describe_file(run.info.run_id, n, path) for n, path in enumerate(run.files)]
-        run.info.findings, run.info.passed = review.findings, review.passed
-        run.info.not_checked, run.info.measures = review.not_checked, review.measures
-        run.info.status = "done"
+            made = save_files(review, record.outputs)
+        store.change(
+            research_id, status="done", **_describe_files(research_id, made),
+            findings=review.findings, passed=review.passed, not_checked=review.not_checked, measures=review.measures,
+        )
 
-    @app.get("/api/runs/{run_id}")
-    def get_run(run_id: str) -> RunInfo:
-        return find_run(run_id).info
-
-    @app.get("/api/runs/{run_id}/steps/{number}")
-    def get_step(run_id: str, number: int) -> list[Part]:
+    @app.get("/api/researches/{research_id}/steps/{number}")
+    def get_step(research_id: str, number: int) -> list[Part]:
         """What was sent and what came back in one step of the log. The first step is number 1."""
-        parts = find_run(run_id).parts
-        if not 1 <= number <= len(parts):
+        parts = store.parts(research_id, number)
+        if parts is None:
             raise HTTPException(404, "There is no such step.")
-        return parts[number - 1]
+        return parts
 
-    @app.post("/api/runs/{run_id}/decisions")
-    def decide(run_id: str, answer: Decisions) -> RunInfo:
-        run = find_run(run_id)
-        if any(claim.claim_id not in answer.decisions for claim in run.info.claims):
+    @app.put("/api/researches/{research_id}/decisions", status_code=204)
+    def keep_answers(research_id: str, answer: Decisions) -> None:
+        """Save the answers so far. The report is written after POST."""
+        record = find(research_id)
+        if record.status != "waiting_for_review":
+            raise HTTPException(409, "This review is not waiting for you.")
+        ids = {claim.claim_id for claim in record.claims}
+        store.change(research_id, decisions={i: d for i, d in answer.decisions.items() if i in ids})
+
+    @app.post("/api/researches/{research_id}/decisions")
+    def decide(research_id: str, answer: Decisions) -> OpenResearch:
+        record = find(research_id)
+        if any(claim.claim_id not in answer.decisions for claim in record.claims):
             raise HTTPException(400, "Decide on every claim first.")
         take_turn()
-        if run.info.status != "waiting_for_review":
+        if find(research_id).status != "waiting_for_review":
             reading.release()
             raise HTTPException(409, "This review is not waiting for you.")
-        run.info.status = "writing"
+        record = store.change(research_id, status="writing", error=None, decisions=answer.decisions)
 
         def last_part() -> None:
-            assert run.review is not None
-            run.review.decide(answer.decisions)
-            finish(run)
+            review = saved_review(record)
+            review.decide(answer.decisions)
+            save_results(research_id, review)
 
-        in_background(run, last_part)
-        return run.info
+        in_background(record, last_part)
+        return show(record)
 
-    @app.post("/api/runs/{run_id}/questions")
-    def ask(run_id: str, asked: Question) -> Answered:
-        run = find_run(run_id)
-        if run.info.status != "done" or run.review is None:
+    @app.post("/api/researches/{research_id}/questions")
+    def ask(research_id: str, asked: Question) -> Answered:
+        record = find(research_id)
+        if record.status != "done":
             raise HTTPException(409, "You can ask questions when the review is done.")
         if practice:
             raise HTTPException(409, "Practice mode has no model, so it cannot answer questions.")
         try:
-            return run.review.ask(asked.question)
+            return saved_review(record).ask(asked.question)
         except Exception as error:
             raise HTTPException(502, f"The model did not answer: {error}") from error
 
-    @app.get("/api/runs/{run_id}/files/{number}")
-    def download(run_id: str, number: int) -> FileResponse:
-        files = find_run(run_id).files
-        if not 0 <= number < len(files) or not files[number].is_file():
+    # What it makes --------------------------------------------------------------
+
+    @app.post("/api/researches/{research_id}/files")
+    def make_file(research_id: str, wanted: NewFile) -> OpenResearch:
+        """Make the memo or the slides later, from the saved log. No model is needed."""
+        record = find(research_id)
+        if record.status != "done" or record.log is None or record.folder is None:
+            raise HTTPException(409, "The review must be done first.")
+        if any(file.kind == wanted.kind for file in record.files):
+            raise HTTPException(409, "This file already exists.")
+        take_turn()
+        with files_of(record.folder):
+            try:
+                made = make_files(Case.from_log(record.log), record.log.parent, [wanted.kind])
+            except Exception as error:
+                raise HTTPException(500, f"The file could not be made: {error}") from error
+        files = _describe_files(research_id, [*record.paths, *made])
+        return show(store.change(research_id, outputs=[*record.outputs, wanted.kind], **files))
+
+    @app.get("/api/researches/{research_id}/files/{number}")
+    def download(research_id: str, number: int) -> FileResponse:
+        paths = find(research_id).paths
+        if not 0 <= number < len(paths) or not paths[number].is_file():
             raise HTTPException(404, "There is no such file.")
-        return FileResponse(files[number], filename=files[number].name)
+        return FileResponse(paths[number], filename=paths[number].name)
 
     return app
 
@@ -336,7 +406,13 @@ def _safe_name(given: str | None) -> str:
     return name
 
 
-def _describe_file(run_id: str, number: int, path: Path) -> OutputFile:
+def _describe_files(research_id: str, made: Sequence[str | Path]) -> dict[str, list]:
+    """The two lists that are saved for the files of a research."""
+    paths = [Path(path) for path in made]
+    return {"paths": paths, "files": [_describe_file(research_id, n, path) for n, path in enumerate(paths)]}
+
+
+def _describe_file(research_id: str, number: int, path: Path) -> OutputFile:
     kind: Literal["memo", "slides", "report"] = "report"
     name = "Plain report"
     if path.stem.endswith("-memo"):
@@ -345,4 +421,4 @@ def _describe_file(run_id: str, number: int, path: Path) -> OutputFile:
         kind, name = "slides", "Slides"
     if path.suffix == ".pdf":
         name += " (PDF)"
-    return OutputFile(kind=kind, name=name, file_name=path.name, url=f"/api/runs/{run_id}/files/{number}")
+    return OutputFile(kind=kind, name=name, file_name=path.name, url=f"/api/researches/{research_id}/files/{number}")

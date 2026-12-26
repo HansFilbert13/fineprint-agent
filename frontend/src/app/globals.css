@@ -178,14 +178,29 @@ button:disabled {
   padding: 8px 20px;
 }
 
-.top h1 {
+.brand {
   display: flex;
   flex-shrink: 0;
   gap: 10px;
   align-items: center;
+  font-family: var(--heading-font), serif;
+  font-size: 22px;
+  text-decoration: none;
 }
 
-.top .quiet {
+.research-name {
+  min-width: 0;
+  padding-left: 16px;
+  overflow: hidden;
+  font-size: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-left: 1px solid var(--edge);
+}
+
+.top .sample,
+.top .model {
+  flex-shrink: 0;
   margin-left: auto;
 }
 
@@ -245,6 +260,279 @@ button:disabled {
   margin-top: 16px;
 }
 
+/* Home: every research as a card */
+
+.home {
+  flex: 1;
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 36px 20px;
+  overflow-y: auto;
+}
+
+.home h1 {
+  font-size: 34px;
+  line-height: 1.2;
+}
+
+.home-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+.home-top h1 {
+  margin-right: auto;
+}
+
+.home-top .field {
+  width: auto;
+}
+
+.home-top input {
+  max-width: 200px;
+}
+
+.nothing {
+  margin-top: 28px;
+  color: var(--soft);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+  margin-top: 28px;
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 18px;
+  background: var(--ground);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.card:hover {
+  border-color: var(--edge);
+}
+
+.card-icon {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.card h2 {
+  margin-top: 22px;
+  font-size: 20px;
+}
+
+.card h2 a {
+  text-decoration: none;
+}
+
+/* The link covers the card, so all of it can be clicked. */
+.card h2 a::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  border-radius: 8px;
+}
+
+.card h2 a:focus-visible {
+  outline: none;
+}
+
+.card h2 a:focus-visible::after {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.card .tag {
+  margin-top: 14px;
+}
+
+.tag.waiting_for_review {
+  color: var(--ink);
+  background: var(--accent-soft);
+}
+
+.tag.failed,
+.tag.stopped {
+  color: var(--bad);
+  background: var(--bad-soft);
+}
+
+.card-menu {
+  position: absolute;
+  top: 12px;
+  right: 10px;
+}
+
+.card-menu button {
+  display: block;
+  padding: 8px;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+}
+
+.card-menu button:hover {
+  background: var(--accent-soft);
+}
+
+.menu {
+  position: absolute;
+  right: 0;
+  z-index: 1;
+  width: 130px;
+  padding: 4px;
+  background: var(--ground);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+}
+
+.card-menu .menu button {
+  width: 100%;
+  text-align: left;
+}
+
+.card-menu .menu .danger {
+  color: var(--bad);
+}
+
+/* A window over the page */
+
+.window {
+  width: min(500px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 0;
+  overflow-y: auto;
+  color: inherit;
+  background: var(--ground);
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+}
+
+.window::backdrop {
+  background: rgb(22 20 15 / 45%);
+}
+
+.window-inside {
+  padding: 24px;
+}
+
+.window h2 + * {
+  margin-top: 16px;
+}
+
+.window fieldset {
+  min-width: 0;
+  margin: 20px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.field-name {
+  display: block;
+  margin-bottom: 6px;
+  padding: 0;
+  font-weight: 600;
+}
+
+.field {
+  width: 100%;
+  padding: 7px 12px;
+  font: inherit;
+  color: inherit;
+  background: var(--ground);
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+}
+
+.window input:is([type='radio'], [type='checkbox']) {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.agents {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.agent {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 10px;
+  align-items: center;
+  align-content: start;
+  padding: 12px;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.agent:has(input:checked) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.agent.later {
+  color: var(--soft);
+  cursor: default;
+}
+
+.agent-name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  font-weight: 600;
+}
+
+.agent-name .tag {
+  font-weight: 400;
+}
+
+.agent small {
+  grid-column: 2;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+
+.choices label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+}
+
+.problem {
+  min-height: 22px;
+  margin-top: 12px;
+  color: var(--bad);
+}
+
+.actions.end {
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
 /* Left: sources */
 
 .files {
@@ -264,8 +552,83 @@ button:disabled {
   border-radius: 6px;
 }
 
-.file:hover {
+
+.file-row {
+  display: flex;
+  align-items: center;
+  padding-right: 4px;
+  border-radius: 6px;
+}
+
+.file-row:hover {
   background: var(--accent-soft);
+}
+
+.remove-file {
+  flex-shrink: 0;
+  padding: 10px;
+  color: var(--soft);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+}
+
+.cross {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.remove-file:hover:enabled {
+  color: var(--bad);
+  background: var(--bad-soft);
+}
+
+/* Shown when the file is pointed at or reached with the keyboard. A touch screen always shows it. */
+@media (hover: hover) {
+  .file-row:not(:hover, :focus-within) .remove-file {
+    opacity: 0;
+  }
+}
+
+/* The review uses the file. A click only says why it must stay. */
+.remove-file[aria-disabled='true'],
+.remove-file[aria-disabled='true']:hover {
+  color: var(--edge);
+  cursor: not-allowed;
+  background: none;
+}
+
+.refused {
+  display: flex;
+  gap: 4px;
+  align-items: flex-start;
+  margin-top: 8px;
+  padding: 8px 4px 8px 12px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  color: var(--warn);
+  background: var(--warn-soft);
+  border-radius: 6px;
+}
+
+.refused p {
+  flex: 1;
+  min-width: 0;
+}
+
+.refused button {
+  flex-shrink: 0;
+  padding: 5px;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+}
+
+.refused button:hover {
+  background: var(--ground);
 }
 
 .file small {
@@ -344,6 +707,14 @@ button:disabled {
   color: transparent;
   background: var(--marker);
   scroll-margin: 120px;
+}
+
+.paper.word {
+  margin-top: 12px;
+}
+
+.word-pages {
+  width: fit-content;
 }
 
 /* Middle: review */
@@ -742,6 +1113,10 @@ progress::-moz-progress-bar {
 
 .output .actions {
   margin-top: 0;
+}
+
+.make {
+  margin-top: 12px;
 }
 
 /* The memo or the slides, opened */

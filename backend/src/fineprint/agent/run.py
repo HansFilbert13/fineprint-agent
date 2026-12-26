@@ -7,6 +7,8 @@ from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
 
+from langchain_core.runnables import RunnableConfig
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.types import Command
 
 from fineprint import config
@@ -38,14 +40,16 @@ class CreditReview:
         run_dir: Path | None = None,
         observe: bool = False,  # send to Langfuse. Only for the synthetic test company
         group: str | None = None,  # runs with the same group are shown together there
+        saver: BaseCheckpointSaver | None = None,  # where the state is kept, so a run can be reopened
+        run_id: str | None = None,  # only to reopen a run, see reopen()
     ):
-        self.run_id = f"{datetime.now():%Y%m%d-%H%M%S}-{uuid4().hex[:4]}"
+        self.run_id = run_id or f"{datetime.now():%Y%m%d-%H%M%S}-{uuid4().hex[:4]}"
         self.observer = Observer(self.run_id, group, make_client() if observe else None)
         self.trace = Trace((run_dir or config.RUN_DIR) / f"{self.run_id}.jsonl", self.observer)
         tools = tools or ready_tools()
         self.uses_web = "web_search" in tools
         self.llm = TracedLLM(llm or ChatLLM(), self.trace)
-        self.app = build_graph(self.llm, trace_tools(tools, self.trace))
+        self.app = build_graph(self.llm, trace_tools(tools, self.trace), saver)
         self.sources: list[Source] = []
         self.findings: list[Finding] = []
         self.passed: dict[str, str] = {}
@@ -61,7 +65,26 @@ class CreditReview:
         """Send decisions such as {"c1": "confirmed"}. Returns claims still waiting."""
         self.trace.add("decisions", decisions=decisions)
         self.observer.end(self.observer.start("human review", "span", decisions))
+        state = self.app.get_state(self._thread)
+        if not state.next:  # The report was written, but the program stopped before it was used.
+            return self._keep(state.values)
+        if state.next == ("writer",):
+            # The program stopped after an earlier answer, before the report was written.
+            claims = [c.model_copy(update={"human_decision": decisions[c.claim_id]}) for c in state.values["claims"]]
+            self.app.update_state(self._thread, {"claims": claims}, as_node="human_review")
+            return self._continue(None)
         return self._continue(Command(resume=decisions))
+
+    def reopen(self) -> None:
+        """Load what a saved run had found. Needs the saver and the run_id it was made with."""
+        values = self.app.get_state(self._thread).values
+        if not values:
+            raise ValueError("The saved state of this review is missing, so it cannot go on.")
+        self.sources, self.findings = values.get("sources", []), values.get("findings", [])
+
+    @property
+    def _thread(self) -> RunnableConfig:
+        return {"configurable": {"thread_id": self.run_id}}
 
     def ask(self, question: str) -> Answered:
         """Answer a question about the finished review, from the pages it has read."""
@@ -69,9 +92,9 @@ class CreditReview:
         self.trace.add("question", question=question, answer=answered)
         return answered
 
-    def _continue(self, value: RunState | Command) -> list[Claim]:
+    def _continue(self, value: RunState | Command | None) -> list[Claim]:
         try:
-            result = self.app.invoke(value, {"configurable": {"thread_id": self.run_id}})
+            result = self.app.invoke(value, self._thread)
         except Exception as error:
             self.observer.close(error=str(error))
             raise
@@ -79,6 +102,10 @@ class CreditReview:
             waiting = [Claim.model_validate(c) for c in result["__interrupt__"][0].value]
             self.trace.add("waiting_for_human", claims=waiting)
             return waiting
+        return self._keep(result)
+
+    def _keep(self, result: dict) -> list[Claim]:
+        """Remember what a finished run found."""
         self.findings = result["findings"]
         self.passed = result["passed"]
         self.measures = result["measures"]

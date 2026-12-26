@@ -1,4 +1,5 @@
 """The server, with a fake LLM or prepared answers. No model and no API key."""
+import sqlite3
 import threading
 import time
 
@@ -13,6 +14,7 @@ from fastapi.testclient import TestClient
 from fineprint import config
 from fineprint.agent.followup import Answered
 from fineprint.agent.run import CreditReview
+from fineprint.api import store
 from fineprint.api.server import create_app
 from fineprint.outputs import files, sample
 
@@ -26,36 +28,61 @@ def folders(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "LLM_PROVIDER", "scnet")
 
 
-def no_model():
+def no_model(**_):
     raise AssertionError("a test must never start a real model")
 
 
-def wait_for(client, run_id, *statuses):
+def fake_review(**saved):
+    return CreditReview(make_llm(), FAKE_TOOLS, **saved)
+
+
+def create(client, **new):
+    return client.post("/api/researches", json=new).json()["id"]
+
+
+def example(client):
+    """A new research with the example company's files."""
+    research = create(client)
+    assert client.post(f"/api/researches/{research}/example").status_code == 200
+    return research
+
+
+def start(client, research, **asked):
+    return client.post(f"/api/researches/{research}/start", json=asked)
+
+
+def wait_for(client, research, *statuses):
     for _ in range(400):
-        run = client.get(f"/api/runs/{run_id}").json()
-        if run["status"] in statuses:
-            return run
+        shown = client.get(f"/api/researches/{research}").json()
+        if shown["status"] in statuses:
+            return shown
         time.sleep(0.05)
-    raise AssertionError(f"still {run['status']}")
+    raise AssertionError(f"still {shown['status']}, {shown['error']}")
 
 
-def upload(client, name="loan.pdf", content=PDF, **query):
-    return client.post("/api/cases", files=[("files", (name, content))], params=query)
+def answer(client, research, shown, decision="confirmed"):
+    decisions = {claim["claim_id"]: decision for claim in shown["claims"]}
+    return client.post(f"/api/researches/{research}/decisions", json={"decisions": decisions})
+
+
+def upload(client, research, name="loan.pdf", content=PDF):
+    return client.post(f"/api/researches/{research}/documents", files=[("files", (name, content))])
 
 
 def test_the_whole_flow_in_practice_mode():
     client = TestClient(create_app(practice=True))
     assert client.get("/api/settings").json() == {"model": "Prepared answers", "sends_to": None, "practice": True}
-    case = client.post("/api/cases/example").json()
-    assert [d["pages"] for d in case["documents"]] == [1, 6, 1]
+    research = example(client)
+    url = f"/api/researches/{research}"
+    assert [d["pages"] for d in client.get(url).json()["documents"]] == [1, 6, 1]
 
-    run_id = client.post("/api/runs", json={"case_id": case["case_id"]}).json()["run_id"]
-    run = wait_for(client, run_id, "waiting_for_review", "failed")
-    steps = [step["text"] for step in run["activity"]]
+    assert start(client, research).json()["status"] == "running"
+    shown = wait_for(client, research, "waiting_for_review", "failed")
+    steps = [step["text"] for step in shown["activity"]]
     assert "Read annual_report.pdf, page 6" in steps and "Challenged claim 13" in steps
 
     def open_step(text):
-        return client.get(f"/api/runs/{run_id}/steps/{steps.index(text) + 1}").json()
+        return client.get(f"{url}/steps/{steps.index(text) + 1}").json()
 
     call, result = open_step("Read annual_report.pdf, page 6")
     assert call["text"] == 'get_page(doc_id="annual_report.pdf", page=6)'
@@ -63,42 +90,222 @@ def test_the_whole_flow_in_practice_mode():
     request, reply = open_step("Challenged claim 1")
     assert request["title"] == "Request to the model, as the skeptic" and len(request["text"]) > 100
     assert "verdict" in reply["text"]
-    assert client.get(f"/api/runs/{run_id}/steps/0").status_code == 404
-    assert client.get(f"/api/runs/{run_id}/steps/{len(steps) + 1}").status_code == 404
+    assert client.get(f"{url}/steps/0").status_code == 404
+    assert client.get(f"{url}/steps/{len(steps) + 1}").status_code == 404
 
-    ids = [claim["claim_id"] for claim in run["claims"]]
+    ids = [claim["claim_id"] for claim in shown["claims"]]
     decisions = {i: "confirmed" for i in ids} | {ids[0]: "rejected"}
-    missing = client.post(f"/api/runs/{run_id}/decisions", json={"decisions": {ids[0]: "confirmed"}})
+    missing = client.post(f"{url}/decisions", json={"decisions": {ids[0]: "confirmed"}})
     assert missing.status_code == 400
-    assert client.post(f"/api/runs/{run_id}/decisions", json={"decisions": decisions}).json()["status"] == "writing"
+    assert client.post(f"{url}/decisions", json={"decisions": decisions}).json()["status"] == "writing"
 
-    run = wait_for(client, run_id, "done", "failed")
-    assert run["error"] is None
-    assert f"f-{ids[0]}" not in [f["finding_id"] for f in run["findings"]]
-    assert run["not_checked"][ids[0]].startswith("removed by the reviewer")
-    assert [f["kind"] for f in run["files"]] == ["memo", "slides"]
-    assert [f["file_name"].rsplit(".")[-1] for f in run["files"]] == ["docx", "pptx"]
-    for file in run["files"]:
+    shown = wait_for(client, research, "done", "failed")
+    assert shown["error"] is None
+    assert f"f-{ids[0]}" not in [f["finding_id"] for f in shown["findings"]]
+    assert shown["not_checked"][ids[0]].startswith("removed by the reviewer")
+    assert [f["kind"] for f in shown["files"]] == ["memo", "slides"]
+    assert [f["file_name"].rsplit(".")[-1] for f in shown["files"]] == ["docx", "pptx"]
+    for file in shown["files"]:
         assert client.get(file["url"]).content.startswith(b"PK")
-    assert client.post(f"/api/runs/{run_id}/decisions", json={"decisions": decisions}).status_code == 409
+    assert client.post(f"{url}/decisions", json={"decisions": decisions}).status_code == 409
     assert not list(config.RUN_DIR.glob("*.jsonl")) and list(config.RUN_DIR.glob("practice/*.jsonl"))
+    # Paths on this computer are for the server only.
+    assert not {"folder", "paths", "log", "run_ids"} & shown.keys()
+
+
+def test_practice_researches_are_kept_apart_from_real_ones():
+    create(TestClient(create_app(practice=True)), name="Practice")
+    assert TestClient(create_app(make_review=no_model)).get("/api/researches").json() == []
 
 
 def test_practice_mode_never_answers_about_your_own_files():
     client = TestClient(create_app(practice=True))
-    assert upload(client).status_code == 409
+    assert upload(client, create(client)).status_code == 409
+
+
+# The home page ----------------------------------------------------------------------
+
+
+def test_a_research_is_listed_renamed_and_sorted():
+    client = TestClient(create_app(make_review=no_model))
+    first, second = create(client, name="  Chi  Ho loan "), create(client)
+    assert [r["name"] for r in client.get("/api/researches").json()] == ["Untitled research", "Chi Ho loan"]
+    upload(client, first)
+    assert client.patch(f"/api/researches/{first}", json={"name": "Chi Ho"}).json()["name"] == "Chi Ho"
+    (newest, oldest) = client.get("/api/researches").json()
+    assert (newest["id"], newest["name"], newest["file_count"]) == (first, "Chi Ho", 1)
+    assert (oldest["id"], oldest["status"], oldest["agent"]) == (second, "not_started", "credit")
+
+
+@pytest.mark.parametrize("new", [{"outputs": []}, {"outputs": ["song"]}, {"agent": "startup"}, {"name": "x" * 101}])
+def test_a_research_we_cannot_make_is_refused(new):
+    client = TestClient(create_app(make_review=no_model))
+    assert client.post("/api/researches", json=new).status_code == 422
+    assert client.get("/api/researches").json() == []
+
+
+def test_only_the_chosen_file_is_made_and_the_other_one_later():
+    client = TestClient(create_app(practice=True))
+    research = create(client, outputs=["slides"])
+    client.post(f"/api/researches/{research}/example")
+    start(client, research)
+    answer(client, research, wait_for(client, research, "waiting_for_review", "failed"))
+    assert [f["kind"] for f in wait_for(client, research, "done", "failed")["files"]] == ["slides"]
+
+    later = client.post(f"/api/researches/{research}/files", json={"kind": "memo"}).json()
+    assert [f["kind"] for f in later["files"]] == ["slides", "memo"] and later["outputs"] == ["slides", "memo"]
+    assert all(client.get(file["url"]).content.startswith(b"PK") for file in later["files"])
+    assert client.post(f"/api/researches/{research}/files", json={"kind": "memo"}).status_code == 409
+
+
+# After a restart --------------------------------------------------------------------
+
+
+def test_a_finished_research_opens_after_a_restart(monkeypatch):
+    client = TestClient(create_app(make_review=fake_review))
+    research = example(client)
+    start(client, research)
+    answer(client, research, wait_for(client, research, "waiting_for_review", "failed"))
+    before = wait_for(client, research, "done", "failed")
+
+    asked = []
+    monkeypatch.setattr(
+        CreditReview, "ask", lambda self, question: asked.append(self.sources) or Answered(answer=question)
+    )
+    again = TestClient(create_app(make_review=fake_review))
+    assert again.get(f"/api/researches/{research}").json() == before
+    assert again.get(f"/api/researches/{research}/steps/1").json()
+    assert again.get(before["files"][0]["url"]).status_code == 200
+    assert again.post(f"/api/researches/{research}/questions", json={"question": "When?"}).json()["answer"] == "When?"
+    assert asked[0] and asked[0][0].text  # the pages it had read are still there
+
+
+def test_a_review_goes_on_after_a_restart():
+    client = TestClient(create_app(practice=True))
+    research = example(client)
+    start(client, research)
+    shown = wait_for(client, research, "waiting_for_review", "failed")
+    first = shown["claims"][0]["claim_id"]
+    url = f"/api/researches/{research}/decisions"
+    assert client.put(url, json={"decisions": {first: "rejected", "unknown": "confirmed"}}).status_code == 204
+
+    again = TestClient(create_app(practice=True))
+    shown = again.get(f"/api/researches/{research}").json()
+    assert shown["status"] == "waiting_for_review" and shown["decisions"] == {first: "rejected"}
+    everything = {c["claim_id"]: "confirmed" for c in shown["claims"]} | shown["decisions"]
+    again.post(url, json={"decisions": everything})
+    done = wait_for(again, research, "done", "failed")
+    assert done["error"] is None and len(done["files"]) == 2
+    assert first in done["not_checked"] and len(done["findings"]) > 10
+
+
+def test_a_review_that_was_working_can_be_started_again():
+    client = TestClient(create_app(practice=True))
+    research = example(client)
+    store.Store(practice_file()).change(research, status="running")  # the power went off
+    again = TestClient(create_app(practice=True))
+    shown = again.get(f"/api/researches/{research}").json()
+    assert shown["status"] == "stopped" and "stopped" in shown["error"]
+    assert start(again, research).status_code == 200
+    first = wait_for(again, research, "waiting_for_review", "failed")
+    assert first["error"] is None and len({step["text"] for step in first["activity"]}) > 5
+
+
+def test_a_problem_while_writing_keeps_the_answers(monkeypatch):
+    client = TestClient(create_app(practice=True))
+    research = example(client)
+    start(client, research)
+    shown = wait_for(client, research, "waiting_for_review", "failed")
+
+    def broken(*_):
+        raise RuntimeError("no connection")
+
+    monkeypatch.setattr("fineprint.agent.graph.write", broken)
+    answer(client, research, shown, "rejected")
+    time.sleep(0.1)
+    stopped = wait_for(client, research, "waiting_for_review", "failed", "done")
+    assert stopped["status"] == "waiting_for_review" and stopped["error"] == "no connection"
+    assert set(stopped["decisions"].values()) == {"rejected"}
+
+
+def test_the_last_answers_count_when_writing_is_done_again(monkeypatch):
+    from fineprint.agent import graph
+
+    write, calls = graph.write, []
+
+    def fails_once(state, llm):
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("no connection")
+        return write(state, llm)
+
+    monkeypatch.setattr(graph, "write", fails_once)
+    client = TestClient(create_app(practice=True))
+    research = example(client)
+    start(client, research)
+    shown = wait_for(client, research, "waiting_for_review", "failed")
+    answer(client, research, shown, "rejected")
+    while client.get(f"/api/researches/{research}").json()["status"] == "writing":
+        time.sleep(0.02)
+    again = TestClient(create_app(practice=True))
+    answer(again, research, shown, "confirmed")
+    done = wait_for(again, research, "done", "failed")
+    assert done["findings"] and not any(note.startswith("removed") for note in done["not_checked"].values())
+
+
+# Deleting ---------------------------------------------------------------------------
+
+
+def practice_file():
+    return config.DB_PATH.with_stem(f"{config.DB_PATH.stem}-practice")
+
+
+def test_deleting_leaves_nothing_behind():
+    client = TestClient(create_app(make_review=fake_review))
+    keep, research = create(client, name="Keep"), create(client, name="Secret Borrower Limited")
+    upload(client, keep, "keep.pdf")
+    upload(client, research, "secret-file.pdf")
+    start(client, research, is_made_up=True)
+    answer(client, research, wait_for(client, research, "waiting_for_review", "failed"))
+    wait_for(client, research, "done", "failed")
+    assert list(config.RUN_DIR.iterdir())
+
+    assert client.delete(f"/api/researches/{research}").status_code == 204
+    assert client.get(f"/api/researches/{research}").status_code == 404
+    assert [p.name for p in config.UPLOAD_DIR.rglob("*.pdf")] == ["keep.pdf"]
+    assert list(config.RUN_DIR.iterdir()) == []
+    with sqlite3.connect(config.DB_PATH) as db:
+        for table in ("checkpoints", "writes", "steps"):
+            assert db.execute(f"SELECT COUNT(*) FROM {table}").fetchone() == (0,)
+    for path in config.DB_PATH.parent.iterdir():
+        assert b"Secret Borrower" not in path.read_bytes() and b"secret-file" not in path.read_bytes()
+    assert [r["name"] for r in client.get("/api/researches").json()] == ["Keep"]
+
+
+def test_deleting_never_touches_the_example_company():
+    client = TestClient(create_app(make_review=no_model))
+    before = sorted(p.name for p in sample.PACKAGE.iterdir())
+    assert client.delete(f"/api/researches/{example(client)}").status_code == 204
+    assert sorted(p.name for p in sample.PACKAGE.iterdir()) == before
+
+
+def test_the_database_is_only_for_this_user():
+    TestClient(create_app(make_review=no_model))
+    assert config.DB_PATH.stat().st_mode & 0o077 == 0
+
+
+# Files ------------------------------------------------------------------------------
 
 
 def test_files_are_kept_apart_and_can_be_opened():
     client = TestClient(create_app(make_review=no_model))
-    first = upload(client).json()
-    second = upload(client, "accounts.pdf").json()
-    assert [d["name"] for d in first["documents"]] == ["loan.pdf"]
-    assert [d["name"] for d in second["documents"]] == ["accounts.pdf"]
-    more = upload(client, "notes.txt", b"hello", case_id=first["case_id"]).json()
+    first, second = create(client), create(client)
+    assert [d["name"] for d in upload(client, first).json()["documents"]] == ["loan.pdf"]
+    assert [d["name"] for d in upload(client, second, "accounts.pdf").json()["documents"]] == ["accounts.pdf"]
+    more = upload(client, first, "notes.txt", b"hello").json()
     assert [d["name"] for d in more["documents"]] == ["loan.pdf", "notes.txt"]
 
-    url = f"/api/cases/{first['case_id']}/documents"
+    url = f"/api/researches/{first}/documents"
     assert client.get(f"{url}/loan.pdf").content == PDF
     assert client.get(f"{url}/accounts.pdf").status_code == 404
     assert client.get(f"{url}/..%2F..%2Fsecret.pdf").status_code == 404
@@ -107,70 +314,121 @@ def test_files_are_kept_apart_and_can_be_opened():
 @pytest.mark.parametrize("name", ["../../evil.pdf", "C:\\temp\\evil.pdf", "..evil.pdf"])
 def test_an_upload_stays_in_its_folder(name):
     base = config.UPLOAD_DIR
-    case = upload(TestClient(create_app(make_review=no_model)), name).json()
-    assert [d["name"] for d in case["documents"]] == ["evil.pdf"]
+    client = TestClient(create_app(make_review=no_model))
+    assert [d["name"] for d in upload(client, create(client), name).json()["documents"]] == ["evil.pdf"]
     (saved,) = base.rglob("*.pdf")
     assert saved.parent.parent == base
 
 
 def test_files_we_cannot_read_are_refused():
     client = TestClient(create_app(make_review=no_model))
-    answer = upload(client, "page.html", b"<script>")
-    assert answer.status_code == 400 and "cannot be read" in answer.json()["detail"]
+    refused = upload(client, create(client), "page.html", b"<script>")
+    assert refused.status_code == 400 and "cannot be read" in refused.json()["detail"]
+
+
+def test_one_file_can_be_removed_before_the_start():
+    client = TestClient(create_app(make_review=no_model))
+    research, other = create(client), create(client)
+    for name in ("loan.pdf", "wrong file 100%.pdf"):
+        upload(client, research, name)
+    upload(client, other)
+    url = f"/api/researches/{research}/documents"
+    assert [d["name"] for d in client.delete(f"{url}/wrong%20file%20100%25.pdf").json()["documents"]] == ["loan.pdf"]
+    assert client.delete(f"{url}/wrong%20file%20100%25.pdf").status_code == 404
+    assert client.delete(f"{url}/..%2F..%2Fsecret.pdf").status_code == 404
+    assert client.delete(f"{url}/loan.pdf").json()["documents"] == []
+    assert [p.name for p in config.UPLOAD_DIR.rglob("*.pdf")] == ["loan.pdf"]  # of the other research
+    assert upload(client, research).status_code == 200  # and it can be added again
+
+
+def test_a_file_in_use_and_the_example_cannot_be_removed():
+    client = TestClient(create_app(make_review=fake_review))
+    research, sample_research = create(client), example(client)
+    refused = client.delete(f"/api/researches/{sample_research}/documents/loan_application.pdf")
+    assert refused.status_code == 409 and (sample.PACKAGE / "loan_application.pdf").is_file()
+
+    upload(client, research)
+    start(client, research, is_made_up=True)
+    shown = wait_for(client, research, "waiting_for_review", "failed")
+    url = f"/api/researches/{research}/documents/loan.pdf"
+    assert client.delete(url).status_code == 409
+    answer(client, research, shown)
+    wait_for(client, research, "done", "failed")
+    assert client.delete(url).status_code == 409
+    assert client.get(url).content == PDF
+
+
+def test_files_cannot_change_after_the_start():
+    client = TestClient(create_app(make_review=fake_review))
+    research = create(client)
+    assert start(client, research, is_made_up=True).status_code == 400  # no files yet
+    upload(client, research)
+    start(client, research, is_made_up=True)
+    wait_for(client, research, "waiting_for_review")
+    assert upload(client, research, "late.pdf").status_code == 409
+    assert start(client, research, is_made_up=True).status_code == 409
+
+
+# The review -------------------------------------------------------------------------
 
 
 def test_real_borrower_files_are_not_sent_to_an_online_model(monkeypatch):
     client = TestClient(create_app(make_review=no_model))
-    case_id = upload(client).json()["case_id"]
-    refused = client.post("/api/runs", json={"case_id": case_id})
+    research = create(client)
+    upload(client, research)
+    refused = start(client, research)
     assert refused.status_code == 400 and "made-up" in refused.json()["detail"]
     # A model on this computer sends nothing away, so there is nothing to confirm.
     monkeypatch.setattr(config, "LLM_PROVIDER", "ollama")
-    assert client.post("/api/runs", json={"case_id": case_id}).status_code == 200
+    assert start(client, research).status_code == 200
 
 
 def test_a_problem_is_shown_and_the_next_review_still_works():
     base = config.UPLOAD_DIR
     client = TestClient(create_app(make_review=no_model))
-    case = client.post("/api/cases/example").json()
-    run_id = client.post("/api/runs", json={"case_id": case["case_id"]}).json()["run_id"]
-    assert "never start a real model" in wait_for(client, run_id, "failed")["error"]
-    assert client.post("/api/cases/example").status_code == 200
+    research = example(client)
+    start(client, research)
+    assert "never start a real model" in wait_for(client, research, "failed")["error"]
+    example(client)
     assert config.UPLOAD_DIR == base
 
 
 def test_only_one_review_works_at_a_time():
     go_on = threading.Event()
 
-    def slow_review():
+    def slow_review(**saved):
         go_on.wait(10)
-        return CreditReview(make_llm(), FAKE_TOOLS)
+        return fake_review(**saved)
 
     client = TestClient(create_app(make_review=slow_review))
-    case = client.post("/api/cases/example").json()
-    run_id = client.post("/api/runs", json={"case_id": case["case_id"]}).json()["run_id"]
-    assert client.post("/api/runs", json={"case_id": case["case_id"]}).status_code == 409
-    assert upload(client).status_code == 409
+    research, other = example(client), example(client)
+    empty = create(client)
+    start(client, research)
+    assert start(client, other).status_code == 409
+    assert client.get(f"/api/researches/{other}").json()["status"] == "not_started"
+    assert upload(client, empty).status_code == 409
+    assert client.delete(f"/api/researches/{research}").status_code == 409
     assert not list(config.UPLOAD_DIR.rglob("loan.pdf"))
     go_on.set()
-    wait_for(client, run_id, "waiting_for_review")
-    assert upload(client).status_code == 200  # waiting for a person does not block others
+    wait_for(client, research, "waiting_for_review")
+    assert upload(client, empty).status_code == 200  # waiting for a person does not block others
 
 
 def test_questions_are_answered_when_the_review_is_done(monkeypatch):
     monkeypatch.setattr(CreditReview, "ask", lambda self, question: Answered(answer=f"About: {question}"))
-    client = TestClient(create_app(make_review=lambda: CreditReview(make_llm(), FAKE_TOOLS)))
-    case = client.post("/api/cases/example").json()
-    run_id = client.post("/api/runs", json={"case_id": case["case_id"]}).json()["run_id"]
-    run = wait_for(client, run_id, "waiting_for_review", "failed")
-    question = {"question": "When are the loans due?"}
-    assert client.post(f"/api/runs/{run_id}/questions", json=question).status_code == 409
-    client.post(f"/api/runs/{run_id}/decisions", json={"decisions": {c["claim_id"]: "confirmed" for c in run["claims"]}})
-    assert wait_for(client, run_id, "done", "failed")["files"]
-    assert client.post(f"/api/runs/{run_id}/questions", json=question).json()["answer"] == "About: When are the loans due?"
+    client = TestClient(create_app(make_review=fake_review))
+    research = example(client)
+    start(client, research)
+    shown = wait_for(client, research, "waiting_for_review", "failed")
+    url, question = f"/api/researches/{research}/questions", {"question": "When are the loans due?"}
+    assert client.post(url, json=question).status_code == 409
+    answer(client, research, shown)
+    assert wait_for(client, research, "done", "failed")["files"]
+    assert client.post(url, json=question).json()["answer"] == "About: When are the loans due?"
 
 
-def test_a_forgotten_run_and_a_strange_host_are_refused():
+def test_an_unknown_research_and_a_strange_host_are_refused():
     client = TestClient(create_app(make_review=no_model))
-    assert client.get("/api/runs/unknown").status_code == 404
+    assert client.get("/api/researches/unknown").status_code == 404
+    assert client.delete("/api/researches/unknown").status_code == 404
     assert client.get("/api/settings", headers={"host": "evil.example"}).status_code == 400

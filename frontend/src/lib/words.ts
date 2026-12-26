@@ -16,3 +16,8 @@ export const STATUS_WORDS: Record<Status, string> = {
 export function count(number: number, word: string): string {
   return `${number} ${word}${number === 1 ? '' : 's'}`
 }
+
+/** "26 Dec 2026", in the time zone of the reader. */
+export function shortDate(iso: string): string {
+  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+}

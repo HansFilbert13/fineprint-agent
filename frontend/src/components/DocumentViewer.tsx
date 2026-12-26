@@ -5,16 +5,17 @@ import { findQuote, pageNumber, type Part } from '@/lib/highlight'
 import { Document, Page } from '@/lib/pdf'
 import type { Citation } from '@/lib/types'
 import FileIcon from './FileIcon'
+import WordSource from './WordSource'
 
 type Props = {
-  caseId: string
+  researchId: string
   citation: Citation
   pages: number
   onClose: () => void
 }
 
 /** Shows the cited page with the quote marked. */
-export default function DocumentViewer({ caseId, citation, pages, onClose }: Props) {
+export default function DocumentViewer({ researchId, citation, pages, onClose }: Props) {
   const citedPage = pageNumber(citation.locator) ?? 1
   const [page, setPage] = useState(citedPage)
   const [pieces, setPieces] = useState<string[]>([])
@@ -34,7 +35,9 @@ export default function DocumentViewer({ caseId, citation, pages, onClose }: Pro
     () => (isCitedPage ? findQuote(pieces, citation.quote) : new Map<number, Part>()),
     [pieces, citation.quote, isCitedPage],
   )
+  const url = api.documentUrl(researchId, citation.source_id)
   const isPdf = citation.source_id.toLowerCase().endsWith('.pdf')
+  const isWord = citation.source_id.toLowerCase().endsWith('.docx')
 
   /** Scroll to the quote once, so the page does not jump back while someone reads on. */
   function showQuote() {
@@ -71,10 +74,11 @@ export default function DocumentViewer({ caseId, citation, pages, onClose }: Pro
         </a>
       )}
       {citation.kind === 'upload' && !isPdf && (
-        <a href={api.documentUrl(caseId, citation.source_id)} download>
-          Download the file to see the full text
+        <a href={url} download>
+          {isWord ? 'Download' : 'Download the file to see the full text'}
         </a>
       )}
+      {citation.kind === 'upload' && isWord && <WordSource url={url} quote={citation.quote} />}
 
       {citation.kind === 'upload' && isPdf && (
         <>
@@ -95,7 +99,7 @@ export default function DocumentViewer({ caseId, citation, pages, onClose }: Pro
           <div className="paper" ref={frame}>
             {width > 0 && (
               <Document
-                file={api.documentUrl(caseId, citation.source_id)}
+                file={url}
                 loading={<p className="hint">Opening the document…</p>}
                 error={<p className="hint">This file could not be opened.</p>}
               >

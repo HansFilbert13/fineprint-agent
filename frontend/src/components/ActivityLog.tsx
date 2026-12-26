@@ -4,12 +4,12 @@ import type { Step, StepPart } from '@/lib/types'
 import { count } from '@/lib/words'
 
 type Props = {
-  runId: string
+  researchId: string
   steps: Step[]
 }
 
 /** Everything the agent did, newest last. Closed it is one line. Each step opens to show what was sent. */
-export default function ActivityLog({ runId, steps }: Props) {
+export default function ActivityLog({ researchId, steps }: Props) {
   const box = useRef<HTMLOListElement>(null)
   const isAtEnd = useRef(true)
   const failed = steps.filter((step) => step.failed).length
@@ -36,7 +36,7 @@ export default function ActivityLog({ runId, steps }: Props) {
       >
         {steps.map((step, index) => (
           <li key={index}>
-            <StepRow runId={runId} step={step} number={index + 1} />
+            <StepRow researchId={researchId} step={step} number={index + 1} />
           </li>
         ))}
       </ol>
@@ -44,7 +44,7 @@ export default function ActivityLog({ runId, steps }: Props) {
   )
 }
 
-function StepRow({ runId, step, number }: { runId: string; step: Step; number: number }) {
+function StepRow({ researchId, step, number }: { researchId: string; step: Step; number: number }) {
   const [parts, setParts] = useState<StepPart[] | null>(null)
   const [problem, setProblem] = useState('')
 
@@ -53,7 +53,7 @@ function StepRow({ runId, step, number }: { runId: string; step: Step; number: n
     if (parts) return
     setProblem('')
     try {
-      setParts(await api.getStep(runId, number))
+      setParts(await api.getStep(researchId, number))
     } catch (error) {
       setProblem(error instanceof Error ? error.message : 'The details could not be loaded.')
     }

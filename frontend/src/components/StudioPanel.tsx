@@ -1,4 +1,5 @@
-import type { OutputFile, Run } from '@/lib/types'
+import { useState } from 'react'
+import type { OutputFile, OutputKind, Research } from '@/lib/types'
 import OutputViewer from './OutputViewer'
 
 const ABOUT = {
@@ -8,15 +9,27 @@ const ABOUT = {
 }
 
 type Props = {
-  run: Run | null
+  research: Research
   output: OutputFile | null // the file that is open
   onView: (output: OutputFile | null) => void
+  onMake: (kind: OutputKind) => Promise<void>
 }
 
+const MAKE: Record<OutputKind, string> = { memo: 'Make the memo', slides: 'Make the slides' }
+
 /** The right panel: files to view or take away, and ratios nobody judges. */
-export default function StudioPanel({ run, output, onView }: Props) {
-  const files = run?.files ?? []
-  const measures = Object.entries(run?.measures ?? {})
+export default function StudioPanel({ research, output, onView, onMake }: Props) {
+  const [making, setMaking] = useState<OutputKind | null>(null)
+  const { files, outputs } = research
+  const measures = Object.entries(research.measures)
+  const missing = (['memo', 'slides'] as const).filter((kind) => !files.some((file) => file.kind === kind))
+  const wanted = outputs.length === 2 ? 'memo and slides appear' : `${outputs[0]} ${outputs[0] === 'memo' ? 'appears' : 'appear'}`
+
+  async function make(kind: OutputKind) {
+    setMaking(kind)
+    await onMake(kind)
+    setMaking(null)
+  }
 
   if (output) {
     return (
@@ -29,7 +42,7 @@ export default function StudioPanel({ run, output, onView }: Props) {
   return (
     <section className="panel" aria-labelledby="studio">
       <h2 id="studio">Studio</h2>
-      {files.length === 0 && <p className="hint">The memo and slides appear here when the review is done.</p>}
+      {files.length === 0 && <p className="hint">The {wanted} here when the review is done.</p>}
       {files.map((file) => (
         <div className="output" key={file.url}>
           <h3>{file.name}</h3>
@@ -44,6 +57,12 @@ export default function StudioPanel({ run, output, onView }: Props) {
           </div>
         </div>
       ))}
+      {research.status === 'done' &&
+        missing.map((kind) => (
+          <button key={kind} className="quiet make" disabled={making !== null} onClick={() => make(kind)}>
+            {making === kind ? 'Making it…' : MAKE[kind]}
+          </button>
+        ))}
 
       {measures.length > 0 && (
         <>

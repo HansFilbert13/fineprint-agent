@@ -12,3 +12,5 @@ backend/data/snapshots/*
 !backend/data/uploads/.gitkeep
 !backend/data/snapshots/.gitkeep
 backend/data/runs/
+backend/data/*.db
+backend/data/*.db-*

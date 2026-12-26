@@ -1,0 +1,214 @@
+"""Keeps every research in one SQLite file, so a restart forgets nothing. AREA 1.
+
+The file is data/fineprint.db, on this computer only. It is not encrypted, and it holds
+text from the uploaded files, so it must never be committed.
+
+researches   one row each: name, agent, status, and the rest as JSON in "details"
+steps        one row for each line of the log
+checkpoints, writes   made by LangGraph: the state of the agent, so a paused run can go on
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Literal
+from uuid import uuid4
+
+from langgraph.checkpoint.sqlite import SqliteSaver
+from pydantic import BaseModel, Field, TypeAdapter
+
+from fineprint.agent.graph import SERDE
+from fineprint.agent.state import Claim, Decision
+from fineprint.api.activity import Part, Step
+from fineprint.contract import DocumentInfo, Finding
+
+Agent = Literal["credit"]  # add the next agent here, and to frontend/src/lib/agents.ts
+OutputKind = Literal["memo", "slides"]
+Status = Literal["not_started", "running", "waiting_for_review", "writing", "done", "failed", "stopped"]
+WORKING = ("running", "writing")
+
+STOPPED = "The server was stopped while the agent was working. Start the review again."
+_PARTS = TypeAdapter(list[Part])
+
+
+class OutputFile(BaseModel):
+    kind: Literal["memo", "slides", "report"]
+    name: str
+    file_name: str
+    url: str
+
+
+class Summary(BaseModel):
+    """One card on the home page."""
+
+    id: str
+    name: str
+    agent: Agent = "credit"
+    status: Status = "not_started"
+    created_at: datetime
+    updated_at: datetime
+    file_count: int = 0
+    finding_count: int = 0
+
+
+class Research(BaseModel):
+    """Everything the page of one research shows, except the log."""
+
+    id: str
+    name: str
+    agent: Agent = "credit"
+    status: Status = "not_started"
+    created_at: datetime
+    updated_at: datetime
+    outputs: list[OutputKind] = Field(description="The files the user wants")
+    is_example: bool = False
+    documents: list[DocumentInfo] = Field(default_factory=list)
+    ignored: dict[str, str] = Field(default_factory=dict, description="Files that will not be read, and why")
+    claims: list[Claim] = Field(default_factory=list)
+    decisions: dict[str, Decision] = Field(default_factory=dict, description="Saved after each answer")
+    findings: list[Finding] = Field(default_factory=list)
+    passed: dict[str, str] = Field(default_factory=dict)
+    not_checked: dict[str, str] = Field(default_factory=dict)
+    measures: dict[str, str] = Field(default_factory=dict)
+    files: list[OutputFile] = Field(default_factory=list)
+    error: str | None = None
+
+
+class Record(Research):
+    """A research with what only the server needs."""
+
+    folder: Path | None = Field(default=None, description="Where its uploaded files are")
+    run_ids: list[str] = Field(default_factory=list, description="Newest last. More than one if it was started again")
+    log: Path | None = None
+    paths: list[Path] = Field(default_factory=list, description="The memo and slides, in the order of files")
+
+
+_COLUMNS = ("id", "name", "agent", "status", "created_at", "updated_at")
+
+
+class Store:
+    def __init__(self, path: Path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch(mode=0o600)  # other users of this computer cannot read it
+        self.path = path
+        self._lock = threading.RLock()
+        self._db = self._connect()
+        self.saver = SqliteSaver(self._connect(), serde=SERDE)
+        self.saver.setup()
+        with self._lock, self._db:
+            self._db.execute(
+                "CREATE TABLE IF NOT EXISTS researches (id TEXT PRIMARY KEY, name TEXT NOT NULL, agent TEXT NOT NULL,"
+                " status TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, details TEXT NOT NULL)"
+            )
+            self._db.execute(
+                "CREATE TABLE IF NOT EXISTS steps (research_id TEXT NOT NULL, number INTEGER NOT NULL,"
+                " step TEXT NOT NULL, parts TEXT NOT NULL, PRIMARY KEY (research_id, number))"
+            )
+        self._after_a_stop()
+
+    def _connect(self) -> sqlite3.Connection:
+        # Each connection is used by many threads, one at a time.
+        db = sqlite3.connect(self.path, check_same_thread=False, timeout=30)
+        db.execute("PRAGMA secure_delete = ON")  # deleted text is overwritten, not only hidden
+        return db
+
+    def _after_a_stop(self) -> None:
+        """Nothing can be working when the server has just started."""
+        for summary in self.summaries():
+            if summary.status == "running":
+                self.change(summary.id, status="stopped", error=STOPPED)
+            elif summary.status == "writing":  # the answers are saved, so only the writing is done again
+                self.change(summary.id, status="waiting_for_review")
+
+    # Researches -------------------------------------------------------------------
+
+    def create(self, name: str, agent: Agent, outputs: list[OutputKind]) -> Record:
+        now = datetime.now(timezone.utc)
+        record = Record(id=uuid4().hex, name=name, agent=agent, outputs=outputs, created_at=now, updated_at=now)
+        self.add(record)
+        return record
+
+    def add(self, record: Record) -> None:
+        with self._lock, self._db:
+            self._db.execute("INSERT INTO researches VALUES (?, ?, ?, ?, ?, ?, ?)", self._row(record))
+
+    def summaries(self) -> list[Summary]:
+        """Newest change first."""
+        with self._lock:
+            rows = self._db.execute(
+                f"SELECT {', '.join(_COLUMNS)}, json_array_length(details, '$.documents'),"
+                " json_array_length(details, '$.findings') FROM researches ORDER BY updated_at DESC"
+            ).fetchall()
+        names = (*_COLUMNS, "file_count", "finding_count")
+        return [Summary.model_validate(dict(zip(names, row))) for row in rows]
+
+    def get(self, research_id: str) -> Record | None:
+        with self._lock:
+            row = self._db.execute(
+                f"SELECT {', '.join(_COLUMNS)}, details FROM researches WHERE id = ?", (research_id,)
+            ).fetchone()
+        return Record.model_validate(json.loads(row[-1]) | dict(zip(_COLUMNS, row))) if row else None
+
+    def change(self, research_id: str, **changes: Any) -> Record:
+        """Save new values for some fields. KeyError if it was deleted."""
+        with self._lock:
+            record = self.get(research_id)
+            if record is None:
+                raise KeyError(research_id)
+            record = record.model_copy(update={"updated_at": datetime.now(timezone.utc)} | changes)
+            with self._db:
+                self._db.execute(
+                    "UPDATE researches SET id=?, name=?, agent=?, status=?, created_at=?, updated_at=?, details=?"
+                    " WHERE id=?", (*self._row(record), research_id),
+                )
+        return record
+
+    def delete(self, research_id: str) -> None:
+        """Forget the research, its log and the saved state of the agent. The caller deletes the files."""
+        record = self.get(research_id)
+        if record is None:
+            return
+        for run_id in record.run_ids:
+            self.saver.delete_thread(run_id)
+        with self._lock:
+            with self._db:
+                self._db.execute("DELETE FROM steps WHERE research_id = ?", (research_id,))
+                self._db.execute("DELETE FROM researches WHERE id = ?", (research_id,))
+            # New rows go to a second file first, so clear that one too.
+            self._db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+
+    @staticmethod
+    def _row(record: Record) -> tuple:
+        details = record.model_dump_json(exclude=set(_COLUMNS))
+        dates = record.created_at.isoformat(), record.updated_at.isoformat()
+        return record.id, record.name, record.agent, record.status, *dates, details
+
+    # The log ----------------------------------------------------------------------
+
+    def add_step(self, research_id: str, step: Step, parts: list[Part]) -> None:
+        with self._lock, self._db:
+            self._db.execute(
+                "INSERT INTO steps SELECT ?, COALESCE(MAX(number), 0) + 1, ?, ? FROM steps WHERE research_id = ?",
+                (research_id, step.model_dump_json(), _PARTS.dump_json(parts).decode(), research_id),
+            )
+
+    def steps(self, research_id: str) -> list[Step]:
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT step FROM steps WHERE research_id = ? ORDER BY number", (research_id,)
+            ).fetchall()
+        return [Step.model_validate_json(row[0]) for row in rows]
+
+    def parts(self, research_id: str, number: int) -> list[Part] | None:
+        with self._lock:
+            row = self._db.execute(
+                "SELECT parts FROM steps WHERE research_id = ? AND number = ?", (research_id, number)
+            ).fetchone()
+        return _PARTS.validate_json(row[0]) if row else None
+
+    def clear_steps(self, research_id: str) -> None:
+        with self._lock, self._db:
+            self._db.execute("DELETE FROM steps WHERE research_id = ?", (research_id,))

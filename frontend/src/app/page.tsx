@@ -1,5 +1,5 @@
-import Workspace from '@/components/Workspace'
+import Home from '@/components/Home'
 
 export default function Page() {
-  return <Workspace />
+  return <Home />
 }

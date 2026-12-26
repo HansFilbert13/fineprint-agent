@@ -10,12 +10,12 @@ type Asked = {
 }
 
 type Props = {
-  runId: string
+  researchId: string
   citation: Citation | null
   onOpen: (citation: Citation) => void
 }
 
-export default function QuestionBox({ runId, citation, onOpen }: Props) {
+export default function QuestionBox({ researchId, citation, onOpen }: Props) {
   const [text, setText] = useState('')
   const [asked, setAsked] = useState<Asked | null>(null)
   const isWaiting = asked !== null && !asked.answer && !asked.problem
@@ -27,7 +27,7 @@ export default function QuestionBox({ runId, citation, onOpen }: Props) {
     setText('')
     setAsked({ question, answer: null, problem: '' })
     try {
-      setAsked({ question, answer: await api.ask(runId, question), problem: '' })
+      setAsked({ question, answer: await api.ask(researchId, question), problem: '' })
     } catch (error) {
       setAsked({ question, answer: null, problem: error instanceof Error ? error.message : 'It could not be answered.' })
     }
