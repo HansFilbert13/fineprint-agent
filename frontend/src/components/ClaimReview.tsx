@@ -105,7 +105,9 @@ export default function ClaimReview({ claims, citation, onDecide, onOpen }: Prop
             <strong>{VERDICTS[claim.skeptic_verdict]}.</strong> {claim.skeptic_note}
           </p>
         ) : (
-          <p>Code worked this out from the printed figures, so the agent did not question it.</p>
+          <p>
+            {claim.skeptic_note || 'Code worked this out from the printed figures, so the agent did not question it.'}
+          </p>
         )}
       </article>
     </>

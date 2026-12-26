@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel
 
-from fineprint.agent.llm import LLM
+from fineprint.agent.llm import LLM, ask_each
 from fineprint.agent.state import Claim, RunState, Verdict
 from fineprint.verify import lower_label
 
@@ -17,6 +17,9 @@ Choose one verdict:
 - partly_supports: the quotes back only part of the claim
 - does_not_support: the quotes do not back the claim
 - conflicts: a quote or another claim disagrees with the claim"""
+
+
+NO_ANSWER = "The second check did not answer for this claim, so read the quotes closely."
 
 
 class Review(BaseModel):
@@ -38,10 +41,20 @@ def build_prompt(claim: Claim, others: list[Claim]) -> str:
 
 def challenge(state: RunState, llm: LLM) -> dict:
     """Ask the Skeptic about each claim. Its doubt can lower the label, never raise it."""
-    reviewed = []
-    for claim in state.claims:
-        others = [c for c in state.claims if c.claim_id != claim.claim_id]
-        review = llm.ask("skeptic", build_prompt(claim, others), Review)
+    prompts = [build_prompt(c, [o for o in state.claims if o.claim_id != c.claim_id]) for c in state.claims]
+    answers = ask_each(llm, "skeptic", prompts, Review)
+    failed = [a for a in answers if isinstance(a, Exception)]
+    if failed and len(failed) == len(answers):
+        raise failed[0]  # the service is down, so do not show a review that nobody checked
+
+    reviewed, not_checked = [], dict(state.not_checked)
+    for claim, review in zip(state.claims, answers):
+        if isinstance(review, Exception):
+            # The claim and its quotes are still good, so a person decides without the second check.
+            not_checked[f"second check of {claim.claim_id}"] = f"the model did not answer, so read the quotes closely: {claim.text}"
+            status = "single_source" if claim.status == "verified" else claim.status
+            reviewed.append(claim.model_copy(update={"skeptic_note": NO_ANSWER, "status": status}))
+            continue
         judged = claim.model_copy(update={"skeptic_verdict": review.verdict, "skeptic_note": review.reason})
         reviewed.append(judged.model_copy(update={"status": lower_label(judged)}))
-    return {"claims": reviewed}
+    return {"claims": reviewed, "not_checked": not_checked}

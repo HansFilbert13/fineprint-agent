@@ -9,7 +9,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from fineprint.agent.llm import LLM
+from fineprint.agent.llm import LLM, ask_each
 from fineprint.agent.state import Claim, RunState
 from fineprint.contract import Finding, FindingType, Rule, Severity
 from fineprint.tools.finance import load_rules
@@ -96,6 +96,17 @@ def name_check(claim: Claim, rules: dict[str, Rule]) -> str:
     return CHECKS.get(claim.check_id or "", "A claim with a number that its pages do not print")
 
 
+def plain_draft(claim: Claim, rules: dict[str, Rule]) -> Draft:
+    """A finding without the LLM's words. choose_type() corrects the type."""
+    return Draft(
+        type="contradiction",
+        check_id=claim.check_id,
+        title=claim.text if not claim.unproven else name_check(claim, rules),
+        explanation="See the quotes for this finding.",
+        follow_up="Please explain this point and send supporting documents.",
+    )
+
+
 FOLLOW_UPS = {
     "current_ratio_low": "How will you pay the bills due within the next 12 months?",
     "gearing_high": "When are your borrowings due, and how will you repay them?",
@@ -148,6 +159,9 @@ def write(state: RunState, llm: LLM) -> dict:
     )
     findings, passed = [], dict(state.passed)
     not_checked = dict(state.not_checked)
+    to_write = [c for c in state.claims if c.human_decision == "confirmed" and not c.rule_id]
+    prompts = [f"{RULES}\n\nChecks and rules:\n{options}\n\n{describe_claim(c)}" for c in to_write]
+    drafts = dict(zip((c.claim_id for c in to_write), ask_each(llm, "writer", prompts, Draft)))
     for claim in state.claims:
         if claim.human_decision != "confirmed":
             if claim.human_decision == "rejected":
@@ -156,9 +170,11 @@ def write(state: RunState, llm: LLM) -> dict:
         if claim.rule_id:
             findings.append(rule_finding(claim, rules[claim.rule_id], state))
             continue
-        shown = describe_claim(claim)
-        prompt = f"{RULES}\n\nChecks and rules:\n{options}\n\n{shown}"
-        draft = llm.ask("writer", prompt, Draft)
+        draft = drafts[claim.claim_id]
+        if isinstance(draft, Exception):
+            # A person confirmed it, so it must stay in the report.
+            draft = plain_draft(claim, rules)
+            not_checked[f"wording of {claim.claim_id}"] = f"the model did not answer, so this finding is the claim itself: {draft.title}"
         finding_type = choose_type(claim, draft, rules)
         if finding_type == "no_issue":
             note = f" (not printed on the quoted pages: {', '.join(claim.unproven)})" if claim.unproven else ""
@@ -168,9 +184,8 @@ def write(state: RunState, llm: LLM) -> dict:
         title, explanation, follow_up = draft.title, draft.explanation, draft.follow_up
         if numbers(f"{title} {explanation} {follow_up}") - allowed_numbers(claim):
             # The LLM used a number that is not in the evidence, so drop its text.
-            title = claim.text if not claim.unproven else name_check(claim, rules)
-            explanation = "See the quotes for this finding."
-            follow_up = "Please explain this point and send supporting documents."
+            plain = plain_draft(claim, rules)
+            title, explanation, follow_up = plain.title, plain.explanation, plain.follow_up
 
         check_id = claim.check_id or draft.check_id
         if check_id not in {*CHECKS, *rules}:

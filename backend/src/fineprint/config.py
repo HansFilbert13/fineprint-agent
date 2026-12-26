@@ -50,3 +50,7 @@ LLM_REASONING = os.getenv("LLM_REASONING", "none")
 # An online service can be busy for a moment. Ollama is not asked again, because
 # a slow answer there would only be slow again.
 LLM_RETRIES = 0 if LLM_PROVIDER == "ollama" else 2
+LLM_TIMEOUT = 300 if LLM_PROVIDER == "ollama" else 120  # seconds for one try
+# How many claims are checked at the same time. A laptop can only do one.
+LLM_PARALLEL = max(1, int(os.getenv("LLM_PARALLEL", "") or (1 if LLM_PROVIDER == "ollama" else 4)))
+
