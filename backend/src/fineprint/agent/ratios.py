@@ -10,6 +10,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from fineprint.agent.balance import sort_rows
 from fineprint.agent.llm import LLM
 from fineprint.agent.loan import Loan, LoanRequest, explain, new_payments, read_loan
 from fineprint.agent.state import Claim, Evidence, RunState, Source
@@ -220,6 +221,32 @@ def find_problems(
     return problems
 
 
+def read_rows(
+    values: dict[str, float], evidence: dict[str, list[Evidence]], problems: dict[str, str], sources: list[Source]
+) -> None:
+    """Fill in current assets and liabilities from the printed rows, if the LLM did not get them right."""
+    for name, (rest, total) in TOTALS.items():
+        if (name in values and name not in problems) or total not in values or len(evidence[total]) != 1:
+            continue
+        quoted = evidence[total][0]
+        place = (quoted.citation.source_id, quoted.citation.locator)
+        for source in sources:
+            if (source.citation.source_id, source.citation.locator) != place:
+                continue
+            if rows := sort_rows(source.text, quoted.citation.quote, values[total]):
+                for figure, found in zip((name, rest), rows):
+                    values.pop(figure, None)
+                    evidence.pop(figure, None)
+                    if found and all(len(row) <= 400 for row, _ in found):
+                        values[figure] = sum(value for _, value in found)
+                        evidence[figure] = [
+                            quoted.model_copy(update={"citation": quoted.citation.model_copy(update={"quote": row})})
+                            for row, _ in found
+                        ]
+                problems.pop(name, None)
+                break
+
+
 def months_printed(months: int, sources: list[Source]) -> bool:
     """Only trust an unusual period if a source really says it."""
     if months == 12:
@@ -257,7 +284,9 @@ def find_figures(
 
     def check(reply: Figures) -> tuple[dict[str, float], dict[str, list[Evidence]], dict[str, str]]:
         values, evidence = check_figures(reply, sources, names)
-        return values, evidence, find_problems(values, evidence)
+        problems = find_problems(values, evidence)
+        read_rows(values, evidence, problems, sources)
+        return values, evidence, problems
 
     reply = llm.ask("accountant", prompt, Figures)
     values, evidence, problems = check(reply)

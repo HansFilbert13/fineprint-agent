@@ -29,6 +29,9 @@ INVENTORY = ("Inventory 41,000 32,000", 41000)
 RECEIVABLES = ("Trade receivables 47,000 36,000", 47000)
 PAYABLES = ("Trade payables 100,000 24,000", 100000)
 LIABILITIES = figure("current_liabilities", PAYABLES)
+# Code cannot tell if these are current, so only the LLM can sort them.
+UNKNOWN = [source(text=PAGE.replace("Trade receivables", "Other items"))]
+OTHER_ITEMS = ("Other items 47,000 36,000", 47000)
 TOTAL_ASSETS = figure("total_assets", ("Total assets 88,000 68,000", 88000))
 
 
@@ -108,11 +111,11 @@ def test_a_failed_reply_does_not_stop_the_run():
 
 def test_a_missed_row_is_noticed_and_asked_again():
     missed = figure("current_assets", INVENTORY)
-    complete = figure("current_assets", INVENTORY, RECEIVABLES)
-    fixed = run(missed, LIABILITIES, TOTAL_ASSETS, second=[complete, LIABILITIES, TOTAL_ASSETS])
+    complete = figure("current_assets", INVENTORY, OTHER_ITEMS)
+    fixed = run(missed, LIABILITIES, TOTAL_ASSETS, sources=UNKNOWN, second=[complete, LIABILITIES, TOTAL_ASSETS])
     assert "current assets 88,000" in fixed["claims"][0].text
 
-    still_wrong = run(missed, LIABILITIES, TOTAL_ASSETS, second=[missed, LIABILITIES, TOTAL_ASSETS])
+    still_wrong = run(missed, LIABILITIES, TOTAL_ASSETS, sources=UNKNOWN, second=[missed, LIABILITIES, TOTAL_ASSETS])
     assert still_wrong["claims"] == []
     assert "a row is missing or wrong" in still_wrong["not_checked"]["current_ratio_low"]
 
@@ -202,7 +205,7 @@ def test_a_shorter_second_answer_never_loses_a_good_figure():
 
 
 def test_a_figure_that_is_really_not_there_is_listed_as_not_checked():
-    result = run(LIABILITIES, TOTAL_ASSETS, second=[])
+    result = run(LIABILITIES, TOTAL_ASSETS, sources=UNKNOWN, second=[])
     assert result["not_checked"]["current_ratio_low"] == "missing: current_assets"
 
 
