@@ -73,7 +73,10 @@ A run from before the database can be added with `python scripts/import_run.py d
 ```bash
 python scripts/make_outputs.py            # make them again from the newest finished run, without a model
 python scripts/make_outputs.py --sample   # see the layout, with prepared answers
+python scripts/make_outputs.py --design redline   # in another design, or --design all
 ```
+
+There are six designs with the same content: `swiss-grid`, `data-desk`, `redline`, `night-desk`, `front-page` and `house-style` (the default). On the website you choose one when you start a research, and you can change it in the Studio panel when the review is done. To add one, see `backend/src/fineprint/outputs/designs/__init__.py`.
 
 A file marked SAMPLE is not a result of the agent. Never show it as one.
 

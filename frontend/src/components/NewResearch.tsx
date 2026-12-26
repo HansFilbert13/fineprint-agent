@@ -2,7 +2,9 @@ import { useRouter } from 'next/navigation'
 import { useState, type FormEvent } from 'react'
 import { AGENTS } from '@/lib/agents'
 import { api, message } from '@/lib/api'
+import { DEFAULT_DESIGN } from '@/lib/designs'
 import type { Agent, OutputKind } from '@/lib/types'
+import DesignPicker from './DesignPicker'
 import Window from './Window'
 
 const OUTPUTS: { kind: OutputKind; name: string }[] = [
@@ -16,6 +18,7 @@ export default function NewResearch({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState('')
   const [agent, setAgent] = useState<Agent>('credit')
   const [outputs, setOutputs] = useState<OutputKind[]>(['memo', 'slides'])
+  const [design, setDesign] = useState(DEFAULT_DESIGN)
   const [isCreating, setIsCreating] = useState(false)
   const [problem, setProblem] = useState('')
 
@@ -29,7 +32,7 @@ export default function NewResearch({ onClose }: { onClose: () => void }) {
     if (!outputs.length) return setProblem('Choose at least one output.')
     setIsCreating(true)
     try {
-      const research = await api.createResearch({ name, agent, outputs })
+      const research = await api.createResearch({ name, agent, outputs, design })
       router.push(`/research/${research.id}`)
     } catch (error) {
       setProblem(message(error))
@@ -86,6 +89,8 @@ export default function NewResearch({ onClose }: { onClose: () => void }) {
             ))}
           </div>
         </fieldset>
+
+        <DesignPicker chosen={design} onChoose={setDesign} note="You can change it later." />
 
         <p id="new-problem" className="problem" aria-live="polite">
           {problem}

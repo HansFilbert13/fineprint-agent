@@ -1,5 +1,6 @@
 """Tests for the case, the memo and the slides. No model and no internet."""
 import json
+import re
 import zipfile
 
 import pytest
@@ -17,9 +18,13 @@ from fineprint.outputs.case import (  # noqa: E402
     Case, Claimed, FileRead, HumanReview, KeyFigure, _read_table, check_name, find_key_figures, name_rules,
     shorten, split_result, to_number,
 )
-from fineprint.outputs.memo import _joined, build_memo  # noqa: E402
+from fineprint.outputs.designs import DEFAULT_DESIGN, DESIGNS  # noqa: E402
+from fineprint.outputs.memo import build_memo  # noqa: E402
+from fineprint.outputs.memo_kit import joined  # noqa: E402
 from fineprint.outputs.sample import PACKAGE, sample_run  # noqa: E402
-from fineprint.outputs.slides import ROWS, build_slides  # noqa: E402
+from fineprint.outputs.slides import build_slides  # noqa: E402
+from fineprint.outputs.story import Story, last_sentence, place, signed, split_marked  # noqa: E402
+from fineprint.outputs.widths import count_lines, fit_size, text_width  # noqa: E402
 from fineprint.tools.documents import get_page  # noqa: E402
 from fineprint.verify import quote_in_text  # noqa: E402
 
@@ -47,19 +52,29 @@ def finding(**changes):
     return Finding(**{**values, **changes})
 
 
-def memo_text(case, folder):
-    d = docx.Document(build_memo(case, folder=folder))
-    cells = [c.text for t in d.tables for row in t.rows for c in row.cells]
-    return "\n".join([p.text for p in d.paragraphs] + cells)
+def words_in(element):
+    """The text of every paragraph, also in tables inside tables."""
+    lines = []
+    for paragraph in element.iter():
+        if paragraph.tag.endswith("}p"):
+            lines.append("".join(t.text or "" for t in paragraph.iter() if t.tag.endswith("}t")))
+    return "\n".join(lines)
 
 
-def slide_texts(case, folder):
-    pages = []
-    for slide in pptx.Presentation(build_slides(case, folder=folder)).slides:
-        words = [s.text_frame.text for s in slide.shapes if s.has_text_frame]
-        words += [c.text for s in slide.shapes if s.has_table for r in s.table.rows for c in r.cells]
-        pages.append("\n".join(words))
-    return pages
+def memo_text(case, folder, design=DEFAULT_DESIGN):
+    d = docx.Document(build_memo(case, design, folder))
+    section = d.sections[0]
+    parts = [d.element.body, section.header._element, section.footer._element]
+    if section.different_first_page_header_footer:
+        parts += [section.first_page_header._element, section.first_page_footer._element]
+    return "\n".join(map(words_in, parts))
+
+
+def slide_texts(case, folder, design=DEFAULT_DESIGN):
+    return [words_in(slide._element) for slide in pptx.Presentation(build_slides(case, design, folder)).slides]
+
+
+every_design = pytest.mark.parametrize("design", DESIGNS)
 
 
 # The case, read from the log -------------------------------------------------
@@ -209,7 +224,7 @@ def test_rules_are_named_and_not_shown_as_ids():
 
 
 def test_joined_numbers():
-    assert _joined([1, 2, 5, 6, 7, 9]) == "1, 2, 5 to 7, 9"
+    assert joined([1, 2, 5, 6, 7, 9]) == "1, 2, 5 to 7, 9"
 
 
 @pytest.mark.parametrize("text, limit, expected", [
@@ -224,54 +239,95 @@ def test_shorten_never_cuts_a_figure(text, limit, expected):
 # The files ----------------------------------------------------------------------
 
 
-def test_memo_holds_every_finding_quote_and_question(sample, tmp_path):
-    text = memo_text(sample, tmp_path)
+@every_design
+def test_memo_holds_every_finding_quote_and_question(sample, tmp_path, design):
+    text = memo_text(sample, tmp_path, design)
     for number, f in sample.numbered(calculated=False):
-        assert f"{number}. {f.title}" in text and f.explanation in text
+        assert any(line.split()[:1] == [str(number)] and f.title in line for line in text.split("\n")) or design == "front-page"
+        assert f.title in text and f.explanation in text
     for f in sample.findings:
         assert f.title in text and f.follow_up in text and all(f"“{c.quote}”" in text for c in f.citations)
-    for words in ("A term loan of HK$30,000 thousand", "Low interest cover", "below 1.5", "Damodaran", "Quick ratio",
-                  "Web search was off", "warns shareholders", "does not recommend whether to lend", "best lending rate"):
+    for figure in sample.key_figures:
+        assert figure.label in text and figure.current in text and figure.prior in text
+    for words in ("erm loan of HK$30,000 thousand", "Low interest cover", "below 1.5", "Damodaran", "Quick ratio",
+                  "eb search was off", "warns shareholders", "does not recommend whether to lend", "best lending rate",
+                  "Sources disagree", "second AI check did not fully back", "Signature", "1 of 1"):
         assert words in text
 
 
-def test_slides_cover_the_case(sample, tmp_path):
-    pages = slide_texts(sample, tmp_path)
-    assert len(pages) == 7 and all("SAMPLE" in p for p in pages)
-    assert "212,000" in pages[2] and "2 figures in the application do not match" in pages[2]
-    assert f"Showing {ROWS} of {len(sample.findings)}" in pages[1]
+@every_design
+def test_slides_cover_the_case(sample, tmp_path, design):
+    pages = slide_texts(sample, tmp_path, design)
+    assert len(pages) == 8 and all("SAMPLE" in p for p in pages)
+    assert "ot recommend whether to lend" in pages[0]
+    assert "212,000" in pages[1] and "184,000" in pages[1]
+    assert "“Total borrowings 110,000”" in pages[2].replace("“Total borrowings \n", "")
+    assert "Weak debt service cover" in pages[3] and "0.105" in pages[3] + pages[4]
+    assert f"Showing 6 of {len(sample.findings)}" in pages[4]
+    assert all(f.label in pages[5] and f.current in pages[5] for f in sample.key_figures)
+    assert sample.findings[0].follow_up in pages[6]
+    assert "Web search was off" in pages[7]
 
 
-def test_only_the_sample_is_marked_as_a_sample(sample, tmp_path):
-    assert "SAMPLE" in memo_text(sample, tmp_path)
+@every_design
+def test_every_slide_has_a_real_title_and_nothing_is_off_the_slide(sample, tmp_path, design):
+    deck = pptx.Presentation(build_slides(sample, design, tmp_path))
+    for slide in deck.slides:
+        assert slide.shapes.title.text_frame.text.strip()
+        for shape in slide.shapes:
+            for paragraph in shape.text_frame.paragraphs if shape.has_text_frame else ():
+                if paragraph.runs:  # a box may be wider than the slide, the words in it may not
+                    font = paragraph.runs[0].font
+                    wide = min(shape.width / 914400, text_width(paragraph.text, font.size.pt, font.name, bool(font.bold)))
+                    assert shape.left >= 0 and shape.left / 914400 + wide < 13.34, paragraph.text
+
+
+@every_design
+def test_only_the_sample_is_marked_as_a_sample(sample, tmp_path, design):
+    assert "SAMPLE" in memo_text(sample, tmp_path, design)
     case = Case(borrower="ABC Ltd", run_id="r", findings=[finding()])
-    assert "SAMPLE" not in memo_text(case, tmp_path) + "".join(slide_texts(case, tmp_path))
-    footer = docx.Document(build_memo(case, folder=tmp_path)).sections[0].footer.paragraphs[0].text
-    assert "ABC Ltd" in footer and "SAMPLE" not in footer
+    assert "SAMPLE" not in memo_text(case, tmp_path, design) + "".join(slide_texts(case, tmp_path, design))
+    footer = docx.Document(build_memo(case, design, tmp_path)).sections[0].footer.paragraphs[0].text
+    assert "ABC Ltd" in footer and "Confidential. AI-assisted, checked by a person" in footer
 
 
-def test_an_empty_result_is_never_shown_as_safe(tmp_path):
+@every_design
+def test_an_empty_result_is_never_shown_as_safe(tmp_path, design):
     case = Case(run_id="r", not_checked={"result": "the reviewer removed every result", "red flag rules": "the model failed"},
                 removed=["Revenue differs"])
-    text = memo_text(case, tmp_path)
+    text = memo_text(case, tmp_path, design)
     for words in ("does not mean that the borrower is safe", "The reviewer removed every result", "The model failed", "Revenue differs"):
         assert words in text
-    assert "The model failed" in slide_texts(case, tmp_path)[-1]
+    pages = slide_texts(case, tmp_path, design)
+    assert "The model failed" in pages[-1] and "No issue was confirmed" in "".join(pages)
 
 
-def test_missing_disclosure_warns_if_pages_were_not_read(tmp_path):
+@every_design
+def test_missing_disclosure_warns_if_pages_were_not_read(tmp_path, design):
     missing = finding(type="missing", documents_searched=["a.pdf", "b.pdf"])
     files = [FileRead(name="a.pdf", pages=3, pages_read=1, note="No text on page 2, 3")]
-    text = memo_text(Case(run_id="r", findings=[missing], files=files), tmp_path)
+    text = memo_text(Case(run_id="r", findings=[missing], files=files), tmp_path, design)
     for words in ("Documents searched: a.pdf, b.pdf", "may still be disclosed there", "Not read in full: a.pdf", "1 of 3", "No text on page 2, 3"):
         assert words in text
+
+
+@every_design
+@pytest.mark.parametrize("findings", [[], [finding(citations=[])], [finding()]])
+def test_word_can_open_the_memo(tmp_path, design, findings):
+    """LibreOffice forgives a table without rows or a cell that ends with a table. Word does not."""
+    case = Case(run_id="r", findings=findings, key_figures=[KeyFigure(label="Cash", current="1", citation=cite())])
+    d = docx.Document(build_memo(case, design, tmp_path))
+    section = d.sections[0]
+    for part in (d.element.body, section.header._element, section.first_page_header._element):
+        assert all(t.findall("{*}tr") for t in part.iter("{*}tbl"))
+        assert all(c[-1].tag.endswith("}p") for c in part.iter("{*}tc"))
 
 
 def test_web_pages_show_their_type_and_a_link(tmp_path):
     page = cite("3%", "https://www.demo-trading.com.hk/a?x=1&y=2", "Rates", kind="web", tier=4)
     case = Case(run_id="r", findings=[finding(citations=[page])])
     assert "the borrower's own site" in memo_text(case, tmp_path)
-    links = zipfile.ZipFile(tmp_path / "r-memo.docx").read("word/_rels/document.xml.rels").decode()
+    links = zipfile.ZipFile(tmp_path / f"r-{DEFAULT_DESIGN}-memo.docx").read("word/_rels/document.xml.rels").decode()
     assert "https://www.demo-trading.com.hk/a?x=1&amp;y=2" in links
 
 
@@ -280,27 +336,131 @@ def test_a_scan_is_explained(tmp_path):
     assert "read from a picture by a program" in memo_text(case, tmp_path)
 
 
-def test_a_new_kind_of_result_is_shown_whole(tmp_path):
+@every_design
+def test_a_new_kind_of_result_is_shown_whole(tmp_path, design):
     strange = finding(finding_id="f-rule-gearing_high", check_id="gearing_high", type="red_flag", explanation="Gearing is odd.")
     case = Case(run_id="r", findings=[strange])
-    assert "Gearing is odd." in memo_text(case, tmp_path)
-    assert len(slide_texts(case, tmp_path)) > 3
+    assert "Gearing is odd." in memo_text(case, tmp_path, design)
+    assert len(slide_texts(case, tmp_path, design)) > 3
 
 
-def test_difficult_text_does_not_break_the_files(tmp_path):
-    nasty = "銀行貸款 <b>&\x0c\x00\ufffe" + "word " * 60
-    figure = KeyFigure(label="Revenue", current="(1)", citation=cite(nasty),
-                       claimed=Claimed(text="HK$212 million", citation=cite(), differs=True))
-    case = Case(borrower=nasty, run_id="r", key_figures=[figure], passed={"c1": nasty}, measures={nasty: nasty},
-                findings=[finding(title=nasty, explanation=nasty, follow_up=nasty)] * 30, not_checked={nasty: nasty})
-    assert "銀行貸款 <b>&" in memo_text(case, tmp_path)
-    assert f"Showing {ROWS} of 30" in slide_texts(case, tmp_path)[1]
+NASTY = "銀行貸款 <b>&\x0c\x00\ufffe" + "word " * 60
 
 
-def test_unknown_template_fails(tmp_path):
-    for build in (build_memo, build_slides):
-        with pytest.raises(ValueError, match="unknown template"):
-            build(Case(run_id="r"), "nope", tmp_path)
+@every_design
+def test_difficult_text_does_not_break_the_files(tmp_path, design):
+    figures = [
+        KeyFigure(label="Revenue", current="(1)", citation=cite(NASTY), claimed=Claimed(text="HK$212 million", citation=cite(), differs=True)),
+        KeyFigure(label="Cash", current="1,234,567,890", prior="–", citation=cite(), claimed=Claimed(text="0", citation=cite(), differs=True)),
+        KeyFigure(label="Total assets", current="0", prior="(5)", citation=cite(), claimed=Claimed(text="(9)", citation=cite(), differs=True)),
+    ]
+    contradiction = finding(title=NASTY, explanation=NASTY, follow_up=NASTY, type="contradiction", severity="high",
+                            citations=[cite("銀行貸款 " * 60, "很長的文件名稱" * 12 + ".pdf"), cite("b"), cite("c", "c.pdf"), cite("d", "d.pdf")])
+    case = Case(borrower=NASTY, run_id="r", key_figures=figures, passed={"c1": NASTY}, measures={NASTY: NASTY}, loan=[cite("貸款三千萬港元")],
+                findings=[contradiction] * 45, not_checked={NASTY: NASTY} | {f"check {n}": NASTY for n in range(20)})
+    text = memo_text(case, tmp_path, design)
+    assert "銀行貸款 <b>&" in text and all(f"“{q}”" in text for q in "bcd")
+    pages = slide_texts(case, tmp_path, design)
+    assert any("Showing 6 of 45" in p for p in pages)
+    shown = int(pages[-1].split("Showing ")[1].split(" of 21")[0])  # what did not fit is counted, never dropped in silence
+    assert 0 < shown < 21
+
+
+@pytest.mark.parametrize("build", [build_memo, build_slides])
+def test_unknown_design_fails(tmp_path, build):
+    with pytest.raises(ValueError, match="unknown design"):
+        build(Case(run_id="r"), "nope", tmp_path)
+
+
+def test_the_website_offers_the_same_designs():
+    folder = config.ROOT.parent / "frontend"
+    listed = (folder / "src" / "lib" / "designs.ts").read_text(encoding="utf-8")
+    assert re.findall(r"id: '([\w-]+)', name: '([^']+)'", listed) == list(DESIGNS.items())
+    assert f"DEFAULT_DESIGN = '{DEFAULT_DESIGN}'" in listed
+    for design in DESIGNS:
+        assert (folder / "public" / "designs" / f"{design}.png").is_file()
+
+
+# What the designs show ----------------------------------------------------------
+
+
+def test_the_headline_is_worked_out_from_the_figures(sample):
+    story = Story(sample)
+    assert story.headline() == "Revenue is 15% higher in the application than in the accounts, and borrowings are 29% lower"
+    assert story.trend_title() == "Profit fell 74% while borrowings rose 20%"
+    assert story.warnings_title() == "16 warning signs in the accounts, 1 of them high severity"
+    assert story.figure_places() == "annual_report.pdf, p.3 and p.4"
+
+
+def figure(label, current, prior="", claimed=None):
+    said = Claimed(text=claimed, citation=cite(), differs=True) if claimed else None
+    return KeyFigure(label=label, current=current, prior=prior, citation=cite(), claimed=said)
+
+
+@pytest.mark.parametrize("figures, expected", [
+    ([figure("Cash", "100", claimed="150")], "Cash is 50% higher in the application than in the accounts"),
+    ([figure("Cash", "100", claimed="HK$2 million")], "Cash in the application does not match the accounts"),
+    ([figure("Profit for the year", "(100)", claimed="150")], "Profit for the year in the application does not match the accounts"),
+    ([figure(n, "100", claimed="150") for n in ("Revenue", "Cash", "Total assets")], "3 figures in the application do not match the accounts"),
+    ([], "1 finding, none of high severity"),
+])
+def test_a_percentage_is_only_given_if_it_means_something(figures, expected):
+    assert Story(Case(run_id="r", key_figures=figures, findings=[finding()])).headline() == expected
+
+
+def test_a_change_after_a_loss_has_no_percentage():
+    story = Story(Case(run_id="r", key_figures=[figure("Profit for the year", "50", "(20)"), figure("Total borrowings", "9", "8")]))
+    assert story.trend_title() == "Key figures from the accounts"
+    story = Story(Case(run_id="r", key_figures=[figure("Profit for the year", "(50)", "20"), figure("Total borrowings", "9", "8")]))
+    assert story.trend_title() == "The latest year shows a loss, and borrowings rose 13%"
+    assert (signed(0.075), signed(-0.074), signed(None)) == ("+8%", "−7%", "")
+
+
+def test_only_ratios_that_fit_on_one_scale_are_drawn(sample):
+    drawn = Story(sample).shown_gauges()
+    assert [(g.title, signed(g.past)) for g in drawn][:1] == [("Weak debt service cover", "−91%")] and len(drawn) == 7
+    assert "Weak cash conversion" not in [g.title for g in drawn]  # -10.9 against 1.0
+
+
+@pytest.mark.parametrize("quote, explanation, marked", [
+    ("Our auditors issued a clean audit report on the FY2025 financial statements", "", "clean audit report"),
+    ("Revenue 184,000 200,000", "The application gives 212,000. The audited accounts show 184,000.", "184,000"),
+    ("None of the Group's assets are pledged or charged to any lender.", "", "None of the Group's assets are pledged"),
+    ("Property of HK$55,000 thousand is charged to a bank as security", "HK$55,000 thousand is charged.", "charged to a bank"),
+    ("Mr Demo Lee, Executive Director", "The application lists Mr Demo Lee.", "Mr Demo Lee"),
+    ("In 2025 nothing happened", "In 2025 there was a loss.", ""),  # a year alone says nothing
+])
+def test_the_words_to_mark_are_chosen_by_a_rule(quote, explanation, marked):
+    before, middle, after = split_marked(quote, finding(title="", explanation=explanation))
+    assert middle == marked and before + middle + after == quote
+
+
+@every_design
+def test_ordinary_figures_stay_on_page_1(sample, tmp_path, design):
+    assert "On the next page" not in memo_text(sample, tmp_path, design)
+
+
+def test_figures_that_are_too_long_for_page_1_get_their_own_table(tmp_path):
+    long = Case(run_id="r", key_figures=[figure("Revenue", "1,234,567,890", "998,000,100", "2,100,000,000")])
+    text = memo_text(long, tmp_path)
+    assert "On the next page" in text and "998,000,100" in text
+
+
+def test_a_long_file_name_keeps_its_ending_and_page():
+    long = cite(source="annual_report_2025_final_signed_version.pdf", locator="p.112 table 1")
+    assert place(long, 30).startswith("annual_report_") and place(long, 30).endswith("n.pdf, p.112") and len(place(long, 30)) == 30
+    assert place(cite()) == "a.pdf, p.1"
+
+
+def test_the_last_sentence_is_the_comment():
+    assert last_sentence("It says 212,000. The accounts show 184,000.") == "The accounts show 184,000."
+    assert last_sentence("Mr. Lee left") == "Mr. Lee left"
+
+
+def test_text_is_made_smaller_until_it_fits():
+    assert count_lines("one two three", 10, 12) == 1 < count_lines("one two three", 0.3, 12)
+    assert count_lines("銀行貸款" * 20, 1, 12) > 10
+    assert fit_size("short", 5, 1, 30) == 30 > fit_size("a much longer line of words " * 4, 5, 1, 30)
 
 
 # The end of a run ---------------------------------------------------------------

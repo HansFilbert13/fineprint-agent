@@ -15,9 +15,11 @@ const findings = sample.findings as Finding[]
 const beforeReview = sample.activity_before_review as Step[]
 const afterReview = sample.activity_after_review as Step[]
 
-const FILES: Record<OutputKind, OutputFile> = {
-  memo: { kind: 'memo', name: 'Credit memo (with every claim)', file_name: 'memo.docx', url: '/sample/memo.docx' },
-  slides: { kind: 'slides', name: 'Slides (with every claim)', file_name: 'slides.pptx', url: '/sample/slides.pptx' },
+/** The saved files hold every claim, so their names say so. There is one of each for every design. */
+function file(kind: OutputKind, design: string): OutputFile {
+  const [name, ending] = kind === 'memo' ? ['Credit memo', 'docx'] : ['Slides', 'pptx']
+  const fileName = `${design}-${kind}.${ending}`
+  return { kind, name: `${name} (with every claim)`, file_name: fileName, url: `/sample/${fileName}` }
 }
 
 /** What a person did. Everything else comes from the saved run and the time that passed. */
@@ -62,6 +64,7 @@ function show(saved: Saved): Research {
     created_at: new Date(saved.createdAt).toISOString(),
     updated_at: new Date(saved.updatedAt).toISOString(),
     outputs: saved.outputs,
+    design: saved.design,
     is_example: saved.hasFiles,
     hide_names: true,
     names_hidden: null,
@@ -100,7 +103,7 @@ function show(saved: Saved): Research {
     passed: sample.passed,
     not_checked: { ...sample.not_checked, ...Object.fromEntries(notes) },
     measures: sample.measures,
-    files: saved.outputs.map((kind) => FILES[kind]),
+    files: saved.outputs.map((kind) => file(kind, saved.design)),
   }
 }
 
@@ -175,6 +178,8 @@ export const sampleApi: Api = {
 
   sendDecisions: async (id, decisions) => change(id, { decisions, decidedAt: Date.now() }),
   makeFile: async (id, kind) => change(id, { outputs: [...find(id).outputs, kind] }),
+
+  chooseDesign: async (id, design) => change(id, { design }),
 
   async ask() {
     throw new Error('Questions need the agent server.')
