@@ -64,6 +64,7 @@ class Claimed(BaseModel):
     text: str
     citation: Citation
     differs: bool
+    dismissed: bool = Field(default=False, description="The reviewer removed the claim that the two differ")
 
 
 class KeyFigure(BaseModel):
@@ -142,6 +143,7 @@ class Case(BaseModel):
         with _upload_folder(folder or settings.get("folder")):
             figures, unsure = _key_figures(accounts, sources)
         not_checked |= unsure
+        _mark_dismissed(figures, events, findings)
         files = _files_read(events, not_checked)
         loan = _loan_quotes(accounts, sources)
         return cls(
@@ -376,6 +378,30 @@ def _accountant(events: list[dict], sources: list[Source]) -> _Accounts | None:
 def _doubted(events: list[dict]) -> list[str]:
     claims = [c for e in events if e["event"] == "waiting_for_human" for c in e["claims"]]
     return sorted({f"f-{c['claim_id']}" for c in claims if c.get("skeptic_verdict") not in (None, "supports")})
+
+
+def _mark_dismissed(figures: list[KeyFigure], events: list[dict], findings: list[Finding]) -> None:
+    """Note the differences that the reviewer removed, so that no headline brings them back.
+
+    A claim is about a difference if it quotes both figures, each from its own document. Accounts print some figures on two pages.
+    """
+    claims = {c["claim_id"]: c for e in events if e["event"] == "waiting_for_human" for c in e["claims"]}
+    decisions = {k: v for e in events if e["event"] == "decisions" for k, v in e["decisions"].items()}
+    removed = [
+        [Citation.model_validate(e["citation"]) for e in claims[k].get("evidence", [])]
+        for k, v in decisions.items() if v == "rejected" and k in claims
+    ]
+    kept = [f.citations for f in findings]
+    for figure in figures:
+        if claimed := figure.claimed:
+            both = ((claimed.text, claimed.citation), (figure.current, figure.citation))
+            about = [[all(_prints(quotes, *one) for one in both) for quotes in group] for group in (removed, kept)]
+            claimed.dismissed = any(about[0]) and not any(about[1])
+
+
+def _prints(quotes: list[Citation], figure: str, at: Citation) -> bool:
+    whole = re.compile(rf"(?<![\d.,]){re.escape(figure)}(?![\d]|[.,]\d)")
+    return any(c.source_id == at.source_id and whole.search(c.quote) for c in quotes)
 
 
 def _human_review(events: list[dict]) -> HumanReview:

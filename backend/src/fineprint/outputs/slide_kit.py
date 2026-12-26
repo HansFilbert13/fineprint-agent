@@ -111,6 +111,8 @@ class Deck:
                 claimed = [(f.claimed.text, {"color": self.high, "bold": True}) if f.claimed and f.claimed.differs else f.claimed.text if f.claimed else ""]
             rows.append([f.label, *claimed, f.current, f.prior or "not read", places([f.citation]).rpartition(", ")[2]])
         note = f"Accounts: {short_name(first.citation.source_id, 60)}. Code checked every figure against its page."
+        if any(f.claimed and f.claimed.dismissed for f in figures):
+            note = f"Accounts: {short_name(first.citation.source_id, 40)}.{self.story.red_note}"
         wrong = len(self.story.mismatches)
         title = "Key figures"
         if wrong:

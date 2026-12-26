@@ -73,7 +73,13 @@ class Story:
         self.calculated = case.numbered(calculated=True)
         self.pairs = _pairs(case)
         self.gauges = _gauges(self.calculated)
-        self.mismatches = [_mismatch(f) for f in case.key_figures if f.claimed and f.claimed.differs]
+        # The table of key figures still shows a difference that the reviewer removed, but nothing points at it.
+        differ = [f for f in case.key_figures if f.claimed and f.claimed.differs]
+        self.mismatches = [_mismatch(f) for f in differ if not f.claimed.dismissed]
+        gone = [_lower(f.label) for f in differ if f.claimed.dismissed]
+        self.red_note = " Red does not match the accounts." if differ else ""
+        if gone:
+            self.red_note += f" The reviewer removed the finding about {' and '.join(gone)}."
         self.skipped = [
             k for k, v in case.not_checked.items() if k != "result" and not v.startswith("already covered by")
         ]

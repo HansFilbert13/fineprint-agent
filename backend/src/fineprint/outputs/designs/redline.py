@@ -4,7 +4,7 @@ from __future__ import annotations
 from fineprint.outputs.case import shorten, split_result
 from fineprint.outputs.memo_kit import Memo
 from fineprint.outputs.slide_kit import Deck
-from fineprint.outputs.story import NO_FINDINGS, NO_LOAN, last_sentence, page, place, split_marked
+from fineprint.outputs.story import NO_FINDINGS, NO_LOAN, count, last_sentence, page, place, split_marked
 from fineprint.outputs.widths import count_lines, fit_size
 
 RED, INK, GREY, FADED = "D0102A", "1B1B1B", "63686F", "8B9097"
@@ -260,10 +260,15 @@ class PageMemo(Memo):
             words = "The application does not match the accounts." if m.change is None else f"The application is {m.words} than the accounts."
             self.comment(right, words)
             self.source(right, m.actual_at)
+        room, left_out = self.room_for_quotes(), 0
         for _, finding, words in flags:
             quotes = finding.citations
             if split_result(finding.explanation) or (quotes and any(figure in quotes[0].quote for figure in claimed)):
                 continue  # already shown above
+            room -= self.quote_height(finding)
+            if left_out or room < 0:
+                left_out += 1
+                continue
             left, right = self.beside(table)
             if quotes:
                 self.text(left, *quoted(quotes[0].quote, finding), size=13, font=SERIF, after=2, line=1.05)
@@ -274,8 +279,30 @@ class PageMemo(Memo):
             pair = next((p for p in story.pairs if p.finding is finding), None)
             if pair:
                 self.source(right, pair.other)
-        if more := self.more_flags():
+        more = f"{count(left_out, 'finding')} more to read first on the next pages. " if left_out else ""
+        if more := more + self.more_flags():
             self.small(self.doc, more, before=4)
+
+    def room_for_quotes(self) -> float:
+        """Points that are left on page 1 for quotes, so that no line of it ends up alone on page 2."""
+        story, case = self.story, self.case
+        inches, papers, comments = self.width / 2.54, 10.7 / 2.54, 5.2 / 2.54
+        used = 90 + 28 * (count_lines(shorten(case.borrower, 130), 6.8, 23, bold=True) - 1)  # down to the table
+        loan = 17 * count_lines(story.loan() or NO_LOAN, papers, 14, SERIF) + 12
+        ratios = [f"{f.title}: {words}" for _, f, words in self.flags() if split_result(f.explanation)]
+        used += max(loan, sum(1 + 11.5 * count_lines(r, comments, 9.5, bold=True) for r in ratios)) + 13
+        used += 48 * len(story.mismatches)
+        used += 36 + 15.6 * (len(case.key_figures) + 1)
+        used += 4 + 9.5 * count_lines(self.figures_note(unit=True), inches, 8)
+        used += 8 + 10.6 * count_lines(f"Not covered: {' '.join(story.open_points())}", inches, 9)
+        return 748 - 20 - used  # an A4 page without its margins, and two lines to spare
+
+    def quote_height(self, finding) -> float:
+        papers, comments = 10.7 / 2.54, 5.2 / 2.54
+        cited = finding.citations
+        left = 15.8 * count_lines(f"“{cited[0].quote}”" if cited else finding.title, papers, 13, SERIF) + 12
+        right = 11.5 * count_lines(last_sentence(finding.explanation), comments, 9.5, bold=True) + 11
+        return max(left, right) + 13
 
     def finding(self, into, width, number, finding, quotes, notes, is_first):
         if is_first:
