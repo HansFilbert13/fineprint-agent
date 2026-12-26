@@ -10,6 +10,8 @@
   /* the border of a button or a box you type in */
 
   /* Ours, chosen to match */
+  --page: #ebeae0;
+  /* behind the three panels, a little darker than --ground */
   --soft: #6b6758;
   /* YC's gray is --edge, which is too pale for small words */
   --line: #dcdacb;
@@ -24,7 +26,7 @@
 
   font: 15px/1.5 var(--font), system-ui, sans-serif;
   color: var(--ink);
-  background: var(--ground);
+  background: var(--page);
 }
 
 * {

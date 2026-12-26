@@ -10,8 +10,10 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from fineprint.agent.balance import sort_rows
 from fineprint.agent.llm import LLM
 from fineprint.agent.loan import Loan, LoanRequest, explain, new_payments, read_loan
+from fineprint.agent.related import left_out
 from fineprint.agent.state import Claim, Evidence, RunState, Source
 from fineprint.contract import Rule
 from fineprint.tools.finance import (
@@ -32,7 +34,8 @@ A dash in a number column means zero: give 0 and quote that row.
 Copy the whole row as the quote, and give its source number.
 If a total is not printed, list every part of it. Never add numbers yourself.
 Names that start with prior_ are last year's figures.
-ebit is operating profit. receivables means trade receivables only.
+ebit is operating profit. If it is not printed, give two parts: profit or loss before tax, and finance costs.
+receivables means trade receivables only.
 short_term_borrowings is borrowings due within one year, not trade payables.
 depreciation_amortisation is depreciation plus amortisation for the year.
 capital_expenditure is cash paid for property, plant and equipment.
@@ -42,7 +45,8 @@ If only the amount is printed, give largest_customer_revenue instead.
 In claimed, copy the borrower's own revenue, net_profit and total_borrowings from the application.
 claimed_year and accounts_year are the financial years of those figures, such as 2025.
 Fill loan only from the loan application: the amount asked for, the term and any fixed rate.
-related_party_exposure is amounts due from related parties plus guarantees for them.
+related_party_exposure is every amount due from related parties, including loans to joint ventures and
+associates after any loss allowance, plus the full amount of guarantees given for them. Give each as a part, once.
 Every asset row belongs to current_assets or non_current_assets.
 Every liability row belongs to current_liabilities or non_current_liabilities.
 Amounts due from related parties are current assets unless the accounts say otherwise.
@@ -69,6 +73,15 @@ PAYMENTS = {
     "interest_expense", "depreciation_amortisation", "interest_paid", "tax_paid",
     "capital_expenditure", "dividends_paid",
 }
+# What a company owes is never below zero, but a five-year summary often prints it in brackets.
+OWED = {
+    "current_liabilities", "non_current_liabilities", "total_liabilities", "short_term_borrowings",
+    "total_borrowings", "prior_total_borrowings", "trade_payables", "prior_trade_payables",
+}
+# Rows that must be added back to a profit after interest or tax, to get operating profit.
+FINANCE_COST = re.compile(r"^\W*(?:net )?(?:finance|interest|borrowing) (?:costs?|expenses?)|^\W*(?:財務|融資|利息)(?:費用|成本|開支|支出)", re.I)
+TAX = re.compile(r"^\W*(?:income |profits? )?tax(?:ation)?\b|^\W*所得稅", re.I)
+BEFORE_TAX = re.compile(r"^\W*(?:\(?(?:profit|loss)\)?\W*(?:/|or)?\W*)+before (?:income )?tax|^\W*(?:除稅|稅)前", re.I)
 # Worked out by code, so the LLM is never asked for them.
 WORKED_OUT = {"debt_service", "borrowings_after_loan"}
 WORDS = {3: "three", 6: "six", 9: "nine", 12: "twelve", 15: "fifteen", 18: "eighteen"}
@@ -149,6 +162,28 @@ def printed_value(value: float, quote: str) -> float | None:
     return None
 
 
+def add_back(value: float, quote: str) -> float | None:
+    """A part of operating profit. A cost in brackets was taken off the profit, so it is added back."""
+    if FINANCE_COST.search(quote):
+        return abs(value)
+    if TAX.search(quote):
+        return -value if value < 0 else None  # without brackets it can be a cost or a credit
+    return value
+
+
+def in_accounts_unit(value: float, quote: str, accounts_unit: str) -> float:
+    """A sentence can say "HK$154 million" or "HK$25,100,000" while the tables are in thousands."""
+    scale = find_scale(accounts_unit)
+    printed = re.search(rf"((?:HK\$|US\$|RMB|HKD|USD)\s*)?(?<![\d,.]){re.escape(f'{abs(value):,.10g}')}(?![\d,]|\.\d)\s*(\w*)", quote)
+    if not scale or not printed:
+        return value
+    word = printed[2].lower().rstrip("s")
+    own = {"thousand": 1e3, "million": 1e6, "billion": 1e9}.get(word)
+    if own is None and printed[1] and abs(value) >= 1_000_000 and value % 1000 == 0:
+        own = 1.0  # whole dollars
+    return value * own / scale if own else value
+
+
 def check_figures(
     reply: Figures, sources: list[Source], names: list[str]
 ) -> tuple[dict[str, float], dict[str, list[Evidence]]]:
@@ -162,6 +197,7 @@ def check_figures(
     if not used:
         return {}, {}
     main_document = Counter(used).most_common(1)[0][0]
+    accounts_unit = find_unit([s for s in sources if s.citation.source_id == main_document])
 
     values: dict[str, float] = {}
     evidence: dict[str, list[Evidence]] = {}
@@ -180,6 +216,9 @@ def check_figures(
                 or not quote_in_text(part.quote, source.text)
             ):
                 break
+            number = in_accounts_unit(number, part.quote, accounts_unit)
+            if figure.name == "ebit" and (number := add_back(number, part.quote)) is None:
+                break
             numbers.append(number)
             citation = source.citation.model_copy(update={"quote": part.quote, "tier": 1})
             quotes.append(Evidence(citation=citation, origin=who_said_it(source, reply.origin, sources), supports=True))
@@ -187,9 +226,42 @@ def check_figures(
             continue  # Never use half of a total.
 
         total = sum(numbers)
-        values[figure.name] = abs(total) if figure.name in PAYMENTS else total
+        values[figure.name] = abs(total) if figure.name in PAYMENTS | OWED else total
         evidence[figure.name] = quotes
+
+    if "ebit" in values and all(BEFORE_TAX.search(e.citation.quote) for e in evidence["ebit"]):
+        # The LLM gave the profit after interest, so the interest is still to be added back.
+        profit, quotes = values.pop("ebit"), evidence.pop("ebit")
+        if "interest_expense" in values:
+            values["ebit"] = profit + values["interest_expense"]
+            evidence["ebit"] = quotes + evidence["interest_expense"]
+    read_customer_share(reply, sources, main_document, values, evidence)
     return values, evidence
+
+
+def read_customer_share(
+    reply: Figures, sources: list[Source], main_document: str,
+    values: dict[str, float], evidence: dict[str, list[Evidence]],
+) -> None:
+    """If the LLM worked out a percentage, use the printed amount it came from instead."""
+    if not values.get("revenue") or {"largest_customer_percent", "largest_customer_revenue"} & values.keys():
+        return
+    for figure in reply.figures:
+        if figure.name != "largest_customer_percent" or len(figure.parts) != 1:
+            continue
+        part = figure.parts[0]
+        if not 1 <= part.source <= len(sources) or len(part.quote) > 400:
+            continue
+        source = sources[part.source - 1]
+        if source.citation.source_id != main_document or not quote_in_text(part.quote, source.text):
+            continue
+        for amount in quote_numbers(part.quote):
+            if abs(100 * amount / values["revenue"] - part.value) <= 0.5:
+                citation = source.citation.model_copy(update={"quote": part.quote, "tier": 1})
+                origin = who_said_it(source, reply.origin, sources)
+                values["largest_customer_revenue"] = amount
+                evidence["largest_customer_revenue"] = [Evidence(citation=citation, origin=origin, supports=True)]
+                return
 
 
 def find_problems(
@@ -218,6 +290,32 @@ def find_problems(
         if not all(len(row) > len(set(row)) for row in numbers):
             problems[name] = f"{name} is only a copy of this year's figure"
     return problems
+
+
+def read_rows(
+    values: dict[str, float], evidence: dict[str, list[Evidence]], problems: dict[str, str], sources: list[Source]
+) -> None:
+    """Fill in current assets and liabilities from the printed rows, if the LLM did not get them right."""
+    for name, (rest, total) in TOTALS.items():
+        if (name in values and name not in problems) or total not in values or len(evidence[total]) != 1:
+            continue
+        quoted = evidence[total][0]
+        place = (quoted.citation.source_id, quoted.citation.locator)
+        for source in sources:
+            if (source.citation.source_id, source.citation.locator) != place:
+                continue
+            if rows := sort_rows(source.text, quoted.citation.quote, values[total]):
+                for figure, found in zip((name, rest), rows):
+                    values.pop(figure, None)
+                    evidence.pop(figure, None)
+                    if found and all(len(row) <= 400 for row, _ in found):
+                        values[figure] = sum(value for _, value in found)
+                        evidence[figure] = [
+                            quoted.model_copy(update={"citation": quoted.citation.model_copy(update={"quote": row})})
+                            for row, _ in found
+                        ]
+                problems.pop(name, None)
+                break
 
 
 def months_printed(months: int, sources: list[Source]) -> bool:
@@ -257,7 +355,15 @@ def find_figures(
 
     def check(reply: Figures) -> tuple[dict[str, float], dict[str, list[Evidence]], dict[str, str]]:
         values, evidence = check_figures(reply, sources, names)
-        return values, evidence, find_problems(values, evidence)
+        problems = find_problems(values, evidence)
+        read_rows(values, evidence, problems, sources)
+        exposure = "related_party_exposure"
+        if values:
+            document = next(iter(evidence.values()))[0].citation.source_id
+            pages = [s for s in sources if s.is_page and s.citation.source_id == document]
+            if rows := left_out(evidence.get(exposure, []), pages):
+                problems[exposure] = f"{exposure} leaves out {rows}"
+        return values, evidence, problems
 
     reply = llm.ask("accountant", prompt, Figures)
     values, evidence, problems = check(reply)
@@ -265,6 +371,7 @@ def find_figures(
         f.name: f"{f.name} was not used: each quote must be a printed row that holds the number"
         for f in reply.figures
         if f.name in names and f.name not in values
+        and not (f.name == "largest_customer_percent" and "largest_customer_revenue" in values)
     }
     # With no figures at all there are no accounts to look in again.
     missing = missing_figures(values, needed) if values else set()
@@ -294,6 +401,13 @@ def find_figures(
 
     def period(months: int) -> int:
         return months if 0 < months <= 24 and months_printed(months, sources) else 12
+
+    # Too high even without the rows that were left out, so the flag is right.
+    exposure, assets = values.get("related_party_exposure"), values.get("total_assets")
+    if "related_party_exposure" in problems and exposure and assets:
+        rule = load_rules()["related_party_exposure_high"]
+        if rule.threshold and exposure / assets > float(rule.threshold.split()[1]):
+            problems["rest of related party exposure"] = problems.pop("related_party_exposure")
 
     months = period(reply.period_months), period(reply.prior_period_months)
     return {n: v for n, v in values.items() if n not in problems}, evidence, problems, months, reply
@@ -422,15 +536,14 @@ def make_claim(
     text, used = describe_result(result, rule, values, note)
     quotes = [e for name in used for e in evidence[name]]
     unique = list({(e.citation.locator, e.citation.quote): e for e in quotes}.values())
-    # With the loan, borrower and auditor each give a different part. That is not two
-    # sources agreeing, so it must not be called verified.
-    combined = bool(WORKED_OUT & set(rule.inputs))
+    # Each quote gives a different figure. That is not two sources agreeing, so a
+    # rule must never be called verified.
     return Claim(
         claim_id="-".join(filter(None, ["rule", rule.rule_id, result["item"]])),
         rule_id=rule.rule_id,
         text=text,
         evidence=unique,
-        status="single_source" if combined else label_claim(unique),
+        status="single_source",
     )
 
 
@@ -486,6 +599,8 @@ def check_ratios(state: RunState, llm: LLM) -> dict:
         return {"not_checked": {**state.not_checked, "red flag rules": answer.error}}
 
     claims, passed, not_checked = compared, same, {**state.not_checked, **unclear}
+    if "rest of related party exposure" in problems:
+        not_checked["rest of related party exposure"] = problems["rest of related party exposure"]
     # The Researcher was asked to look for these while reading.
     reported = {c.check_id or c.rule_id for c in state.claims}
     unreported = [r.title.lower() for r in rules.values() if not r.formula and r.rule_id not in reported]
