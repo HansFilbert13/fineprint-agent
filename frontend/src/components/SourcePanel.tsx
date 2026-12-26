@@ -1,5 +1,5 @@
 import dynamic from 'next/dynamic'
-import type { Case, Citation, DocumentInfo } from '@/lib/types'
+import type { Citation, DocumentInfo, Research } from '@/lib/types'
 import { count, readable } from '@/lib/words'
 import FileIcon from './FileIcon'
 
@@ -13,18 +13,16 @@ const DocumentViewer = dynamic(() => import('./DocumentViewer'), {
 const REMOVED = 'removed by the reviewer: ' // written by the agent before a removed claim
 
 type Props = {
-  borrower: Case | null
-  notChecked: Record<string, string>
+  research: Research
   citation: Citation | null
-  isLocked: boolean // a run has started, so the files cannot change
   onUpload: (files: File[]) => void
   onExample: () => void
   onOpen: (citation: Citation | null) => void
 }
 
-export default function SourcePanel(props: Props) {
-  const { borrower, notChecked, citation, isLocked, onUpload, onExample, onOpen } = props
-  const documents = borrower?.documents ?? []
+export default function SourcePanel({ research, citation, onUpload, onExample, onOpen }: Props) {
+  const { documents, is_example: isExample } = research
+  const canAdd = research.status === 'not_started' && !isExample
 
   if (citation) {
     const pages = documents.find((doc) => doc.doc_id === citation.source_id)?.pages ?? 1
@@ -32,7 +30,7 @@ export default function SourcePanel(props: Props) {
       <section className="panel" aria-label="Source document">
         <DocumentViewer
           key={`${citation.source_id} ${citation.locator} ${citation.quote}`}
-          caseId={borrower?.case_id ?? ''}
+          researchId={research.id}
           citation={citation}
           pages={pages}
           onClose={() => onOpen(null)}
@@ -41,7 +39,7 @@ export default function SourcePanel(props: Props) {
     )
   }
 
-  const skipped = Object.entries(notChecked)
+  const skipped = Object.entries({ ...research.ignored, ...research.not_checked })
   return (
     <section className="panel" aria-labelledby="sources">
       <h2 id="sources">Sources</h2>
@@ -61,7 +59,7 @@ export default function SourcePanel(props: Props) {
         ))}
       </ul>
 
-      {!isLocked && !borrower?.is_example && (
+      {canAdd && (
         <div className="stack">
           <label className="button">
             {documents.length ? 'Add more files' : 'Upload files'}

@@ -7,14 +7,14 @@ import type { Citation } from '@/lib/types'
 import FileIcon from './FileIcon'
 
 type Props = {
-  caseId: string
+  researchId: string
   citation: Citation
   pages: number
   onClose: () => void
 }
 
 /** Shows the cited page with the quote marked. */
-export default function DocumentViewer({ caseId, citation, pages, onClose }: Props) {
+export default function DocumentViewer({ researchId, citation, pages, onClose }: Props) {
   const citedPage = pageNumber(citation.locator) ?? 1
   const [page, setPage] = useState(citedPage)
   const [pieces, setPieces] = useState<string[]>([])
@@ -71,7 +71,7 @@ export default function DocumentViewer({ caseId, citation, pages, onClose }: Pro
         </a>
       )}
       {citation.kind === 'upload' && !isPdf && (
-        <a href={api.documentUrl(caseId, citation.source_id)} download>
+        <a href={api.documentUrl(researchId, citation.source_id)} download>
           Download the file to see the full text
         </a>
       )}
@@ -95,7 +95,7 @@ export default function DocumentViewer({ caseId, citation, pages, onClose }: Pro
           <div className="paper" ref={frame}>
             {width > 0 && (
               <Document
-                file={api.documentUrl(caseId, citation.source_id)}
+                file={api.documentUrl(researchId, citation.source_id)}
                 loading={<p className="hint">Opening the document…</p>}
                 error={<p className="hint">This file could not be opened.</p>}
               >

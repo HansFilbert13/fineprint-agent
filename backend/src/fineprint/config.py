@@ -15,6 +15,8 @@ load_dotenv(ROOT / ".env")  # settings typed in the terminal win over .env
 UPLOAD_DIR = Path(os.getenv("FINEPRINT_UPLOAD_DIR", ROOT / "data" / "uploads"))
 SNAPSHOT_DIR = Path(os.getenv("FINEPRINT_SNAPSHOT_DIR", ROOT / "data" / "snapshots"))
 RUN_DIR = Path(os.getenv("FINEPRINT_RUN_DIR", ROOT / "data" / "runs"))
+# Every research of the website, see api/store.py. It holds text from the uploaded files.
+DB_PATH = Path(os.getenv("FINEPRINT_DB", ROOT / "data" / "fineprint.db"))
 RULES_DIR = Path(os.getenv("FINEPRINT_RULES_DIR", ROOT / "data" / "rules"))
 ALLOWLIST_PATH = Path(os.getenv("FINEPRINT_ALLOWLIST", ROOT / "data" / "allowlist.yaml"))
 

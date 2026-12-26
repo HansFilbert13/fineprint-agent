@@ -1,10 +1,12 @@
-// The same shapes as backend/src/fineprint/contract.py, agent/state.py and api/server.py.
+// The same shapes as backend/src/fineprint/contract.py, agent/state.py, api/store.py and api/server.py.
 // Do not rename a field here without changing it there too.
 
 export type Severity = 'high' | 'medium' | 'low'
 export type Status = 'verified' | 'single_source' | 'contradicted' | 'unverifiable'
 export type FindingType = 'contradiction' | 'missing' | 'red_flag' | 'question'
-export type RunStatus = 'running' | 'waiting_for_review' | 'writing' | 'done' | 'failed'
+export type ResearchStatus = 'not_started' | 'running' | 'waiting_for_review' | 'writing' | 'done' | 'failed' | 'stopped'
+export type Agent = 'credit'
+export type OutputKind = 'memo' | 'slides'
 
 export type Decision = 'confirmed' | 'rejected'
 export type Decisions = Record<string, Decision> // by claim_id
@@ -64,14 +66,6 @@ export type Settings = {
   practice: boolean // prepared answers, no model
 }
 
-/** One borrower's files. */
-export type Case = {
-  case_id: string
-  is_example: boolean
-  documents: DocumentInfo[]
-  ignored: Record<string, string>
-}
-
 export type OutputFile = {
   kind: 'memo' | 'slides' | 'report'
   name: string // for people
@@ -94,11 +88,39 @@ export type StepPart = {
   text: string
 }
 
-export type Run = {
-  run_id: string
-  status: RunStatus
+/** One card on the home page. */
+export type Summary = {
+  id: string
+  name: string
+  agent: Agent
+  status: ResearchStatus
+  created_at: string
+  updated_at: string
+  file_count: number
+  finding_count: number
+}
+
+export type NewResearch = {
+  name: string
+  agent: Agent
+  outputs: OutputKind[]
+}
+
+/** One borrower's files, and everything the agent found in them. */
+export type Research = {
+  id: string
+  name: string
+  agent: Agent
+  status: ResearchStatus
+  created_at: string
+  updated_at: string
+  outputs: OutputKind[] // the files the user wants
+  is_example: boolean
+  documents: DocumentInfo[]
+  ignored: Record<string, string> // files that will not be read, and why
   activity: Step[] // what the agent has done so far, newest last
   claims: Claim[] // to review, once status is waiting_for_review
+  decisions: Decisions // the answers so far
   findings: Finding[]
   passed: Record<string, string>
   not_checked: Record<string, string>

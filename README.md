@@ -60,6 +60,10 @@ npm install
 npm run dev                          # open http://localhost:3000
 ```
 
+Every research is saved on this computer in `backend/data/fineprint.db`, so it is still there after a restart. The file is not encrypted and holds text from the uploaded files. Git ignores it, so never add it by hand. Deleting a research on the home page also deletes its uploaded files, log, memo and slides. Practice runs have their own file, `fineprint-practice.db`.
+
+A run from before the database can be added with `python scripts/import_run.py data/runs/NAME.jsonl --name "Name on the card"`.
+
 ## Get the memo and the slides
 
 `scripts/run_agent.py` and `scripts/check_company.py` write a Word memo and a PowerPoint deck in `backend/data/runs/` when the review is done. Install what they need with `pip install -e ".[outputs]"`. A PDF copy is added if LibreOffice is installed.

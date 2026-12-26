@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 
@@ -18,8 +19,15 @@ The LangGraph workflow
 Researcher -> Skeptic -> ratios -> human review -> Writer 
 """
 
-def build_graph(llm: LLM, tools: dict):
-    """Connect the steps and return the LangGraph app."""
+# The kinds of data that may be read back from a saved state.
+SERDE = JsonPlusSerializer(allowed_msgpack_modules=[Claim, Evidence, Source, Citation, Finding])
+
+
+def build_graph(llm: LLM, tools: dict, saver: BaseCheckpointSaver | None = None):
+    """Connect the steps and return the LangGraph app.
+
+    saver keeps the state of a run at each step. Without one it is only kept in memory.
+    """
     graph = StateGraph(RunState)
     graph.add_node("researcher", lambda state: research(state, llm, tools))
     graph.add_node("skeptic", lambda state: challenge(state, llm))
@@ -33,5 +41,4 @@ def build_graph(llm: LLM, tools: dict):
     graph.add_edge("ratios", "human_review")
     graph.add_edge("human_review", "writer")
     graph.add_edge("writer", END)
-    serde = JsonPlusSerializer(allowed_msgpack_modules=[Claim, Evidence, Source, Citation, Finding])
-    return graph.compile(checkpointer=InMemorySaver(serde=serde))
+    return graph.compile(checkpointer=saver or InMemorySaver(serde=SERDE))

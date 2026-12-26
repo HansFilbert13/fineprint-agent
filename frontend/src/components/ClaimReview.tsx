@@ -1,10 +1,11 @@
-import { useState } from 'react'
-import type { Citation, Claim, Decision, Decisions } from '@/lib/types'
+import { useRef, useState } from 'react'
+import { api, message } from '@/lib/api'
+import type { Citation, Claim, Decision, Decisions, Research } from '@/lib/types'
 import { readable, STATUS_WORDS } from '@/lib/words'
 import Quote from './Quote'
 
 type Props = {
-  claims: Claim[]
+  research: Research
   citation: Citation | null
   onDecide: (decisions: Decisions) => void
   onOpen: (citation: Citation) => void
@@ -18,29 +19,49 @@ const VERDICTS = {
 }
 
 /** One claim at a time. Nothing is written until a person has checked them all. */
-export default function ClaimReview({ claims, citation, onDecide, onOpen }: Props) {
-  const [decisions, setDecisions] = useState<Decisions>({})
-  const [index, setIndex] = useState(0)
+export default function ClaimReview({ research, citation, onDecide, onOpen }: Props) {
+  const { claims } = research
+  const [decisions, setDecisions] = useState<Decisions>(research.decisions)
+  // Go on where the person stopped last time.
+  const [index, setIndex] = useState(() => {
+    const next = claims.findIndex((claim) => !research.decisions[claim.claim_id])
+    return next < 0 ? claims.length : next
+  })
+  const [problem, setProblem] = useState('')
+  const saving = useRef(Promise.resolve())
   const decided = Object.keys(decisions).length
   const claim = claims[index] as Claim | undefined
 
   function choose(decision: Decision) {
     if (!claim) return
-    setDecisions({ ...decisions, [claim.claim_id]: decision })
+    const latest = { ...decisions, [claim.claim_id]: decision }
+    setDecisions(latest)
     setIndex(index + 1)
+    // One after the other, so an older answer never replaces a newer one.
+    saving.current = saving.current
+      .then(() => api.saveDecisions(research.id, latest))
+      .then(() => setProblem(''))
+      .catch((error) => setProblem(`Your last answer is not saved yet. ${message(error)}`))
   }
+
+  const notice = (problem || research.error) && (
+    <p className="unproven" role="alert">
+      {problem || `The report was not written: ${research.error}. Your answers are saved, so you can try again.`}
+    </p>
+  )
 
   if (!claim) {
     const kept = Object.values(decisions).filter((decision) => decision === 'confirmed').length
     return (
       <>
+        {notice}
         <h2>You checked every claim</h2>
         <p>
           {kept} kept and {decided - kept} removed. Removed claims are listed under “Not checked”, so nobody loses track
           of them.
         </p>
         <div className="actions">
-          <button className="main" onClick={() => onDecide(decisions)}>
+          <button className="main" onClick={() => saving.current.then(() => onDecide(decisions))}>
             Write the findings
           </button>
           <button className="quiet" onClick={() => setIndex(claims.length - 1)}>
@@ -54,6 +75,7 @@ export default function ClaimReview({ claims, citation, onDecide, onOpen }: Prop
   const chosen = decisions[claim.claim_id]
   return (
     <>
+      {notice}
       <div className="review-top">
         <h2>
           Claim {index + 1} of {claims.length}

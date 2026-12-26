@@ -17,7 +17,7 @@ web = ["firecrawl-py>=4.63", "tavily-python>=0.8.5"]    # area 3
 agent = ["langgraph", "openai"]                         # area 1
 observe = ["langfuse>=5"]                               # area 1, optional
 outputs = ["python-docx", "python-pptx", "matplotlib"]  # area 5
-api = ["fastapi>=0.115", "uvicorn>=0.30", "python-multipart>=0.0.18"]    # area 1, the server for frontend/
+api = ["fastapi>=0.115", "uvicorn>=0.30", "python-multipart>=0.0.18", "langgraph-checkpoint-sqlite>=3.2"]    # area 1, the server for frontend/
 
 [tool.setuptools.packages.find]
 where = ["src"]

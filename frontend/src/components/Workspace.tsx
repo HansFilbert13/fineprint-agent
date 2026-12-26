@@ -1,93 +1,64 @@
 'use client'
 
-import Image from 'next/image'
+import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { api, isGone } from '@/lib/api'
-import { remember, remembered } from '@/lib/remember'
+import { api, isGone, message } from '@/lib/api'
 import DiscussionPanel from './DiscussionPanel'
 import SourcePanel from './SourcePanel'
 import StudioPanel from './StudioPanel'
-import type { Case, Citation, Decisions, OutputFile, Run, Settings } from '@/lib/types'
+import TopBar from './TopBar'
+import type { Citation, Decisions, OutputFile, Research, Settings } from '@/lib/types'
 
-/** Holds what the three panels share: the files, the run and what is open. */
-export default function Workspace() {
+/** The page of one research. Holds what the three panels share: the research and what is open. */
+export default function Workspace({ id }: { id: string }) {
   const [settings, setSettings] = useState<Settings | null>(null)
-  const [borrower, setBorrower] = useState<Case | null>(null)
-  const [run, setRun] = useState<Run | null>(null)
+  const [research, setResearch] = useState<Research | null>(null)
+  const [isMissing, setIsMissing] = useState(false)
   const [citation, setCitation] = useState<Citation | null>(null)
   const [output, setOutput] = useState<OutputFile | null>(null)
   const [error, setError] = useState('')
 
-  const runId = run?.run_id
-  const isWorking = run?.status === 'running' || run?.status === 'writing'
+  const isWorking = research?.status === 'running' || research?.status === 'writing'
+  const mustAsk = !research || isWorking
 
-  // When the page opens: which model is used, and was a review open before a refresh?
   useEffect(() => {
     api.getSettings().then(setSettings, (problem) => setError(message(problem)))
-    const open = remembered()
-    if (!open) return
-    api.getRun(open.runId).then(
-      (latest) => {
-        setBorrower(open.borrower)
-        setRun(latest)
-      },
-      (problem) => {
-        if (isGone(problem)) remember(null)
-      },
-    )
   }, [])
 
+  // Open the research, then ask for news every second while the agent works. Stop when a person must act.
   useEffect(() => {
-    if (borrower && runId) remember({ borrower, runId })
-  }, [borrower, runId])
-
-  // Ask for news every second while the agent works. Stop when a person must act.
-  useEffect(() => {
-    if (!runId || !isWorking) return
+    if (!mustAsk) return
     let stopped = false
     let timer = 0
-    async function check(id: string) {
+    async function check() {
       try {
-        const latest = await api.getRun(id)
+        const latest = await api.getResearch(id)
         if (stopped) return
-        setRun(latest)
+        setResearch(latest)
         setError('')
       } catch (problem) {
         if (stopped) return
-        if (isGone(problem)) {
-          setRun((last) => last && { ...last, status: 'failed', error: message(problem) })
-          return
-        }
+        if (isGone(problem)) return setIsMissing(true)
         setError(`${message(problem)} Trying again.`)
       }
-      if (!stopped) timer = window.setTimeout(() => check(id), 1000)
+      if (!stopped) timer = window.setTimeout(check, 1000)
     }
-    check(runId)
+    check()
     return () => {
       stopped = true
       window.clearTimeout(timer)
     }
-  }, [runId, isWorking])
+  }, [id, mustAsk])
 
-  /** Run something that can fail, and show why if it does. */
-  async function attempt(action: () => Promise<void>) {
+  /** Do something that changes the research, and show why if it fails. */
+  async function attempt(action: () => Promise<Research>) {
     setError('')
     try {
-      await action()
+      setResearch(await action())
     } catch (problem) {
       setError(message(problem))
     }
   }
-
-  const start = (isMadeUp: boolean) =>
-    attempt(async () => {
-      if (borrower) setRun(await api.startRun(borrower.case_id, isMadeUp))
-    })
-
-  const decide = (decisions: Decisions) =>
-    attempt(async () => {
-      if (runId) setRun(await api.sendDecisions(runId, decisions))
-    })
 
   // Only one side is open at a time, or the middle would get too narrow to read.
   function openSource(source: Citation | null) {
@@ -100,30 +71,23 @@ export default function Workspace() {
     if (file) setCitation(null)
   }
 
-  function startOver() {
-    remember(null)
-    setBorrower(null)
-    setRun(null)
-    setCitation(null)
-    setOutput(null)
-    setError('')
+  if (isMissing) {
+    return (
+      <div className="app">
+        <TopBar settings={settings} />
+        <main className="home">
+          <h1>This research does not exist any more</h1>
+          <p className="nothing">
+            It may have been deleted. <Link href="/">See all researches</Link>
+          </p>
+        </main>
+      </div>
+    )
   }
 
   return (
     <div className="app">
-      <header className="top">
-        <h1>
-          <Image src="/icon.svg" alt="" width="28" height="28" />
-          Fine Print
-        </h1>
-        {settings?.practice && <p className="sample">Practice: prepared answers for a made-up company, no model</p>}
-        {settings && !settings.practice && <p className="hint">Model: {settings.model}</p>}
-        {borrower && !isWorking && (
-          <button className="quiet" onClick={startOver}>
-            Start over
-          </button>
-        )}
-      </header>
+      <TopBar settings={settings}>{research && <h1 className="research-name">{research.name}</h1>}</TopBar>
 
       {error && (
         <p className="error" role="alert">
@@ -131,33 +95,31 @@ export default function Workspace() {
         </p>
       )}
 
-      <main className={`workspace ${citation ? 'reading' : ''} ${output ? 'viewing' : ''}`}>
-        <SourcePanel
-          borrower={borrower}
-          notChecked={{ ...borrower?.ignored, ...run?.not_checked }}
-          citation={citation}
-          isLocked={run !== null}
-          onUpload={(files) =>
-            attempt(async () => setBorrower(await api.uploadDocuments(files, borrower?.case_id)))
-          }
-          onExample={() => attempt(async () => setBorrower(await api.openExample()))}
-          onOpen={openSource}
-        />
-        <DiscussionPanel
-          run={run}
-          borrower={borrower}
-          settings={settings}
-          citation={citation}
-          onStart={start}
-          onDecide={decide}
-          onOpen={openSource}
-        />
-        <StudioPanel run={run} output={output} onView={openOutput} />
-      </main>
+      {research && (
+        <main className={`workspace ${citation ? 'reading' : ''} ${output ? 'viewing' : ''}`}>
+          <SourcePanel
+            research={research}
+            citation={citation}
+            onUpload={(files) => attempt(() => api.uploadDocuments(id, files))}
+            onExample={() => attempt(() => api.useExample(id))}
+            onOpen={openSource}
+          />
+          <DiscussionPanel
+            research={research}
+            settings={settings}
+            citation={citation}
+            onStart={(isMadeUp) => attempt(() => api.start(id, isMadeUp))}
+            onDecide={(decisions: Decisions) => attempt(() => api.sendDecisions(id, decisions))}
+            onOpen={openSource}
+          />
+          <StudioPanel
+            research={research}
+            output={output}
+            onView={openOutput}
+            onMake={(kind) => attempt(() => api.makeFile(id, kind))}
+          />
+        </main>
+      )}
     </div>
   )
-}
-
-function message(problem: unknown): string {
-  return problem instanceof Error ? problem.message : 'Something went wrong.'
 }
