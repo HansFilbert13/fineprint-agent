@@ -28,6 +28,7 @@ from fineprint.tools.finance import load_rules
 from fineprint.verify import label_claim, lower_label, quote_in_text, unproven_numbers, who_said_it
 
 MAX_TOOL_CALLS = 25
+NO_CLAIMS = "reading of the documents"  # under "Not checked", if the LLM never gave its claims
 MAX_PAGES = 30  # above this, the LLM chooses which pages to read
 SNIPPET_LIMIT = 300  # a search preview only has to show which page to open
 WEB_PAGE_LIMIT = 12000  # characters of one web page. The snapshot keeps all of it
@@ -145,7 +146,7 @@ def run_tool(call: ToolCall, tools: dict, sources: list[Source]) -> str:
     data = getattr(result.data, "markdown", result.data)
     if call.tool == "web_search" and isinstance(data, list):
         data = trim_hits(to_jsonable_python(data))
-    text = data if isinstance(data, str) else json.dumps(to_jsonable_python(data))
+    text = data if isinstance(data, str) else json.dumps(to_jsonable_python(data), ensure_ascii=False)
     if call.tool == "fetch_url":
         text = trim_page(text)
     if not result.citations:
@@ -343,7 +344,16 @@ def research(state: RunState, llm: LLM, tools: dict) -> dict:
     for tool_calls in range(MAX_TOOL_CALLS):
         step = llm.ask("researcher", f"{prompt}\n\nWhat is your next step?", NextStep)
         if step.tool_call is None:
-            return finish(step.claims, tool_calls)
+            if step.claims:
+                return finish(step.claims, tool_calls)
+            # An empty answer looks like a clean borrower, so do not accept it at once.
+            try:
+                found = llm.ask("researcher", f"{prompt}\n\nYou gave no claims. Give all of them now.", Answer).claims
+            except Exception:
+                found = []
+            if not found:
+                problems[NO_CLAIMS] = "the model gave no results from its reading, so the text was not fully checked"
+            return finish(found, tool_calls)
         key = f"{step.tool_call.tool} {sorted(step.tool_call.arguments.items())}"
         if key in made:
             repeats += 1

@@ -3,7 +3,17 @@ from fakes import FAKE_TOOLS, FakeLLM
 
 from fineprint import config
 from fineprint.agent import researcher
-from fineprint.agent.researcher import Answer, DocumentCompany, FoundClaim, FoundQuote, NextStep, Plan, research
+from fineprint.agent.ratios import Figure, Figures, Part, check_ratios
+from fineprint.agent.researcher import (
+    NO_CLAIMS,
+    Answer,
+    DocumentCompany,
+    FoundClaim,
+    FoundQuote,
+    NextStep,
+    Plan,
+    research,
+)
 from fineprint.agent.state import Claim, Evidence, RunState
 from fineprint.agent.uploads import KEY_PAGES_NOTE, pick_pages
 from fineprint.agent.writer import Draft, write
@@ -31,15 +41,35 @@ def page(doc_id, page):
     return success(text, [Citation(source_id=doc_id, kind="upload", locator=f"p.{page}", quote=text)])
 
 
+OTHER = FoundClaim(check_id=None, text="It was audited", quotes=[FoundQuote(source=2, quote="Audited", origin="auditor", supports=True)])
+
+
+def test_an_empty_answer_is_not_accepted_at_once():
+    result, llm = run(Plan(checks=["x"]), NextStep(), Answer(claims=[CLAIM, OTHER]))
+    assert "You gave no claims. Give all of them now." in llm.prompts[-1][1]
+    assert len(result["claims"]) == 2 and result["not_checked"] == {}
+
+
+def test_if_it_stays_empty_nothing_is_called_fine():
+    """One real run did this. Going concern was then listed as looked for and not found."""
+    result, llm = run(Plan(checks=["x"]), NextStep(), Answer())
+    assert NO_CLAIMS in result["not_checked"]
+    figure = Figure(name="revenue", parts=[Part(source=2, quote="Audited revenue was HK$95 million in 2025.", value=95)])
+    state = RunState(request="Check", sources=result["sources"], not_checked=result["not_checked"])
+    ratios = check_ratios(state, FakeLLM({"accountant": [Figures(figures=[figure])]}))
+    assert "read for, none reported" not in ratios["passed"]
+    assert "going concern" in ratios["not_checked"]["warning signs in the text"]
+
+
 def test_a_skipped_statement_is_asked_for_once():
     plan = Plan(checks=["x"], statements=[REVENUE])
-    result, llm = run(plan, NextStep(), Answer(claims=[CLAIM]))
+    result, llm = run(plan, NextStep(claims=[OTHER]), Answer(claims=[CLAIM]))
     assert "You left out these statements" in llm.prompts[-1][1]
-    assert len(result["claims"]) == 1 and result["not_checked"] == {}
+    assert len(result["claims"]) == 2 and result["not_checked"] == {}
 
 
 def test_a_statement_nobody_checks_is_reported():
-    result, _ = run(Plan(checks=["x"], statements=[REVENUE, "Not in any document"]), NextStep(), Answer())
+    result, _ = run(Plan(checks=["x"], statements=[REVENUE, "Not in any document"]), NextStep(claims=[OTHER]), Answer())
     assert result["not_checked"] == {"statement 1": f'nobody checked this: "{REVENUE}"'}
 
 
@@ -73,7 +103,7 @@ def test_unreadable_files_are_reported(tmp_path, monkeypatch):
         "get_page": lambda doc_id, page: failure(f"page 1 of '{doc_id}' has no readable text. It may be a scan"),
     }
     result, _ = run(Plan(checks=["x"]), NextStep(), tools=tools)
-    assert set(result["not_checked"]) == {"file photo.jpg", "file locked.pdf", "file scan.pdf"}
+    assert set(result["not_checked"]) == {"file photo.jpg", "file locked.pdf", "file scan.pdf", NO_CLAIMS}
 
 
 def test_nothing_uploaded_stops_before_the_model():

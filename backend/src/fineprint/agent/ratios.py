@@ -14,6 +14,7 @@ from fineprint.agent.balance import sort_rows
 from fineprint.agent.llm import LLM
 from fineprint.agent.loan import Loan, LoanRequest, explain, new_payments, read_loan
 from fineprint.agent.related import left_out
+from fineprint.agent.researcher import NO_CLAIMS
 from fineprint.agent.state import Claim, Evidence, RunState, Source
 from fineprint.contract import Rule
 from fineprint.tools.finance import (
@@ -605,7 +606,10 @@ def check_ratios(state: RunState, llm: LLM) -> dict:
     reported = {c.check_id or c.rule_id for c in state.claims}
     unreported = [r.title.lower() for r in rules.values() if not r.formula and r.rule_id not in reported]
     if unreported:
-        passed["read for, none reported"] = "; ".join(unreported)
+        if NO_CLAIMS in state.not_checked:
+            not_checked["warning signs in the text"] = f"nobody looked for these: {'; '.join(unreported)}"
+        else:
+            passed["read for, none reported"] = "; ".join(unreported)
     for result in answer.data:
         rule, item = rules[result["rule_id"]], result["item"]
         if not rule.formula:
