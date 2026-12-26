@@ -22,7 +22,10 @@ def save_files(review: CreditReview, kinds: Sequence[str] = tuple(BUILDERS)) -> 
     plain report is written instead, and scripts/make_outputs.py can try again later.
     """
     # The log does not say which model and folder were used, and the memo needs both.
-    review.trace.add("settings", model=f"{config.LLM_MODEL} on {config.LLM_PROVIDER}", folder=config.UPLOAD_DIR)
+    names_hidden = None if config.LLM_PROVIDER == "ollama" else review.mask is not None
+    review.trace.add(
+        "settings", model=f"{config.LLM_MODEL} on {config.LLM_PROVIDER}", folder=config.UPLOAD_DIR, names_hidden=names_hidden
+    )
     try:
         return make_files(Case.from_log(review.trace.path), review.trace.path.parent, kinds)
     except Exception as error:

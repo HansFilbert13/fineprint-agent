@@ -63,6 +63,7 @@ function show(saved: Saved): Research {
     updated_at: new Date(saved.updatedAt).toISOString(),
     outputs: saved.outputs,
     is_example: saved.hasFiles,
+    names_hidden: null,
     documents: saved.hasFiles ? (sample.documents as DocumentInfo[]) : [],
     ignored: {},
     activity: [],
@@ -104,7 +105,7 @@ function show(saved: Saved): Research {
 
 export const sampleApi: Api = {
   async getSettings() {
-    return { model: 'Saved run', sends_to: null, practice: true }
+    return { model: 'Saved run', sends_to: null, practice: true, hides_names: false, uses_web: false }
   },
 
   async listResearches() {
@@ -152,6 +153,10 @@ export const sampleApi: Api = {
   async removeDocument() {
     throw new Error('The files of the example company cannot be removed.')
   },
+
+  // Nothing is sent, so nothing is hidden.
+  getPrivacy: async () => ({ found: [], also_hide: [], hide_names: true }),
+  choosePrivacy: async () => ({ found: [], also_hide: [], hide_names: true }),
 
   start: async (id) => change(id, { startedAt: Date.now() }),
 

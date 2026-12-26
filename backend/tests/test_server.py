@@ -71,7 +71,8 @@ def upload(client, research, name="loan.pdf", content=PDF):
 
 def test_the_whole_flow_in_practice_mode():
     client = TestClient(create_app(practice=True))
-    assert client.get("/api/settings").json() == {"model": "Prepared answers", "sends_to": None, "practice": True}
+    settings = client.get("/api/settings").json()
+    assert settings["practice"] and settings["sends_to"] is None and not settings["hides_names"]
     research = example(client)
     url = f"/api/researches/{research}"
     assert [d["pages"] for d in client.get(url).json()["documents"]] == [1, 6, 1]
@@ -367,6 +368,72 @@ def test_files_cannot_change_after_the_start():
     wait_for(client, research, "waiting_for_review")
     assert upload(client, research, "late.pdf").status_code == 409
     assert start(client, research, is_made_up=True).status_code == 409
+
+
+def test_a_quick_lookup_waits_for_another_one(monkeypatch):
+    client = TestClient(create_app(make_review=no_model))
+    research = create(client)
+    upload(client, research, "notes.txt", b"Ms. Ho Wing Shan")
+
+    def slow(tools):
+        time.sleep(0.3)
+        return ["Ms. Ho Wing Shan"]
+
+    monkeypatch.setattr("fineprint.api.server.read_everything", slow)
+    answers = []
+    ask = lambda: answers.append(client.get(f"/api/researches/{research}/privacy").status_code)  # noqa: E731
+    both = [threading.Thread(target=ask) for _ in range(2)]
+    [thread.start() for thread in both]
+    [thread.join() for thread in both]
+    assert answers == [200, 200]
+
+
+def test_the_user_sees_what_is_hidden_and_can_add_to_it():
+    client = TestClient(create_app(make_review=fake_review))
+    research = create(client)
+    url = f"/api/researches/{research}/privacy"
+    assert client.get(url).json() == {"found": [], "also_hide": [], "hide_names": True}
+    upload(client, research, "notes.txt", b"Ms. Ho Wing Shan runs bamboo garden.")
+    assert [w["text"] for w in client.get(url).json()["found"]] == ["Ho Wing Shan"]
+    more = client.put(url, json={"also_hide": [" bamboo  garden", "bamboo garden"]}).json()
+    assert more["also_hide"] == ["bamboo garden"]
+    assert {w["text"] for w in more["found"]} == {"Ho Wing Shan", "bamboo garden"}
+    assert client.put(url, json={"also_hide": ["x"]}).status_code == 422
+    # A file with the same name can have other words in it.
+    client.delete(f"/api/researches/{research}/documents/notes.txt")
+    upload(client, research, "notes.txt", b"Mr. Yau Sze Yeung runs it.")
+    assert "Yau Sze Yeung" in [w["text"] for w in client.get(url).json()["found"]]
+
+    start(client, research, is_made_up=True)
+    wait_for(client, research, "waiting_for_review", "failed")
+    assert client.put(url, json={"also_hide": []}).status_code == 409
+
+
+def test_the_user_can_turn_the_privacy_filter_off(monkeypatch):
+    """The choice is saved, reaches the review, and cannot change once something was sent."""
+    used = []
+
+    class Spy(CreditReview):
+        def __init__(self, *, observe=False, also_hide=(), hide_names=None, **saved):
+            used.append(hide_names)
+            super().__init__(make_llm(), FAKE_TOOLS, **saved)
+
+    monkeypatch.setattr("fineprint.api.server.CreditReview", Spy)
+    monkeypatch.setattr(config, "HIDE_NAMES", True)
+    client = TestClient(create_app())
+    on, off = example(client), example(client)
+    url = f"/api/researches/{off}/privacy"
+    assert client.get(url).json()["hide_names"] is True  # unless the user says otherwise
+    assert client.put(url, json={"hide_names": False, "also_hide": ["bamboo garden"]}).json()["hide_names"] is False
+    client = TestClient(create_app())  # after a restart
+    assert client.get(url).json()["hide_names"] is False and client.get(url).json()["also_hide"] == ["bamboo garden"]
+
+    for research in (on, off):
+        start(client, research)
+        wait_for(client, research, "waiting_for_review", "failed")
+    assert used == [True, False]
+    assert [client.get(f"/api/researches/{r}").json()["names_hidden"] for r in (on, off)] == [True, False]
+    assert client.put(url, json={"hide_names": True, "also_hide": []}).status_code == 409
 
 
 # The review -------------------------------------------------------------------------

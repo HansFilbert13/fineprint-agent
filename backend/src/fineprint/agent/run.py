@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
@@ -16,17 +16,34 @@ from fineprint.agent.graph import build_graph
 from fineprint.agent.llm import LLM, ChatLLM
 from fineprint.agent.observe import Observer, make_client
 from fineprint.agent.followup import Answered, answer_question
+from fineprint.agent.privacy import Mask, PrivateLLM, learn_from
 from fineprint.agent.state import Claim, Decision, RunState, Source
 from fineprint.agent.trace import Trace, TracedLLM, trace_tools
 from fineprint.contract import Finding
 from fineprint.tools import TOOLS
 
 
+WEB_TOOLS = ("web_search", "fetch_url")
+
+
+def read_everything(tools: dict) -> list[str]:
+    """The text of every uploaded page, so the names in it are known before anything is sent."""
+    if not {"list_documents", "get_page"} <= tools.keys():
+        return []
+    documents = tools["list_documents"]()
+    texts = [document.name for document in documents.data or []]
+    for document in documents.data or []:
+        for number in range(1, document.pages + 1):
+            page = tools["get_page"](doc_id=document.doc_id, page=number)
+            texts.append(page.data if page.ok else "")
+    return texts
+
+
 def ready_tools() -> dict:
     """The tools the LLM may see. Leaves out tools that cannot work yet."""
     hidden = set()
     if not (config.TAVILY_API_KEY or config.FIRECRAWL_API_KEY):
-        hidden = {"web_search", "fetch_url"}  # either key is enough for both
+        hidden = set(WEB_TOOLS)  # either key is enough for both
     return {name: tool for name, tool in TOOLS.items() if name not in hidden}
 
 
@@ -42,12 +59,23 @@ class CreditReview:
         group: str | None = None,  # runs with the same group are shown together there
         saver: BaseCheckpointSaver | None = None,  # where the state is kept, so a run can be reopened
         run_id: str | None = None,  # only to reopen a run, see reopen()
+        hide_names: bool | None = None,  # None: if the model is online
+        also_hide: Iterable[str] = (),  # words the user added to what code found
     ):
         self.run_id = run_id or f"{datetime.now():%Y%m%d-%H%M%S}-{uuid4().hex[:4]}"
         self.observer = Observer(self.run_id, group, make_client() if observe else None)
         self.trace = Trace((run_dir or config.RUN_DIR) / f"{self.run_id}.jsonl", self.observer)
         tools = tools or ready_tools()
         self.uses_web = "web_search" in tools
+        self.mask: Mask | None = None
+        self._tools = tools
+        if (llm is None and config.HIDE_NAMES) if hide_names is None else hide_names:
+            self.mask = mask = Mask(also_hide)
+            llm = PrivateLLM(llm or ChatLLM(), mask)
+            tools = {
+                name: learn_from(tool, mask.read_web if name in WEB_TOOLS else lambda text: mask.read([text]))
+                for name, tool in tools.items()
+            }
         self.llm = TracedLLM(llm or ChatLLM(), self.trace)
         self.app = build_graph(self.llm, trace_tools(tools, self.trace), saver)
         self.sources: list[Source] = []
@@ -59,6 +87,8 @@ class CreditReview:
     def start(self, request: str) -> list[Claim]:
         """Run until the human pause. Returns the claims to review."""
         self.trace.add("start", request=request)
+        if self.mask:
+            self.mask.read([*read_everything(self._tools), request])
         return self._continue(RunState(request=request))
 
     def decide(self, decisions: dict[str, Decision]) -> list[Claim]:
@@ -81,6 +111,8 @@ class CreditReview:
         if not values:
             raise ValueError("The saved state of this review is missing, so it cannot go on.")
         self.sources, self.findings = values.get("sources", []), values.get("findings", [])
+        if self.mask:
+            self.mask.read(source.text for source in self.sources)
 
     @property
     def _thread(self) -> RunnableConfig:
@@ -88,6 +120,8 @@ class CreditReview:
 
     def ask(self, question: str) -> Answered:
         """Answer a question about the finished review, from the pages it has read."""
+        if self.mask:
+            self.mask.read([question])
         answered = answer_question(question, self.llm, self.sources, self.findings)
         self.trace.add("question", question=question, answer=answered)
         return answered

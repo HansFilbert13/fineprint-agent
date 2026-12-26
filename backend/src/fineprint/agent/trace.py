@@ -47,17 +47,19 @@ class TracedLLM:
     def ask(self, role: str, prompt: str, reply_type: type[Reply]) -> Reply:
         start = time.time()
         observer = self.trace.observer
-        step = observer.start(role, "generation", prompt, model=config.LLM_MODEL)
+        # The log shows what really leaves this computer, see privacy.py.
+        sent = self.llm.sent(prompt) if hasattr(self.llm, "sent") else prompt
+        step = observer.start(role, "generation", sent, model=config.LLM_MODEL)
         try:
             reply = self.llm.ask(role, prompt, reply_type)
         except Exception as error:
             print(f"  {role} did not answer: {type(error).__name__}", flush=True)
-            self.trace.add("llm_error", {"request": prompt}, role=role, error=str(error), tokens=self._tokens())
+            self.trace.add("llm_error", {"request": sent}, role=role, error=str(error), tokens=self._tokens())
             observer.end(step, error=str(error), usage_details=self._tokens())
             raise
         seconds = round(time.time() - start, 1)
         print(f"  {role}: {seconds}s", flush=True)
-        self.trace.add("llm", {"request": prompt}, role=role, seconds=seconds, tokens=self._tokens(), reply=reply)
+        self.trace.add("llm", {"request": sent}, role=role, seconds=seconds, tokens=self._tokens(), reply=reply)
         observer.end(step, reply, usage_details=self._tokens())
         return reply
 

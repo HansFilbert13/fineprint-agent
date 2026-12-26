@@ -35,6 +35,13 @@ export default function Results({ research, citation, onOpen }: Props) {
           })}
         </div>
 
+        {research.names_hidden !== null && (
+          <p className="hint">
+            {research.names_hidden
+              ? 'Names were hidden from the model in this review.'
+              : 'Names were not hidden from the model in this review.'}
+          </p>
+        )}
         {research.findings.length === 0 && (
           <p>Nothing is in the report. That does not mean the borrower is fine: check what was removed on the left.</p>
         )}

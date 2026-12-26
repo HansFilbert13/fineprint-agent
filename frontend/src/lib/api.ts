@@ -1,6 +1,6 @@
 // The only file that knows where the data comes from. The panels just call `api`.
 import { sampleApi } from './sampleApi'
-import type { Answer, Decisions, NewResearch, OutputKind, Research, Settings, StepPart, Summary } from './types'
+import type { Answer, Decisions, NewResearch, OutputKind, Privacy, Research, Settings, StepPart, Summary } from './types'
 
 export type Api = {
   getSettings(): Promise<Settings>
@@ -12,6 +12,8 @@ export type Api = {
   useExample(id: string): Promise<Research>
   uploadDocuments(id: string, files: File[]): Promise<Research>
   removeDocument(id: string, docId: string): Promise<Research> // only before the review starts
+  getPrivacy(id: string): Promise<Privacy>
+  choosePrivacy(id: string, hideNames: boolean, words: string[]): Promise<Privacy> // all of the user's words
   start(id: string, isMadeUp: boolean): Promise<Research>
   getStep(id: string, number: number): Promise<StepPart[]> // the first step is 1
   saveDecisions(id: string, decisions: Decisions): Promise<void> // the answers so far
@@ -72,6 +74,9 @@ const liveApi: Api = {
 
   removeDocument: (id, docId) =>
     request(`/researches/${id}/documents/${encodeURIComponent(docId)}`, { method: 'DELETE' }),
+  getPrivacy: (id) => request(`/researches/${id}/privacy`),
+  choosePrivacy: (id, hideNames, words) =>
+    send('PUT', `/researches/${id}/privacy`, { hide_names: hideNames, also_hide: words }),
   start: (id, isMadeUp) => send('POST', `/researches/${id}/start`, { is_made_up: isMadeUp }),
   getStep: (id, number) => request(`/researches/${id}/steps/${number}`),
   saveDecisions: (id, decisions) => send('PUT', `/researches/${id}/decisions`, { decisions }),

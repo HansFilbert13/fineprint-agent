@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import PrivacyBox from './PrivacyBox'
 import type { Research, Settings } from '@/lib/types'
 
 type Props = {
@@ -10,6 +11,7 @@ type Props = {
 /** Before the review: what it does, and who will see the files. Also after a problem, to try again. */
 export default function Welcome({ research, settings, onStart }: Props) {
   const [isMadeUp, setIsMadeUp] = useState(false)
+  const [isChoosing, setIsChoosing] = useState(false) // the privacy choice is not saved yet
   const [isStarting, setIsStarting] = useState(false)
   const hasFiles = research.documents.length > 0
   const hasStopped = research.status !== 'not_started'
@@ -46,12 +48,24 @@ export default function Welcome({ research, settings, onStart }: Props) {
         </label>
       )}
 
-      <button className="main" disabled={!isReady || isStarting} onClick={start}>
+      {settings?.hides_names && hasFiles && (
+        <PrivacyBox
+          key={research.documents.map((doc) => doc.name).join()}
+          researchId={research.id}
+          sendsTo={settings.sends_to ?? 'The model'}
+          onBusy={setIsChoosing}
+        />
+      )}
+
+      <button className="main" disabled={!isReady || isStarting || isChoosing} onClick={start}>
         {hasStopped ? 'Start again' : 'Check this application'}
       </button>
       {!hasFiles && <p className="hint">Add files on the left first, or use the example company.</p>}
       {hasFiles && settings?.sends_to && (
-        <p className="hint">This sends the text of the files to {settings.sends_to} and uses your API credit.</p>
+        <p className="hint">
+          This sends the text of the files to {settings.sends_to} and uses your API credit.
+          {settings.uses_web && ' A web search also sends the name of the borrower to the search service.'}
+        </p>
       )}
     </div>
   )

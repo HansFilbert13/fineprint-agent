@@ -53,6 +53,8 @@ LLM_REASONING = os.getenv("LLM_REASONING", "none")
 # a slow answer there would only be slow again.
 LLM_RETRIES = 0 if LLM_PROVIDER == "ollama" else 2
 LLM_TIMEOUT = 300 if LLM_PROVIDER == "ollama" else 120  # seconds for one try
+# Replace names and personal details by codes before a prompt goes online, see agent/privacy.py.
+HIDE_NAMES = LLM_PROVIDER != "ollama" and os.getenv("FINEPRINT_HIDE_NAMES", "").lower() not in ("0", "no", "off", "false")
 # How many claims are checked at the same time. A laptop can only do one.
 LLM_PARALLEL = max(1, int(os.getenv("LLM_PARALLEL", "") or (1 if LLM_PROVIDER == "ollama" else 4)))
 
