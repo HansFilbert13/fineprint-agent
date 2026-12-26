@@ -149,6 +149,10 @@ export const sampleApi: Api = {
     throw new Error('Your own files need the agent server. Use the example company for now.')
   },
 
+  async removeDocument() {
+    throw new Error('The files of the example company cannot be removed.')
+  },
+
   start: async (id) => change(id, { startedAt: Date.now() }),
 
   // Its own file, because the requests are long and few people open them.

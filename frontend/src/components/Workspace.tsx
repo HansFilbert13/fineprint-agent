@@ -101,6 +101,7 @@ export default function Workspace({ id }: { id: string }) {
             research={research}
             citation={citation}
             onUpload={(files) => attempt(() => api.uploadDocuments(id, files))}
+            onRemove={(docId) => attempt(() => api.removeDocument(id, docId))}
             onExample={() => attempt(() => api.useExample(id))}
             onOpen={openSource}
           />

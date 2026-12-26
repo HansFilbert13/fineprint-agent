@@ -326,6 +326,38 @@ def test_files_we_cannot_read_are_refused():
     assert refused.status_code == 400 and "cannot be read" in refused.json()["detail"]
 
 
+def test_one_file_can_be_removed_before_the_start():
+    client = TestClient(create_app(make_review=no_model))
+    research, other = create(client), create(client)
+    for name in ("loan.pdf", "wrong file 100%.pdf"):
+        upload(client, research, name)
+    upload(client, other)
+    url = f"/api/researches/{research}/documents"
+    assert [d["name"] for d in client.delete(f"{url}/wrong%20file%20100%25.pdf").json()["documents"]] == ["loan.pdf"]
+    assert client.delete(f"{url}/wrong%20file%20100%25.pdf").status_code == 404
+    assert client.delete(f"{url}/..%2F..%2Fsecret.pdf").status_code == 404
+    assert client.delete(f"{url}/loan.pdf").json()["documents"] == []
+    assert [p.name for p in config.UPLOAD_DIR.rglob("*.pdf")] == ["loan.pdf"]  # of the other research
+    assert upload(client, research).status_code == 200  # and it can be added again
+
+
+def test_a_file_in_use_and_the_example_cannot_be_removed():
+    client = TestClient(create_app(make_review=fake_review))
+    research, sample_research = create(client), example(client)
+    refused = client.delete(f"/api/researches/{sample_research}/documents/loan_application.pdf")
+    assert refused.status_code == 409 and (sample.PACKAGE / "loan_application.pdf").is_file()
+
+    upload(client, research)
+    start(client, research, is_made_up=True)
+    shown = wait_for(client, research, "waiting_for_review", "failed")
+    url = f"/api/researches/{research}/documents/loan.pdf"
+    assert client.delete(url).status_code == 409
+    answer(client, research, shown)
+    wait_for(client, research, "done", "failed")
+    assert client.delete(url).status_code == 409
+    assert client.get(url).content == PDF
+
+
 def test_files_cannot_change_after_the_start():
     client = TestClient(create_app(make_review=fake_review))
     research = create(client)

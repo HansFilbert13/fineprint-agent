@@ -11,6 +11,7 @@ export type Api = {
   getResearch(id: string): Promise<Research>
   useExample(id: string): Promise<Research>
   uploadDocuments(id: string, files: File[]): Promise<Research>
+  removeDocument(id: string, docId: string): Promise<Research> // only before the review starts
   start(id: string, isMadeUp: boolean): Promise<Research>
   getStep(id: string, number: number): Promise<StepPart[]> // the first step is 1
   saveDecisions(id: string, decisions: Decisions): Promise<void> // the answers so far
@@ -69,6 +70,8 @@ const liveApi: Api = {
     return request(`/researches/${id}/documents`, { method: 'POST', body: form })
   },
 
+  removeDocument: (id, docId) =>
+    request(`/researches/${id}/documents/${encodeURIComponent(docId)}`, { method: 'DELETE' }),
   start: (id, isMadeUp) => send('POST', `/researches/${id}/start`, { is_made_up: isMadeUp }),
   getStep: (id, number) => request(`/researches/${id}/steps/${number}`),
   saveDecisions: (id, decisions) => send('PUT', `/researches/${id}/decisions`, { decisions }),

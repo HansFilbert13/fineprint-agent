@@ -139,6 +139,14 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
             documents, ignored = list_documents().data, ignored_files()
         return store.change(record.id, folder=folder, documents=documents, ignored=ignored, is_example=is_example)
 
+    def find_document(record: Record, name: str) -> Path:
+        # Compare with the real names, so "../" can never leave the folder.
+        inside = record.folder.iterdir() if record.folder and record.folder.is_dir() else ()
+        path = next((p for p in inside if p.name == name and p.suffix.lower() in KINDS), None)
+        if path is None:
+            raise HTTPException(404, "There is no such file.")
+        return path
+
     def refuse_if_started(record: Record) -> None:
         if record.status != "not_started":
             raise HTTPException(409, "These files cannot be changed any more. Create a new research to use other files.")
@@ -223,15 +231,26 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
 
     @app.get("/api/researches/{research_id}/documents/{name}")
     def open_document(research_id: str, name: str) -> FileResponse:
-        folder = find(research_id).folder
-        # Compare with the real names, so "../" can never leave the folder.
-        inside = folder.iterdir() if folder and folder.is_dir() else ()
-        path = next((p for p in inside if p.name == name and p.suffix.lower() in KINDS), None)
-        if path is None:
-            raise HTTPException(404, "There is no such file.")
+        path = find_document(find(research_id), name)
         return FileResponse(
             path, filename=name, content_disposition_type="inline", headers={"X-Content-Type-Options": "nosniff"}
         )
+
+    @app.delete("/api/researches/{research_id}/documents/{name}")
+    def remove_document(research_id: str, name: str) -> OpenResearch:
+        """Remove one file before the review. Later the findings quote it, so it must stay."""
+        record = find(research_id)
+        refuse_if_started(record)
+        if record.is_example or record.folder is None:
+            raise HTTPException(409, "The files of the example company cannot be removed.")
+        path = find_document(record, name)
+        take_turn()  # so a review cannot start while the file is removed
+        try:
+            refuse_if_started(find(research_id))
+            path.unlink(missing_ok=True)
+        finally:
+            reading.release()
+        return show(save_documents(record, record.folder))
 
     # The review -----------------------------------------------------------------
 
