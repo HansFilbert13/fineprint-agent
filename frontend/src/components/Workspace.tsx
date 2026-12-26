@@ -118,6 +118,7 @@ export default function Workspace({ id }: { id: string }) {
             output={output}
             onView={openOutput}
             onMake={(kind) => attempt(() => api.makeFile(id, kind))}
+            onDesign={(design) => attempt(() => api.chooseDesign(id, design))}
           />
         </main>
       )}

@@ -138,7 +138,7 @@ def test_a_research_is_listed_renamed_and_sorted():
     assert (oldest["id"], oldest["status"], oldest["agent"]) == (second, "not_started", "credit")
 
 
-@pytest.mark.parametrize("new", [{"outputs": []}, {"outputs": ["song"]}, {"agent": "startup"}, {"name": "x" * 101}])
+@pytest.mark.parametrize("new", [{"outputs": []}, {"outputs": ["song"]}, {"agent": "startup"}, {"design": "nope"}, {"name": "x" * 101}])
 def test_a_research_we_cannot_make_is_refused(new):
     client = TestClient(create_app(make_review=no_model))
     assert client.post("/api/researches", json=new).status_code == 422
@@ -157,6 +157,47 @@ def test_only_the_chosen_file_is_made_and_the_other_one_later():
     assert [f["kind"] for f in later["files"]] == ["slides", "memo"] and later["outputs"] == ["slides", "memo"]
     assert all(client.get(file["url"]).content.startswith(b"PK") for file in later["files"])
     assert client.post(f"/api/researches/{research}/files", json={"kind": "memo"}).status_code == 409
+
+
+def test_the_design_is_chosen_first_and_can_be_changed_later():
+    client = TestClient(create_app(practice=True))
+    research = create(client, outputs=["slides"], design="redline")
+    url = f"/api/researches/{research}"
+    client.post(f"{url}/example")
+    assert client.post(f"{url}/design", json={"design": "swiss-grid"}).json()["design"] == "swiss-grid"  # not made yet
+    start(client, research)
+    answer(client, research, wait_for(client, research, "waiting_for_review", "failed"))
+    (first,) = wait_for(client, research, "done", "failed")["files"]
+    assert "swiss-grid-slides" in first["file_name"]
+
+    changed = client.post(f"{url}/design", json={"design": "night-desk"}).json()
+    (second,) = changed["files"]  # only the output that was asked for
+    assert changed["design"] == "night-desk" and "night-desk-slides" in second["file_name"]
+    assert second["url"] != first["url"] and client.get(second["url"]).content.startswith(b"PK")
+    later = client.post(f"{url}/files", json={"kind": "memo"}).json()
+    assert ["night-desk" in f["file_name"] for f in later["files"]] == [True, True]
+    assert client.post(f"{url}/design", json={"design": "../nope"}).status_code == 422
+
+    again = TestClient(create_app(practice=True))  # after a restart
+    assert again.get(url).json()["design"] == "night-desk"
+    assert len(again.post(f"{url}/design", json={"design": "front-page"}).json()["files"]) == 2
+
+    # Files from before there were designs can be made again, also in the default design.
+    db = store.Store(config.DB_PATH.with_stem(f"{config.DB_PATH.stem}-practice"))
+    old = [store.OutputFile(kind="slides", name="Slides", file_name="run-slides.pptx", url="x")]
+    db.change(research, design="house-style", files=old)
+    made = again.post(f"{url}/design", json={"design": "house-style"}).json()["files"]
+    assert all("house-style" in f["file_name"] for f in made)
+    client.delete(url)
+    assert not list(config.RUN_DIR.rglob("*.pptx"))  # in every design
+
+
+def test_a_research_from_before_the_designs_still_opens():
+    db = store.Store(config.DB_PATH)
+    record = db.create("Old", "credit", ["memo"])
+    with db._db:
+        db._db.execute("UPDATE researches SET details = json_remove(details, '$.design')")
+    assert db.get(record.id).design == "house-style"
 
 
 # After a restart --------------------------------------------------------------------

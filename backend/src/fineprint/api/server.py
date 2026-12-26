@@ -29,6 +29,7 @@ from fineprint.agent.state import Decision
 from fineprint.api.activity import Part, Step, describe
 from fineprint.api.store import WORKING, Agent, OutputFile, OutputKind, Record, Research, Store, Summary
 from fineprint.outputs.case import Case
+from fineprint.outputs.designs import DEFAULT_DESIGN, DESIGNS
 from fineprint.outputs.files import make_files, save_files
 from fineprint.outputs.sample import PACKAGE, PreparedReplies
 from fineprint.tools.documents import KINDS, ignored_files, list_documents
@@ -81,7 +82,18 @@ class Name(BaseModel):
         return " ".join(name.split()) or UNTITLED
 
 
-class NewResearch(Name):
+class DesignChoice(BaseModel):
+    design: str = DEFAULT_DESIGN
+
+    @field_validator("design")
+    @classmethod
+    def must_exist(cls, design: str) -> str:
+        if design not in DESIGNS:
+            raise ValueError(f"choose from {', '.join(DESIGNS)}")
+        return design
+
+
+class NewResearch(Name, DesignChoice):
     agent: Agent = "credit"
     outputs: list[OutputKind] = Field(default=["memo", "slides"], min_length=1)
 
@@ -112,6 +124,7 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
     store = Store(config.DB_PATH.with_stem(f"{config.DB_PATH.stem}-practice") if practice else config.DB_PATH)
     run_dir = config.RUN_DIR / "practice" if practice else config.RUN_DIR
     texts: dict[str, list[str]] = {}  # the pages of a research, because reading a PDF is slow
+    results: dict[str, Case] = {}  # read from the log once, because a long file takes minutes
     reviews: dict[str, CreditReview] = {}  # opened since the server started, by research
     reading = threading.Lock()  # held while the tools use config.UPLOAD_DIR
 
@@ -193,7 +206,7 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
 
     @app.post("/api/researches")
     def create_research(new: NewResearch) -> OpenResearch:
-        return show(store.create(new.name, new.agent, list(dict.fromkeys(new.outputs))))
+        return show(store.create(new.name, new.agent, list(dict.fromkeys(new.outputs)), new.design))
 
     @app.get("/api/researches/{research_id}")
     def open_research(research_id: str) -> OpenResearch:
@@ -213,6 +226,7 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
         store.delete(research_id)
         reviews.pop(research_id, None)
         texts.pop(research_id, None)
+        results.pop(research_id, None)
         # Only ever a folder that upload() made. The example company must stay.
         if record.folder and record.folder.parent == uploads and not record.is_example:
             shutil.rmtree(record.folder, ignore_errors=True)
@@ -372,12 +386,13 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
 
     def save_results(research_id: str, review: CreditReview) -> None:
         record = find(research_id)
+        results.pop(research_id, None)
         if practice:  # save_files would say that a real model was used
-            made = make_files(Case.from_log(review.trace.path), run_dir, record.outputs)
+            made = make_files(Case.from_log(review.trace.path), run_dir, record.outputs, record.design)
         else:
-            made = save_files(review, record.outputs)
+            made = save_files(review, record.outputs, record.design)
         store.change(
-            research_id, status="done", **_describe_files(research_id, made),
+            research_id, status="done", **_describe_files(research_id, made, record.design),
             findings=review.findings, passed=review.passed, not_checked=review.not_checked, measures=review.measures,
         )
 
@@ -439,14 +454,36 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
             raise HTTPException(409, "The review must be done first.")
         if any(file.kind == wanted.kind for file in record.files):
             raise HTTPException(409, "This file already exists.")
-        take_turn()
-        with files_of(record.folder):
-            try:
-                made = make_files(Case.from_log(record.log), record.log.parent, [wanted.kind])
-            except Exception as error:
-                raise HTTPException(500, f"The file could not be made: {error}") from error
-        files = _describe_files(research_id, [*record.paths, *made])
+        made = make_again(record, [wanted.kind], record.design)
+        files = _describe_files(research_id, [*record.paths, *made], record.design)
         return show(store.change(research_id, outputs=[*record.outputs, wanted.kind], **files))
+
+    @app.post("/api/researches/{research_id}/design")
+    def choose_design(research_id: str, choice: DesignChoice) -> OpenResearch:
+        """Another look for the memo and the slides, with the same content. No model is needed."""
+        record = find(research_id)
+        if record.status in WORKING:
+            raise HTTPException(409, "The agent is still working on this. Choose a design when it is done.")
+        if record.status != "done" or record.log is None or record.folder is None:
+            return show(store.change(research_id, design=choice.design))  # used when the files are made
+        if record.files and all(f"-{choice.design}-" in file.file_name for file in record.files):
+            return show(record)  # not so for the plain report, or for files from before there were designs
+        made = make_again(record, record.outputs, choice.design)
+        return show(store.change(research_id, design=choice.design, **_describe_files(research_id, made, choice.design)))
+
+    def make_again(record: Record, kinds: Sequence[str], design: str) -> list[str]:
+        """Make files of a finished review from its saved log."""
+        assert record.log is not None and record.folder is not None
+        try:
+            if record.id not in results:
+                take_turn()  # the figures are read from the uploaded files again
+                with files_of(record.folder):
+                    results[record.id] = Case.from_log(record.log)
+            return make_files(results[record.id], record.log.parent, kinds, design)
+        except HTTPException:
+            raise
+        except Exception as error:
+            raise HTTPException(500, f"The file could not be made: {error}") from error
 
     @app.get("/api/researches/{research_id}/files/{number}")
     def download(research_id: str, number: int) -> FileResponse:
@@ -468,13 +505,13 @@ def _safe_name(given: str | None) -> str:
     return name
 
 
-def _describe_files(research_id: str, made: Sequence[str | Path]) -> dict[str, list]:
+def _describe_files(research_id: str, made: Sequence[str | Path], design: str = DEFAULT_DESIGN) -> dict[str, list]:
     """The two lists that are saved for the files of a research."""
     paths = [Path(path) for path in made]
-    return {"paths": paths, "files": [_describe_file(research_id, n, path) for n, path in enumerate(paths)]}
+    return {"paths": paths, "files": [_describe_file(research_id, n, path, design) for n, path in enumerate(paths)]}
 
 
-def _describe_file(research_id: str, number: int, path: Path) -> OutputFile:
+def _describe_file(research_id: str, number: int, path: Path, design: str) -> OutputFile:
     kind: Literal["memo", "slides", "report"] = "report"
     name = "Plain report"
     if path.stem.endswith("-memo"):
@@ -483,4 +520,6 @@ def _describe_file(research_id: str, number: int, path: Path) -> OutputFile:
         kind, name = "slides", "Slides"
     if path.suffix == ".pdf":
         name += " (PDF)"
-    return OutputFile(kind=kind, name=name, file_name=path.name, url=f"/api/researches/{research_id}/files/{number}")
+    # The design is only there to make the address new, so a browser never shows an older look it has kept.
+    url = f"/api/researches/{research_id}/files/{number}?design={design}"
+    return OutputFile(kind=kind, name=name, file_name=path.name, url=url)

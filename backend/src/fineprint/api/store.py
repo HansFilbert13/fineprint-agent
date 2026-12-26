@@ -24,6 +24,7 @@ from fineprint.agent.graph import SERDE
 from fineprint.agent.state import Claim, Decision
 from fineprint.api.activity import Part, Step
 from fineprint.contract import DocumentInfo, Finding
+from fineprint.outputs.designs import DEFAULT_DESIGN
 
 Agent = Literal["credit"]  # add the next agent here, and to frontend/src/lib/agents.ts
 OutputKind = Literal["memo", "slides"]
@@ -64,6 +65,7 @@ class Research(BaseModel):
     created_at: datetime
     updated_at: datetime
     outputs: list[OutputKind] = Field(description="The files the user wants")
+    design: str = Field(default=DEFAULT_DESIGN, description="How the memo and the slides look")
     is_example: bool = False
     documents: list[DocumentInfo] = Field(default_factory=list)
     ignored: dict[str, str] = Field(default_factory=dict, description="Files that will not be read, and why")
@@ -128,9 +130,11 @@ class Store:
 
     # Researches -------------------------------------------------------------------
 
-    def create(self, name: str, agent: Agent, outputs: list[OutputKind]) -> Record:
+    def create(self, name: str, agent: Agent, outputs: list[OutputKind], design: str = DEFAULT_DESIGN) -> Record:
         now = datetime.now(timezone.utc)
-        record = Record(id=uuid4().hex, name=name, agent=agent, outputs=outputs, created_at=now, updated_at=now)
+        record = Record(
+            id=uuid4().hex, name=name, agent=agent, outputs=outputs, design=design, created_at=now, updated_at=now
+        )
         self.add(record)
         return record
 

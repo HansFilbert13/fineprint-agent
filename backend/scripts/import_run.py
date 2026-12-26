@@ -18,6 +18,7 @@ from fineprint.api.activity import describe
 from fineprint.api.server import _describe_files
 from fineprint.api.store import Record, Store
 from fineprint.contract import Citation
+from fineprint.outputs.designs import DEFAULT_DESIGN
 from fineprint.tools.documents import ignored_files, list_documents
 
 parser = argparse.ArgumentParser()
@@ -49,7 +50,9 @@ config.UPLOAD_DIR = folder
 documents, ignored = list_documents().data, ignored_files()
 claims = [Claim.model_validate(claim) for claim in last("waiting_for_human")["claims"]]
 decisions = last("decisions")["decisions"]
-outputs = [path for kind in ("memo", "slides") for path in sorted(log.parent.glob(f"{log.stem}-{kind}.*"))]
+# Files from before there were designs have no design in their name.
+outputs = [path for kind in ("memo", "slides") for path in sorted(log.parent.glob(f"{log.stem}-{DEFAULT_DESIGN}-{kind}.*"))]
+outputs = outputs or [path for kind in ("memo", "slides") for path in sorted(log.parent.glob(f"{log.stem}-{kind}.*"))]
 record = Record(
     id=log.stem, name=args.name, status="done", outputs=["memo", "slides"],
     created_at=datetime.fromisoformat(events[0]["time"]), updated_at=datetime.fromisoformat(done["time"]),

@@ -3,6 +3,7 @@
 python scripts/make_outputs.py                       the newest finished run
 python scripts/make_outputs.py --log data/runs/NAME.jsonl
 python scripts/make_outputs.py --sample              a practice run with prepared answers
+python scripts/make_outputs.py --design redline      in another design, or --design all for every one
 """
 import argparse
 import contextlib
@@ -11,6 +12,7 @@ from pathlib import Path
 
 from fineprint import config
 from fineprint.outputs.case import Case
+from fineprint.outputs.designs import DEFAULT_DESIGN, DESIGNS
 from fineprint.outputs.files import make_files
 
 parser = argparse.ArgumentParser()
@@ -18,6 +20,7 @@ parser.add_argument("--log", type=Path, help="the log of a run (default: the new
 parser.add_argument("--borrower", default="", help="only if the memo shows the wrong name")
 parser.add_argument("--folder", type=Path, help="where the borrower's files are, if they moved")
 parser.add_argument("--sample", action="store_true", help="show the layout with prepared answers")
+parser.add_argument("--design", choices=[*DESIGNS, "all"], default=DEFAULT_DESIGN, help=f"how the files look (default: {DEFAULT_DESIGN})")
 args = parser.parse_args()
 
 if args.sample:
@@ -40,7 +43,8 @@ except ValueError as error:
     raise SystemExit(str(error))
 if args.sample:
     case.run_id = "sample"  # the same name each time, so old samples do not pile up
-for path in make_files(case, log.parent):
-    print(path)
+for design in DESIGNS if args.design == "all" else [args.design]:
+    for path in make_files(case, log.parent, design=design):
+        print(path)
 if args.sample:
     log.unlink()

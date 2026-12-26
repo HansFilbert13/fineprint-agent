@@ -113,6 +113,7 @@ export type NewResearch = {
   name: string
   agent: Agent
   outputs: OutputKind[]
+  design: string // how the files look, see designs.ts
 }
 
 /** One borrower's files, and everything the agent found in them. */
@@ -124,6 +125,7 @@ export type Research = {
   created_at: string
   updated_at: string
   outputs: OutputKind[] // the files the user wants
+  design: string // how they look, see designs.ts
   is_example: boolean
   hide_names: boolean // the choice for the next review
   names_hidden: boolean | null // what the review did. null: not started, or nothing was sent

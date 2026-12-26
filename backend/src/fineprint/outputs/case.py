@@ -13,7 +13,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PrivateAttr
 
 from fineprint import config
 from fineprint.agent.ratios import Figures, figure_names, find_figures, find_unit, needed_figures
@@ -122,6 +122,7 @@ class Case(BaseModel):
     removed: list[str] = Field(default_factory=list, description="Results the reviewer rejected")
     measures: dict[str, str] = Field(default_factory=dict)
     review: HumanReview = Field(default_factory=HumanReview)
+    _rules: dict[str, Rule] = PrivateAttr(default_factory=load_rules)  # read once, numbered() is asked for often
 
     @classmethod
     def from_log(cls, path: str | Path, borrower: str = "", folder: str | Path | None = None) -> Case:
@@ -170,9 +171,8 @@ class Case(BaseModel):
 
     def numbered(self, calculated: bool | None = None) -> list[tuple[int, Finding]]:
         """Findings with their number. The number is the same in every file we make."""
-        rules = load_rules()
         every = list(enumerate(self.findings, 1))
-        return [(n, f) for n, f in every if calculated is None or is_calculated(f, rules) == calculated]
+        return [(n, f) for n, f in every if calculated is None or is_calculated(f, self._rules) == calculated]
 
     def most_serious(self, limit: int) -> list[tuple[int, Finding]]:
         """The findings for page 1. One problem found in two ways waits until the others are shown."""
