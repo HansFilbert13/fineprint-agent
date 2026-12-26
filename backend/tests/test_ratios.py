@@ -215,3 +215,27 @@ def test_a_customer_amount_is_enough():
     needed = {"largest_customer_percent"}
     assert missing_figures({"largest_customer_revenue": 5.0}, needed) == set()
     assert missing_figures({}, needed) == needed
+
+
+def test_liabilities_in_brackets_are_not_negative():
+    """A five-year summary prints them like this. Read as negative, nothing would add up."""
+    page = """HK$ thousands 2024 2025
+Total current assets 100,000 120,000
+Total non-current assets 30,000 30,000
+Total current liabilities 70,000 80,000
+Total non-current liabilities 5,000 10,000
+Total assets 130,000 150,000
+Total liabilities (75,000) (90,000)
+Total equity 55,000 60,000"""
+    result = run(
+        figure("current_assets", ("Total current assets 100,000 120,000", 120000)),
+        figure("non_current_assets", ("Total non-current assets 30,000 30,000", 30000)),
+        figure("current_liabilities", ("Total current liabilities 70,000 80,000", 80000)),
+        figure("non_current_liabilities", ("Total non-current liabilities 5,000 10,000", 10000)),
+        figure("total_assets", ("Total assets 130,000 150,000", 150000)),
+        figure("total_liabilities", ("Total liabilities (75,000) (90,000)", 90000)),
+        figure("total_equity", ("Total equity 55,000 60,000", 60000)),
+        sources=[source(text=page)],
+    )
+    assert "1.5" in result["passed"]["current_ratio_low"]
+    assert "accounts_do_not_balance" in result["passed"]
