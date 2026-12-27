@@ -20,14 +20,13 @@ const KINDS: Record<string, string> = {
 
 type Props = {
   researchId: string
-  sendsTo: string // who gets the text
   warning: ReactNode // shown while names are not hidden
   onChoice: (hideNames: boolean) => void
   onBusy: (isBusy: boolean) => void // true until the choice is saved, so a review cannot start with the old one
 }
 
 /** Hide names from the model or not, and which ones. Code cannot find every name, so a person checks the list. */
-export default function PrivacyBox({ researchId, sendsTo, warning, onChoice, onBusy }: Props) {
+export default function PrivacyBox({ researchId, warning, onChoice, onBusy }: Props) {
   const [privacy, setPrivacy] = useState<Privacy | null>(null)
   const [word, setWord] = useState('')
   const [isSaving, setIsSaving] = useState(false)
@@ -83,13 +82,7 @@ export default function PrivacyBox({ researchId, sendsTo, warning, onChoice, onB
         />
       </label>
 
-      {isOn ? (
-        <p className="hint">
-          {sendsTo} gets codes such as [PERSON_1] instead. Figures are not hidden.
-        </p>
-      ) : (
-        warning
-      )}
+      {!isOn && warning}
       {problem && (
         <p className="problem" role="alert">
           {problem}
