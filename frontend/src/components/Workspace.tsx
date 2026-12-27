@@ -3,10 +3,13 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { api, isGone, message } from '@/lib/api'
+import { smoothly } from '@/lib/motion'
 import DiscussionPanel from './DiscussionPanel'
+import ResearchName from './ResearchName'
 import SourcePanel from './SourcePanel'
 import StudioPanel from './StudioPanel'
 import TopBar from './TopBar'
+import Working from './Working'
 import type { Citation, Decisions, OutputFile, Research, Settings } from '@/lib/types'
 
 /** The page of one research. Holds what the three panels share: the research and what is open. */
@@ -62,13 +65,17 @@ export default function Workspace({ id }: { id: string }) {
 
   // Only one side is open at a time, or the middle would get too narrow to read.
   function openSource(source: Citation | null) {
-    setCitation(source)
-    if (source) setOutput(null)
+    smoothly(() => {
+      setCitation(source)
+      if (source) setOutput(null)
+    })
   }
 
   function openOutput(file: OutputFile | null) {
-    setOutput(file)
-    if (file) setCitation(null)
+    smoothly(() => {
+      setOutput(file)
+      if (file) setCitation(null)
+    })
   }
 
   if (isMissing) {
@@ -87,12 +94,22 @@ export default function Workspace({ id }: { id: string }) {
 
   return (
     <div className="app">
-      <TopBar settings={settings}>{research && <h1 className="research-name">{research.name}</h1>}</TopBar>
+      <TopBar settings={settings}>
+        {research && (
+          <ResearchName name={research.name} onRename={(name) => attempt(() => api.renameResearch(id, name))} />
+        )}
+      </TopBar>
 
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
+      )}
+
+      {!research && !error && (
+        <main className="home">
+          <Working isLarge>Opening the research…</Working>
+        </main>
       )}
 
       {research && (

@@ -76,7 +76,7 @@ python scripts/make_outputs.py --sample   # see the layout, with prepared answer
 python scripts/make_outputs.py --design redline   # in another design, or --design all
 ```
 
-There are six designs with the same content: `swiss-grid`, `data-desk`, `redline`, `night-desk`, `front-page` and `house-style` (the default). On the website you choose one when you start a research, and you can change it in the Studio panel when the review is done. To add one, see `backend/src/fineprint/outputs/designs/__init__.py`.
+There are 18 designs with the same content, in three groups of six: Classic, Graphic and Photo. The default is `house-style`, and `backend/src/fineprint/outputs/designs/__init__.py` lists them all. On the website you choose one when you start a research, and you can change it in the Studio panel when the review is done. The photos are in `backend/src/fineprint/outputs/photos/`. Read the note there before you share a document that shows one.
 
 A file marked SAMPLE is not a result of the agent. Never show it as one.
 

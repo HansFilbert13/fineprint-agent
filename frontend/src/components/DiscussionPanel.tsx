@@ -10,7 +10,7 @@ type Props = {
   settings: Settings | null
   citation: Citation | null
   onStart: (maySendNames: boolean) => Promise<void>
-  onDecide: (decisions: Decisions) => void
+  onDecide: (decisions: Decisions) => Promise<void>
   onOpen: (citation: Citation) => void
 }
 

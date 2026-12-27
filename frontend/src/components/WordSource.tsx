@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { drawWordSource } from '@/lib/word'
+import Working from './Working'
 
 type Props = {
   url: string
@@ -47,7 +48,7 @@ export default function WordSource({ url, quote }: Props) {
 
   return (
     <>
-      {state === 'opening' && <p className="hint">Opening the document…</p>}
+      {state === 'opening' && <Working>Opening the document…</Working>}
       {state === 'failed' && <p className="hint">This file could not be shown. Download it instead.</p>}
       {state === 'not found' && (
         <p className="hint">We could not mark the quote in this file. Look for the words above.</p>

@@ -91,7 +91,7 @@ _CLAIMS = [
      [(LOAN, "Ms Demo Chan, Chairperson", "borrower", True), (DIRECTORS, "Ms Demo Chan, Chairperson", "borrower", True)],
      "no_issue", "", "", ""),
 ]
-_DOUBTED = {"C03"}  # claims the second AI check does not fully back
+_DOUBTED = {"C03", "C04", "going_concern_doubt"}  # claims the second AI check does not fully back
 _REJECTED = "Shareholders are advised to exercise caution"  # one claim that the reviewer removes
 
 # figure: (page, row, this year, last year)

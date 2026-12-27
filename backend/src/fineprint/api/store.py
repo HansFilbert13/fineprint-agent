@@ -21,7 +21,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from pydantic import BaseModel, Field, TypeAdapter
 
 from fineprint.agent.graph import SERDE
-from fineprint.agent.state import Claim, Decision
+from fineprint.agent.state import Claim, Decision, Ratio
 from fineprint.api.activity import Part, Step
 from fineprint.contract import DocumentInfo, Finding
 from fineprint.outputs.designs import DEFAULT_DESIGN
@@ -78,6 +78,7 @@ class Research(BaseModel):
     passed: dict[str, str] = Field(default_factory=dict)
     not_checked: dict[str, str] = Field(default_factory=dict)
     measures: dict[str, str] = Field(default_factory=dict)
+    ratios: list[Ratio] = Field(default_factory=list, description="Empty for a review from before there was a panel")
     files: list[OutputFile] = Field(default_factory=list)
     error: str | None = None
 

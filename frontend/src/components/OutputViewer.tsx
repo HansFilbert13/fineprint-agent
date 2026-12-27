@@ -2,6 +2,7 @@ import dynamic from 'next/dynamic'
 import { useEffect, useRef, useState } from 'react'
 import type { OutputFile } from '@/lib/types'
 import FileIcon from './FileIcon'
+import Working from './Working'
 
 // It needs a browser, so Next.js must not run it on the server.
 const PdfPages = dynamic(() => import('./PdfPages'), { ssr: false })
@@ -78,7 +79,7 @@ function Drawn({ url, draw, width }: { url: string; draw: Draw; width: number })
 
   return (
     <>
-      {state === 'opening' && <p className="hint">Opening the file…</p>}
+      {state === 'opening' && <Working>Opening the file…</Working>}
       {state === 'failed' && <p className="hint">This file could not be opened. Download it instead.</p>}
       <div
         ref={paper}
@@ -93,8 +94,8 @@ function Drawn({ url, draw, width }: { url: string; draw: Draw; width: number })
 
 async function drawWord(content: ArrayBuffer, target: HTMLElement) {
   const { renderAsync } = await import('docx-preview')
-  // The reader cannot fill in page numbers, so the footer would say "Page of".
-  await renderAsync(content, target, undefined, { inWrapper: false, renderFooters: false, renderAltChunks: false })
+  // The reader cannot fill in page numbers, so globals.css hides the words of the footer. One design has a photo there.
+  await renderAsync(content, target, undefined, { inWrapper: false, renderAltChunks: false })
   return () => {}
 }
 

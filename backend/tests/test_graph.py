@@ -1,11 +1,9 @@
-import pytest
 from fakes import FAKE_TOOLS, FakeLLM
 from langgraph.types import Command
 
 from fineprint.agent.graph import build_graph
 from fineprint.agent.ratios import Figures
 from fineprint.agent.researcher import FoundClaim, FoundQuote, NextStep, Plan, ToolCall
-from fineprint.agent.review import priority
 from fineprint.agent.skeptic import Review
 from fineprint.agent.state import Claim, RunState
 from fineprint.agent.writer import Draft
@@ -88,16 +86,14 @@ def test_asks_again_until_every_claim_has_a_valid_decision():
     assert "__interrupt__" not in result
 
 
-@pytest.mark.parametrize(
-    "status, verdict, expected",
-    [
-        ("contradicted", "supports", 0),
-        ("verified", "does_not_support", 0),
-        ("single_source", "supports", 1),
-        ("verified", "partly_supports", 1),
-        ("verified", "supports", 2),
-    ],
-)
-def test_priority(status, verdict, expected):
-    claim = Claim(claim_id="c1", text="x", status=status, skeptic_verdict=verdict)
-    assert priority(claim) == expected
+def test_a_claim_without_a_question_is_kept_unless_it_is_removed():
+    def finish(answer):
+        app, result = start()
+        kept = [c for c in result["__interrupt__"][0].value if c["handling"] != "ask"]
+        return [c["claim_id"] for c in kept], app.invoke(Command(resume=answer), CONFIG)
+
+    kept, result = finish({"c2": "confirmed", "c1": "confirmed"})
+    assert "__interrupt__" not in result
+    for claim in kept:
+        _, result = finish({"c2": "confirmed", "c1": "confirmed", claim: "rejected"})
+        assert next(c for c in result["claims"] if c.claim_id == claim).human_decision == "rejected"

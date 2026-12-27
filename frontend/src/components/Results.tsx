@@ -1,10 +1,11 @@
 import { useState } from 'react'
+import { smoothly } from '@/lib/motion'
 import type { Citation, Research, Severity } from '@/lib/types'
-import { count, readable } from '@/lib/words'
+import { count, handlingOf, readable } from '@/lib/words'
 import FindingCard from './FindingCard'
+import Passed from './Passed'
 import QuestionBox from './QuestionBox'
-
-const LEVELS: Severity[] = ['high', 'medium', 'low']
+import SeverityColumns, { LEVELS } from './SeverityColumns'
 
 type Props = {
   research: Research
@@ -15,20 +16,35 @@ type Props = {
 export default function Results({ research, citation, onOpen }: Props) {
   const [level, setLevel] = useState<Severity | 'all'>('all')
   const shown = research.findings.filter((finding) => level === 'all' || finding.severity === level)
-  const passed = Object.entries(research.passed)
+  const byFinding = new Map(research.claims.map((claim) => [`f-${claim.claim_id}`, claim]))
+  const choose = (next: typeof level) => next !== level && smoothly(() => setLevel(next))
+  const cards = shown.map((finding, index) => ({
+    id: finding.finding_id,
+    severity: finding.severity,
+    card: (
+      <FindingCard
+        finding={finding}
+        handling={handlingOf(byFinding.get(finding.finding_id))}
+        number={index + 1}
+        total={shown.length}
+        citation={citation}
+        onOpen={onOpen}
+      />
+    ),
+  }))
 
   return (
     <div className="results">
       <div className="results-list">
-        <h2>{count(research.findings.length, 'finding')}</h2>
+        <h2 aria-live="polite">{count(shown.length, level === 'all' ? 'finding' : `${level} severity finding`)}</h2>
         <div className="filter" role="group" aria-label="Show findings by severity">
-          <button aria-pressed={level === 'all'} onClick={() => setLevel('all')}>
+          <button aria-pressed={level === 'all'} onClick={() => choose('all')}>
             All
           </button>
           {LEVELS.map((name) => {
             const total = research.findings.filter((finding) => finding.severity === name).length
             return (
-              <button key={name} aria-pressed={level === name} disabled={total === 0} onClick={() => setLevel(name)}>
+              <button key={name} aria-pressed={level === name} disabled={total === 0} onClick={() => choose(name)}>
                 {readable(name)} {total}
               </button>
             )
@@ -45,23 +61,17 @@ export default function Results({ research, citation, onOpen }: Props) {
         {research.findings.length === 0 && (
           <p>Nothing is in the report. That does not mean the borrower is fine: check what was removed on the left.</p>
         )}
-        {shown.map((finding) => (
-          <FindingCard key={finding.finding_id} finding={finding} citation={citation} onOpen={onOpen} />
-        ))}
-
-        {passed.length > 0 && (
-          <details className="passed">
-            <summary>Checked, no issue found ({passed.length})</summary>
-            <dl className="notes">
-              {passed.map(([name, text]) => (
-                <div key={name}>
-                  <dt>{readable(name)}</dt>
-                  <dd>{text}</dd>
-                </div>
-              ))}
-            </dl>
-          </details>
+        {level === 'all' ? (
+          <SeverityColumns items={cards} />
+        ) : (
+          <div className="one-level" key={level}>
+            {cards.map(({ id, card }) => (
+              <div key={id}>{card}</div>
+            ))}
+          </div>
         )}
+
+        <Passed passed={research.passed} />
       </div>
       <QuestionBox researchId={research.id} citation={citation} onOpen={onOpen} />
     </div>

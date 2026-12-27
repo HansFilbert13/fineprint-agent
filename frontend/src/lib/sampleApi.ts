@@ -3,7 +3,7 @@
 import type { Api } from './api'
 import sample from './sample_run.json'
 import type {
-  Claim, Decisions, DocumentInfo, Finding, NewResearch, OutputFile, OutputKind, Research, Step, StepPart,
+  Claim, Decisions, DocumentInfo, Finding, NewResearch, OutputFile, OutputKind, Ratio, Research, Step, StepPart,
 } from './types'
 
 const REVIEW_AFTER = 8000 // milliseconds. The real agent takes about a minute
@@ -12,6 +12,7 @@ const KEY = 'fineprint-sample' // the browser forgets it when the tab is closed
 
 const claims = sample.claims as Claim[]
 const findings = sample.findings as Finding[]
+const ratios = sample.ratios as Ratio[]
 const beforeReview = sample.activity_before_review as Step[]
 const afterReview = sample.activity_after_review as Step[]
 
@@ -77,6 +78,7 @@ function show(saved: Saved): Research {
     passed: {},
     not_checked: {},
     measures: {},
+    ratios: [],
     files: [],
     error: null,
   }
@@ -84,7 +86,8 @@ function show(saved: Saved): Research {
   if (!saved.decidedAt) {
     const activity = doneSoFar(beforeReview, saved.startedAt, REVIEW_AFTER)
     if (Date.now() - saved.startedAt < REVIEW_AFTER) return { ...research, activity, status: 'running' }
-    return { ...research, activity, status: 'waiting_for_review', claims }
+    const { passed, not_checked, measures } = sample
+    return { ...research, activity, status: 'waiting_for_review', claims, passed, not_checked, measures, ratios }
   }
 
   const activity = [...beforeReview, ...doneSoFar(afterReview, saved.decidedAt, WRITE_FOR)]
@@ -103,6 +106,7 @@ function show(saved: Saved): Research {
     passed: sample.passed,
     not_checked: { ...sample.not_checked, ...Object.fromEntries(notes) },
     measures: sample.measures,
+    ratios,
     files: saved.outputs.map((kind) => file(kind, saved.design)),
   }
 }

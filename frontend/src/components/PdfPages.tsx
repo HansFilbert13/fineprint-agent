@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Document, Page } from '@/lib/pdf'
+import Working from './Working'
 
 /** Every page of a PDF, one under the other. */
 export default function PdfPages({ url, width }: { url: string; width: number }) {
@@ -8,7 +9,7 @@ export default function PdfPages({ url, width }: { url: string; width: number })
     <Document
       file={url}
       onLoadSuccess={({ numPages }) => setPages(numPages)}
-      loading={<p className="hint">Opening the file…</p>}
+      loading={<Working>Opening the file…</Working>}
       error={<p className="hint">This file could not be opened. Download it instead.</p>}
     >
       {Array.from({ length: pages }, (_, index) => (
