@@ -18,11 +18,11 @@ LIMITED = (
     (("gearing_after_loan_high",), "Gearing with the new loan", "{:.1%}", "The same, after the loan is added."),
     (("interest_not_covered", "interest_cover_low"), "Interest cover", "{:.2f}", "How many times operating profit pays the interest."),
     (("dscr_low",), "Debt service cover", "{:.2f}", "Yearly earnings against all debt payments due, with the new loan."),
-    (("debt_to_ebitda_high",), "Debt against earnings", "{:.1f}", "Borrowings in years of earnings before interest, tax and depreciation."),
-    (("ffo_to_debt_low",), "Cash earnings against debt", "{:.1%}", "Cash earnings after interest and tax, as a share of borrowings."),
+    (("debt_to_ebitda_high",), "Debt to earnings", "{:.1f}", "Borrowings in years of earnings before interest, tax and depreciation."),
+    (("ffo_to_debt_low",), "Cash earnings to debt", "{:.1%}", "Cash earnings after interest and tax, as a share of borrowings."),
     (("cash_conversion_weak",), "Cash from profit", "{:.2f}", "How much of the profit arrived as cash."),
     (("customer_dependence", "customer_concentration"), "Largest customer", "{:.0%}", "Share of revenue from one customer."),
-    (("related_party_exposure_high",), "Owed by related parties", "{:.1%}", "Share of total assets, with guarantees given for them."),
+    (("related_party_exposure_high",), "Due from related parties", "{:.1%}", "Share of total assets, with guarantees given for them."),
 )
 
 # The sources in red_flags.yaml, short enough for a narrow panel.
@@ -41,19 +41,25 @@ BASED_ON = {
     "related_party_exposure_high": "HKEX rule 13.16, a disclosure level",
 }
 
-# The ratios without a limit: (what it means, 1 if more is better, -1 if less is better, 0 if it can be either).
+# The ratios without a limit, by their name in MEASURES:
+# (a short name, what it means, 1 if more is better, -1 if less is better, 0 if it can be either).
 MEANING = {
-    "Quick ratio": ("Can it pay what is due within a year without selling inventory?", 1),
-    "Cash / borrowings due within a year": ("Cash for each dollar of borrowings due soon.", 1),
-    "Share of borrowings due within a year": ("The more is due soon, the more depends on lenders renewing.", -1),
-    "Days customers take to pay": ("Longer means that cash comes in later.", -1),
-    "Days inventory is held": ("Longer means that goods sell more slowly.", -1),
-    "Days taken to pay suppliers": ("Longer saves cash, but it can also mean trouble paying.", 0),
-    "Net profit margin": ("Profit left from each dollar of sales.", 1),
-    "Operating cash flow after buying property and equipment": ("Cash left to repay lenders. Below zero can also mean that it is investing.", 0),
-    "Dividends paid / net profit": ("Share of the profit paid out to the owners.", 0),
-    "Equity without goodwill and other intangible assets": ("What the owners would have without assets that are hard to sell.", 0),
-    "Altman Z-score for emerging markets": ("A score for the risk of failure. Lower is riskier.", 0),
+    "Quick ratio": ("Quick ratio", "Can it pay what is due within a year without selling inventory?", 1),
+    "Cash / borrowings due within a year": ("Cash for debt due soon", "Cash for each dollar of borrowings due within a year.", 1),
+    "Share of borrowings due within a year": (
+        "Debt due within a year", "Share of all borrowings. The more is due soon, the more depends on lenders renewing.", -1),
+    "Days customers take to pay": ("Customer days", "Days customers take to pay. Longer means that cash comes in later.", -1),
+    "Days inventory is held": ("Inventory days", "Days goods are held. Longer means that they sell more slowly.", -1),
+    "Days taken to pay suppliers": (
+        "Supplier days", "Days taken to pay suppliers. Longer saves cash, but it can also mean trouble paying.", 0),
+    "Net profit margin": ("Net profit margin", "Profit left from each dollar of sales.", 1),
+    "Operating cash flow after buying property and equipment": (
+        "Cash flow after investing", "Operating cash flow after buying property and equipment. Below zero can also mean that it is growing.", 0),
+    "Dividends paid / net profit": ("Dividend share", "Share of the profit paid out to the owners.", 0),
+    "Equity without goodwill and other intangible assets": (
+        "Tangible equity", "What the owners would have without goodwill and other assets that are hard to sell.", 0),
+    "Altman Z-score for emerging markets": (
+        "Altman Z-score", "A score for the risk of failure. Lower is riskier: 4.15 matches a B rating, 3.20 CCC+, 0 default.", 0),
 }
 
 
@@ -101,8 +107,7 @@ def _last_year(rule: Rule, values: dict[str, float], style: str) -> str:
 
 
 def _against_last_year(name: str, style: str, now: float, before: float | None, change: float) -> Ratio:
-    title = name.split(" (")[0]
-    meaning, better = MEANING[title]
+    title, meaning, better = MEANING[name.split(" (")[0]]
     ratio = Ratio(name=title, value=style.format(now), before="" if before is None else style.format(before), meaning=meaning)
     if not better or not before or abs(now - before) / abs(before) <= change:
         return ratio

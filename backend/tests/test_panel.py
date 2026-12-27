@@ -39,7 +39,7 @@ def test_results_without_a_number():
 
 def test_without_a_limit_only_a_clear_change_has_a_colour():
     now = {"receivables": 47, "revenue": 184}
-    days = "Days customers take to pay"
+    days = "Customer days"
     worse = panel(**now, prior_receivables=36, prior_revenue=200)[days]
     assert (worse.value, worse.before, worse.colour, worse.verdict) == ("93 days", "66 days", "red", "Worse than last year")
     assert panel(**now, prior_receivables=60, prior_revenue=184)[days].colour == "green"
@@ -50,9 +50,13 @@ def test_without_a_limit_only_a_clear_change_has_a_colour():
 
 def test_a_change_that_can_mean_either_has_no_colour():
     found = panel(operating_cash_flow=-17, capital_expenditure=2, prior_operating_cash_flow=20, prior_capital_expenditure=2)
-    assert found["Operating cash flow after buying property and equipment"].colour is None
+    assert found["Cash flow after investing"].colour is None
 
 
 def test_every_ratio_has_a_description():
     assert {name.split(" (")[0] for name in MEASURES} == set(MEANING)
     assert {i for ids, *_ in LIMITED for i in ids} == set(BASED_ON) <= set(RULES)
+
+
+def test_names_are_short_enough_for_a_tile():
+    assert max(len(name) for name in [row[1] for row in LIMITED] + [row[0] for row in MEANING.values()]) <= 25

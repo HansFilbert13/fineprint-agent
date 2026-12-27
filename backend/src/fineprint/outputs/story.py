@@ -77,7 +77,7 @@ class Story:
         differ = [f for f in case.key_figures if f.claimed and f.claimed.differs]
         self.mismatches = [_mismatch(f) for f in differ if not f.claimed.dismissed]
         gone = [_lower(f.label) for f in differ if f.claimed.dismissed]
-        self.red_note = " Red does not match the accounts." if differ else ""
+        self.red_note = " A figure in colour does not match the accounts." if differ else ""
         if gone:
             self.red_note += f" The reviewer removed the finding about {' and '.join(gone)}."
         self.skipped = [

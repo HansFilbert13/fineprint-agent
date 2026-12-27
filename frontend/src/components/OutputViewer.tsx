@@ -94,8 +94,8 @@ function Drawn({ url, draw, width }: { url: string; draw: Draw; width: number })
 
 async function drawWord(content: ArrayBuffer, target: HTMLElement) {
   const { renderAsync } = await import('docx-preview')
-  // The reader cannot fill in page numbers, so the footer would say "Page of".
-  await renderAsync(content, target, undefined, { inWrapper: false, renderFooters: false, renderAltChunks: false })
+  // The reader cannot fill in page numbers, so globals.css hides the words of the footer. One design has a photo there.
+  await renderAsync(content, target, undefined, { inWrapper: false, renderAltChunks: false })
   return () => {}
 }
 

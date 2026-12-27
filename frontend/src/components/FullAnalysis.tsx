@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { calculated, headline } from '@/lib/explain'
+import { smoothly } from '@/lib/motion'
 import type { Citation, Claim, Decision, Decisions, Handling, Research } from '@/lib/types'
 import { CHECKED_WORDS, count, handlingOf, readable, STATUS_WORDS } from '@/lib/words'
 import ClaimBody from './ClaimBody'
@@ -7,6 +8,7 @@ import Explained from './Explained'
 import Notes from './Notes'
 import Passed from './Passed'
 import RatioList from './RatioList'
+import SeverityColumns from './SeverityColumns'
 
 type Props = {
   research: Research
@@ -49,16 +51,20 @@ export default function FullAnalysis({ research, decisions, citation, onOpen, on
     onDecide(claim.claim_id, handlingOf(claim) === 'ask' ? 'confirmed' : null)
   }
 
-  const show = (claim: Claim) => (
-    <AnalysisCard
-      key={claim.claim_id}
-      claim={claim}
-      isRemoved={decisions[claim.claim_id] === 'rejected'}
-      citation={citation}
-      onOpen={onOpen}
-      onChange={() => change(claim)}
-    />
-  )
+  const show = (claim: Claim) => ({
+    id: claim.claim_id,
+    // The report gives a claim about no known check a medium severity too.
+    severity: claim.severity ?? ('medium' as const),
+    card: (
+      <AnalysisCard
+        claim={claim}
+        isRemoved={decisions[claim.claim_id] === 'rejected'}
+        citation={citation}
+        onOpen={onOpen}
+        onChange={() => smoothly(() => change(claim))}
+      />
+    ),
+  })
 
   return (
     <div className="review analysis">
@@ -80,7 +86,7 @@ export default function FullAnalysis({ research, decisions, citation, onOpen, on
                 {CHECKED_WORDS[handling]} <span>{group.length}</span>
               </h3>
               <p className="hint">{about}</p>
-              {group.map(show)}
+              <SeverityColumns items={group.map(show)} />
             </section>
           )
         )
@@ -92,7 +98,7 @@ export default function FullAnalysis({ research, decisions, citation, onOpen, on
             Removed by you <span>{removed.length}</span>
           </h3>
           <p className="hint">Not in the findings. The report lists them as removed, so nobody loses track of them.</p>
-          {removed.map(show)}
+          <SeverityColumns items={removed.map(show)} />
         </section>
       )}
 

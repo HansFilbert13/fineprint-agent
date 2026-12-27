@@ -2,7 +2,8 @@
 
 A design changes how the files look, never what they say. Each one is a file in this folder
 with a SlideDeck and a PageMemo. To add one: write that file, add it to DESIGNS, and add it to
-frontend/src/lib/designs.ts with a picture in frontend/public/designs/.
+frontend/src/lib/designs.ts with a picture in frontend/public/designs/. The menu there shows them
+in groups of six.
 """
 from __future__ import annotations
 
@@ -20,6 +21,18 @@ DESIGNS = {
     "night-desk": "Night Desk",
     "front-page": "Front Page",
     "house-style": "House Style",
+    "split-brief": "Split Brief",
+    "paper-trail": "Paper Trail",
+    "risk-tiles": "Risk Tiles",
+    "one-line": "One Line",
+    "ledger": "Ledger",
+    "gallery": "Gallery",
+    "harbour-dusk": "Harbour Dusk",
+    "monolith": "Monolith",
+    "quayside": "Quayside",
+    "high-ground": "High Ground",
+    "coastline": "Coastline",
+    "glass-house": "Glass House",
 }
 DEFAULT_DESIGN = "house-style"  # looks like the website
 

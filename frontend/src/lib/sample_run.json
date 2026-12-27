@@ -3165,7 +3165,7 @@
       "based_on": "1.15 or more (US Small Business Administration, a US loan guide)"
     },
     {
-      "name": "Debt against earnings",
+      "name": "Debt to earnings",
       "value": "9.6",
       "before": "",
       "meaning": "Borrowings in years of earnings before interest, tax and depreciation.",
@@ -3174,7 +3174,7 @@
       "based_on": "5 or less (S&P rating guide)"
     },
     {
-      "name": "Cash earnings against debt",
+      "name": "Cash earnings to debt",
       "value": "4.3%",
       "before": "",
       "meaning": "Cash earnings after interest and tax, as a share of borrowings.",
@@ -3201,7 +3201,7 @@
       "based_on": "less than 10% (HKFRS 8, a disclosure level)"
     },
     {
-      "name": "Owed by related parties",
+      "name": "Due from related parties",
       "value": "8.6%",
       "before": "",
       "meaning": "Share of total assets, with guarantees given for them.",
@@ -3219,46 +3219,46 @@
       "based_on": ""
     },
     {
-      "name": "Cash / borrowings due within a year",
+      "name": "Cash for debt due soon",
       "value": "0.01",
       "before": "",
-      "meaning": "Cash for each dollar of borrowings due soon.",
+      "meaning": "Cash for each dollar of borrowings due within a year.",
       "colour": null,
       "verdict": "",
       "based_on": ""
     },
     {
-      "name": "Share of borrowings due within a year",
+      "name": "Debt due within a year",
       "value": "84%",
       "before": "",
-      "meaning": "The more is due soon, the more depends on lenders renewing.",
+      "meaning": "Share of all borrowings. The more is due soon, the more depends on lenders renewing.",
       "colour": null,
       "verdict": "",
       "based_on": ""
     },
     {
-      "name": "Days customers take to pay",
+      "name": "Customer days",
       "value": "93 days",
       "before": "66 days",
-      "meaning": "Longer means that cash comes in later.",
+      "meaning": "Days customers take to pay. Longer means that cash comes in later.",
       "colour": "red",
       "verdict": "Worse than last year",
       "based_on": "last year. Only a change over 15% is coloured (US GAO audit manual, an example)"
     },
     {
-      "name": "Days inventory is held",
+      "name": "Inventory days",
       "value": "102 days",
       "before": "74 days",
-      "meaning": "Longer means that goods sell more slowly.",
+      "meaning": "Days goods are held. Longer means that they sell more slowly.",
       "colour": "red",
       "verdict": "Worse than last year",
       "based_on": "last year. Only a change over 15% is coloured (US GAO audit manual, an example)"
     },
     {
-      "name": "Days taken to pay suppliers",
+      "name": "Supplier days",
       "value": "55 days",
       "before": "55 days",
-      "meaning": "Longer saves cash, but it can also mean trouble paying.",
+      "meaning": "Days taken to pay suppliers. Longer saves cash, but it can also mean trouble paying.",
       "colour": null,
       "verdict": "",
       "based_on": ""
@@ -3273,10 +3273,10 @@
       "based_on": "last year. Only a change over 15% is coloured (US GAO audit manual, an example)"
     },
     {
-      "name": "Operating cash flow after buying property and equipment",
+      "name": "Cash flow after investing",
       "value": "-19,288",
       "before": "",
-      "meaning": "Cash left to repay lenders. Below zero can also mean that it is investing.",
+      "meaning": "Operating cash flow after buying property and equipment. Below zero can also mean that it is growing.",
       "colour": null,
       "verdict": "",
       "based_on": ""

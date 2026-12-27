@@ -1,31 +1,39 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import type { Ratio, Research } from '@/lib/types'
 
-/** Every ratio, with a colour only where a source or last year gives a reason for one. */
+/** Every ratio as a small tile. Press one to read what it means and what its colour rests on. */
 export default function RatioList({ research }: { research: Research }) {
   const id = useId() // the list can be on the screen twice
+  const [open, setOpen] = useState('')
   const ratios = research.ratios?.length ? research.ratios : fromOlderReview(research.measures)
   if (ratios.length === 0) return null
   return (
     <section aria-labelledby={id}>
       <h3 id={id}>Ratios</h3>
-      <p className="hint">No colour means no clear sign either way. Most limits are guides, not Hong Kong lending rules.</p>
-      <dl className="ratios">
-        {ratios.map((ratio) => (
-          <div key={ratio.name} className={ratio.colour ?? ''}>
-            <dt>{ratio.name}</dt>
-            <dd className="ratio-value">
-              {ratio.value}
-              {ratio.before && <small>last year {ratio.before}</small>}
-            </dd>
-            <dd className="ratio-about">
-              {ratio.verdict && <span className="verdict">{ratio.verdict}</span>}
-              {ratio.meaning}
-              {ratio.based_on && <small>Based on: {ratio.based_on}</small>}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <p className="hint">Press one to see what it means. No colour means no clear sign.</p>
+      <ul className="ratios">
+        {ratios.map((ratio) => {
+          const isOpen = open === ratio.name
+          return (
+            <li key={ratio.name} className={`${ratio.colour ?? ''} ${isOpen ? 'open' : ''}`}>
+              <button aria-expanded={isOpen} onClick={() => setOpen(isOpen ? '' : ratio.name)}>
+                <span className="ratio-name">{ratio.name}</span>
+                <span className="ratio-value">{ratio.value}</span>
+                {/* In words too, for people who cannot see the colour. */}
+                {ratio.verdict && <span className="verdict">{ratio.verdict}</span>}
+              </button>
+              {isOpen && (
+                <div className="ratio-about">
+                  <p>{ratio.meaning}</p>
+                  {ratio.before && <small>Last year: {ratio.before}</small>}
+                  {ratio.based_on && <small>Based on: {ratio.based_on}</small>}
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      <p className="hint small">Most limits are guides, not Hong Kong lending rules.</p>
     </section>
   )
 }

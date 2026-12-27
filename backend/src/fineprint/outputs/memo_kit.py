@@ -194,6 +194,29 @@ class Memo:
         self.gap(self.doc, 1)
         self.doc.paragraphs[-1].add_run().add_break(WD_BREAK.PAGE)
 
+    def backdrop(self, paragraph, picture: bytes, x: float, y: float, width: float, height: float) -> None:
+        """A picture behind the text, in cm from this paragraph. Every reader measures that the same way."""
+        from io import BytesIO
+
+        from docx.oxml import parse_xml
+        from docx.oxml.ns import nsdecls, qn
+        from docx.shared import Cm
+
+        inline = paragraph.add_run().add_picture(BytesIO(picture), Cm(width), Cm(height))._inline
+        inline.docPr.set("descr", "")  # decoration
+        place = "".join(
+            f'<wp:position{axis} relativeFrom="{start}"><wp:posOffset>{Cm(at)}</wp:posOffset></wp:position{axis}>'
+            for axis, start, at in (("H", "column", x), ("V", "paragraph", y))
+        )
+        anchor = parse_xml(
+            f'<wp:anchor {nsdecls("wp", "a", "r")} distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="0" '
+            f'behindDoc="1" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>{place}'
+            f'<wp:extent cx="{Cm(width)}" cy="{Cm(height)}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/></wp:anchor>'
+        )
+        for name in ("wp:docPr", "wp:cNvGraphicFramePr", "a:graphic"):
+            anchor.append(inline.find(qn(name)))
+        inline.getparent().replace(inline, anchor)
+
     # Boxes. All sizes are in cm
 
     def grid(self, into, widths: list[float], indent: float = 0):
@@ -291,9 +314,10 @@ class Memo:
 
         parts = [self.doc.element.body]
         for section in self.doc.sections:
-            parts += [section.header._element, section.footer._element]
+            used = [section.header, section.footer]
             if section.different_first_page_header_footer:
-                parts += [section.first_page_header._element, section.first_page_footer._element]
+                used += [section.first_page_header, section.first_page_footer]
+            parts += [part._element for part in used if not part.is_linked_to_previous]  # asking an unused one would make it
         word = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
         for part in parts:
             for table in list(part.iter(f"{word}tbl")):
@@ -392,13 +416,13 @@ class Memo:
 
     # Footer
 
-    def footer(self, footer) -> None:
+    def footer(self, footer, color: str = "") -> None:
         label = "SAMPLE, prepared answers. Not a result of the agent."
         if not self.case.is_sample:
             label = f"{shorten(self.case.borrower, 45)}  |  Confidential. AI-assisted, with human review"
         paragraph = footer.paragraphs[0]
         paragraph.style = self.doc.styles["Normal"]
-        look = {**self.small_style, "color": self.grey}
+        look = {**self.small_style, "color": color or self.grey}
         line = {"over": self.footer_line, "line_width": 4, "line_space": 6} if self.footer_line else {}
         self.write(paragraph, f"{label}\t", tab=self.width, **look, **line)
         self._field(paragraph, "PAGE", look)

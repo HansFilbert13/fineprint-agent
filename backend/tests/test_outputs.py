@@ -18,7 +18,9 @@ from fineprint.outputs.case import (  # noqa: E402
     Case, Claimed, FileRead, HumanReview, KeyFigure, _read_table, check_name, find_key_figures, name_rules,
     shorten, split_result, to_number,
 )
+from fineprint.outputs import photos  # noqa: E402
 from fineprint.outputs.designs import DEFAULT_DESIGN, DESIGNS  # noqa: E402
+from fineprint.outputs.designs.common import gap_title, in_money, loan_line, together, unit_size  # noqa: E402
 from fineprint.outputs.memo import build_memo  # noqa: E402
 from fineprint.outputs.memo_kit import joined  # noqa: E402
 from fineprint.outputs.sample import PACKAGE, sample_run  # noqa: E402
@@ -391,6 +393,10 @@ def test_the_website_offers_the_same_designs():
     assert f"DEFAULT_DESIGN = '{DEFAULT_DESIGN}'" in listed
     for design in DESIGNS:
         assert (folder / "public" / "designs" / f"{design}.png").is_file()
+        for file in (f"{design}-memo.docx", f"{design}-slides.pptx"):  # for the saved example
+            assert (folder / "public" / "sample" / file).is_file()
+    groups = re.split(r"title: '", listed)[1:]
+    assert [len(re.findall(r"id: '", group)) for group in groups] == [6, 6, 6]
 
 
 # What the designs show ----------------------------------------------------------
@@ -541,3 +547,47 @@ def test_a_broken_memo_never_loses_the_run(tmp_path, monkeypatch, capsys):
     (path,) = files.save_files(sample_run(tmp_path))
     assert "Revenue is overstated" in "\n".join(p.text for p in docx.Document(path).paragraphs)
     assert "make_outputs.py --log" in capsys.readouterr().out
+
+
+# Shared by the designs from Split Brief to Glass House --------------------------
+
+
+@pytest.mark.parametrize("value, unit, expected", [
+    (28_000, "HK$ thousands", "HK$28 million"), (28_500, "HK$'000", "HK$28.5 million"), (1_200, "HK$ million", "HK$1.2 billion"),
+    (900, "HK$'000", "HK$900,000"), (5_000, "RMB'000", "RMB 5 million"), (28_000, "", "28,000"), (28_000, "千港元", "28,000"),
+])
+def test_money_is_written_in_words_only_if_the_unit_is_known(value, unit, expected):
+    assert in_money(value, unit) == expected
+
+
+def test_large_titles_only_say_what_the_case_holds(sample):
+    story = Story(sample)
+    assert loan_line(story) == ("The borrower asks for HK$30 million.", "Its papers do not agree.")
+    assert gap_title(story) == "HK$28 million of claimed revenue is not in the accounts"
+    empty = Story(Case(run_id="r"))
+    assert loan_line(empty) == ("", "No issue was confirmed.")
+    two = Story(Case(run_id="r", loan=[cite("A loan of HK$5,000,000 or HK$6,000,000")], findings=[finding()]))
+    assert loan_line(two)[0] == "The borrower asks for a loan."  # which of the two is not known
+
+
+def test_squares_stand_for_a_round_amount():
+    assert [unit_size(top, 110) for top in (212_000, 90, 0)] == [2000, 1, 0]
+    assert all(top / unit_size(top, 22) <= 22 for top in (1, 23, 999, 212_000, 7_654_321))
+
+
+def test_one_word_is_not_left_alone_on_the_second_line():
+    name = "Harbourline Demo Trading Holdings Limited"
+    wide = text_width(name.rpartition(" ")[0], 30, "Arial") + 0.05
+    assert together(name, wide, 30, "Arial") == "Harbourline Demo Trading Holdings\u00a0Limited"
+    assert together(name, 20, 30, "Arial") == name
+
+
+def test_a_photo_is_cut_to_size_and_shaded():
+    from io import BytesIO
+
+    from PIL import Image
+
+    plain = Image.open(BytesIO(photos.photo("harbour-dusk-1", 16, 9)))
+    dark = Image.open(BytesIO(photos.photo("harbour-dusk-1", 16, 9, shades=(("down", "000000", ((0, 1), (1, 1))),))))
+    assert abs(plain.width / plain.height - 16 / 9) < 0.01 and plain.width <= photos.WIDEST
+    assert max(high for _, high in dark.getextrema()) < 8 < max(high for _, high in plain.getextrema())

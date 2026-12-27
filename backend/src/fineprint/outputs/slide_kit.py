@@ -276,6 +276,47 @@ class Deck:
             shape.line.fill.background()
         return shape
 
+    def photo(self, picture: bytes, x: float = 0, y: float = 0, w: float = WIDE, h: float = 7.5):
+        """A picture from photos.py. It is decoration, so screen readers skip it."""
+        from io import BytesIO
+
+        from pptx.util import Inches
+
+        shape = self.slide.shapes.add_picture(BytesIO(picture), *(Inches(v) for v in (x, y, w, h)))
+        shape._element.nvPicPr.cNvPr.set("descr", "")
+        return shape
+
+    @staticmethod
+    def see_through(shape, alpha: float):
+        """How solid a filled shape is, from 0 to 1."""
+        from pptx.oxml.ns import qn
+
+        color = shape._element.spPr.find(qn("a:solidFill")).find(qn("a:srgbClr"))
+        color.append(color.makeelement(qn("a:alpha"), {"val": str(round(alpha * 100000))}))
+        return shape
+
+    def poly(self, points: list[tuple[float, float]], fill: str = "", line: str = "", width: float = 1.0):
+        """Any shape with straight edges. Without a fill it is an open line through the points."""
+        from pptx.dml.color import RGBColor
+        from pptx.util import Inches, Pt
+
+        (x, y), *rest = [(Inches(a), Inches(b)) for a, b in points]
+        builder = self.slide.shapes.build_freeform(x, y)
+        builder.add_line_segments(rest, close=bool(fill))
+        shape = builder.convert_to_shape()
+        style = shape._element.find(".//{http://schemas.openxmlformats.org/presentationml/2006/main}style")
+        shape._element.remove(style)
+        if fill:
+            shape.fill.solid()
+            shape.fill.fore_color.rgb = RGBColor.from_string(fill)
+        else:
+            shape.fill.background()
+        if line:
+            shape.line.color.rgb, shape.line.width = RGBColor.from_string(line), Pt(width)
+        else:
+            shape.line.fill.background()
+        return shape
+
     def rect(self, x: float, y: float, w: float, h: float, fill: str = "", line: str = "", width: float = 1.0):
         return self.shape("rect", x, y, w, h, fill, line, width)
 

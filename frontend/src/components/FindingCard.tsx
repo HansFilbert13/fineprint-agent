@@ -22,7 +22,7 @@ export default function FindingCard({ finding, handling, number, total, citation
           <span className={`tag ${finding.status}`}>{STATUS_WORDS[finding.status]}</span>
           <span className={`tag by-${handling}`}>{CHECKED_WORDS[handling]}</span>
           <span className="position">
-            {number} of {total}
+            {number}<span> of {total}</span>
           </span>
         </span>
         <span className="finding-title">{finding.title}</span>
