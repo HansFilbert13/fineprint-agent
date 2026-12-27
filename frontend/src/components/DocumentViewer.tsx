@@ -4,8 +4,10 @@ import { api } from '@/lib/api'
 import { findQuote, pageNumber, type Part } from '@/lib/highlight'
 import { Document, Page } from '@/lib/pdf'
 import type { Citation } from '@/lib/types'
+import { placeWords, readable } from '@/lib/words'
 import FileIcon from './FileIcon'
 import WordSource from './WordSource'
+import Working from './Working'
 
 type Props = {
   researchId: string
@@ -64,7 +66,7 @@ export default function DocumentViewer({ researchId, citation, pages, onClose }:
 
       {citation.quote && (
         <p className="quoted">
-          {citation.locator}: “{citation.quote}”
+          {readable(placeWords(citation.locator))}: “{citation.quote}”
         </p>
       )}
 
@@ -100,7 +102,7 @@ export default function DocumentViewer({ researchId, citation, pages, onClose }:
             {width > 0 && (
               <Document
                 file={url}
-                loading={<p className="hint">Opening the document…</p>}
+                loading={<Working>Opening the document…</Working>}
                 error={<p className="hint">This file could not be opened.</p>}
               >
                 <Page

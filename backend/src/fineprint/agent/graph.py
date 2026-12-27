@@ -11,7 +11,7 @@ from fineprint.agent.ratios import check_ratios
 from fineprint.agent.researcher import research
 from fineprint.agent.review import human_review
 from fineprint.agent.skeptic import challenge
-from fineprint.agent.state import Claim, Evidence, RunState, Source
+from fineprint.agent.state import Claim, Evidence, Ratio, RunState, Source
 from fineprint.agent.writer import write
 
 """
@@ -20,7 +20,7 @@ Researcher -> Skeptic -> ratios -> human review -> Writer
 """
 
 # The kinds of data that may be read back from a saved state.
-SERDE = JsonPlusSerializer(allowed_msgpack_modules=[Claim, Evidence, Source, Citation, Finding])
+SERDE = JsonPlusSerializer(allowed_msgpack_modules=[Claim, Evidence, Ratio, Source, Citation, Finding])
 
 
 def build_graph(llm: LLM, tools: dict, saver: BaseCheckpointSaver | None = None):

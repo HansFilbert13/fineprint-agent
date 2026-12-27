@@ -19,10 +19,17 @@ def show_claim(claim: Claim) -> None:
 
 
 def ask_human(claims: list[Claim]) -> dict[str, Decision]:
-    """Show each claim and ask whether the agent's result is right."""
+    """List what is kept without asking. Show each other claim and ask whether it is right."""
     print("\nCheck each result. y = correct, keep it in the report. n = wrong, remove it. b = go back one.")
     print("'against' means a document disagrees with the borrower, not that the agent is wrong.")
     decisions: dict[str, Decision] = {}
+    rest = [c for c in claims if c.handling in ("kept", "unsure")]
+    claims = [c for c in claims if c not in rest]
+    if rest:
+        unsure = [c for c in rest if c.handling == "unsure"]
+        print(f"\n{len(rest)} results are kept without asking you, {len(unsure)} of them not fully confirmed:")
+        for claim in rest:
+            print(f"  {'(not fully confirmed) ' if claim in unsure else ''}{claim.text}")
     number = 0
     while number < len(claims):
         claim = claims[number]

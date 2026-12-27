@@ -33,7 +33,7 @@ def describe(event: str, details: dict, earlier: list[Step]) -> tuple[Step, list
         return _tool_step(details)
     if event == "waiting_for_human":
         step = Step(text="Ran the red flag rules", kind="code")
-        return step, [Part(title="Claims for you to check", text=_pretty(details["claims"]))]
+        return step, [Part(title="Every claim, and who must look at it", text=_pretty(details["claims"]))]
     if event not in ("llm", "llm_error"):
         return None
 

@@ -1,0 +1,148 @@
+// The same shapes as backend/src/fineprint/contract.py, agent/state.py, api/store.py and api/server.py.
+// Do not rename a field here without changing it there too.
+
+export type Severity = 'high' | 'medium' | 'low'
+export type Status = 'verified' | 'single_source' | 'contradicted' | 'unverifiable'
+export type FindingType = 'contradiction' | 'missing' | 'red_flag' | 'question'
+export type ResearchStatus = 'not_started' | 'running' | 'waiting_for_review' | 'writing' | 'done' | 'failed' | 'stopped'
+export type Agent = 'credit'
+export type OutputKind = 'memo' | 'slides'
+
+export type Decision = 'confirmed' | 'rejected'
+export type Decisions = Record<string, Decision> // by claim_id
+
+export type Citation = {
+  source_id: string
+  kind: 'upload' | 'web'
+  locator: string
+  quote: string
+  tier: number | null
+  retrieved_at: string
+  snapshot_path: string | null
+}
+
+export type Finding = {
+  finding_id: string
+  type: FindingType
+  title: string
+  explanation: string
+  severity: Severity
+  status: Status
+  citations: Citation[]
+  documents_searched: string[]
+  follow_up: string
+  check_id: string | null
+}
+
+export type Evidence = {
+  citation: Citation
+  origin: string
+  supports: boolean
+}
+
+export type Claim = {
+  claim_id: string
+  rule_id: string | null
+  check_id: string | null
+  text: string
+  evidence: Evidence[]
+  status: Status
+  skeptic_verdict: 'supports' | 'partly_supports' | 'does_not_support' | 'conflicts' | null
+  skeptic_note: string
+  unproven?: string[] // numbers in text that no quoted page prints. Older saved runs do not have it
+  human_decision: Decision | null
+}
+
+export type DocumentInfo = {
+  doc_id: string
+  name: string
+  pages: number
+  kind: 'pdf' | 'docx' | 'xlsx' | 'txt'
+}
+
+export type Settings = {
+  model: string
+  sends_to: string | null // who gets the text of the files, null if it stays on this computer
+  practice: boolean // prepared answers, no model
+  hides_names: boolean // names are replaced by codes before anything is sent
+  uses_web: boolean // a web search sends the name of the borrower to the search service
+}
+
+export type OutputFile = {
+  kind: 'memo' | 'slides' | 'report'
+  name: string // for people
+  file_name: string
+  url: string
+}
+
+/** One line of the log. */
+export type Step = {
+  text: string
+  kind: 'model' | 'tool' | 'code'
+  failed: boolean
+  seconds: number | null
+  tokens: { input: number; output: number } | null
+}
+
+/** The technical side of a step: what was sent, or what came back. */
+export type StepPart = {
+  title: string
+  text: string
+}
+
+/** What is hidden from the model. */
+export type Privacy = {
+  found: { kind: string; text: string }[] // by code, and by the user
+  also_hide: string[] // only the user's words
+  hide_names: boolean // false: the user turned it off
+}
+
+/** One card on the home page. */
+export type Summary = {
+  id: string
+  name: string
+  agent: Agent
+  status: ResearchStatus
+  created_at: string
+  updated_at: string
+  file_count: number
+  finding_count: number
+}
+
+export type NewResearch = {
+  name: string
+  agent: Agent
+  outputs: OutputKind[]
+  design: string // how the files look, see designs.ts
+}
+
+/** One borrower's files, and everything the agent found in them. */
+export type Research = {
+  id: string
+  name: string
+  agent: Agent
+  status: ResearchStatus
+  created_at: string
+  updated_at: string
+  outputs: OutputKind[] // the files the user wants
+  design: string // how they look, see designs.ts
+  is_example: boolean
+  hide_names: boolean // the choice for the next review
+  names_hidden: boolean | null // what the review did. null: not started, or nothing was sent
+  documents: DocumentInfo[]
+  ignored: Record<string, string> // files that will not be read, and why
+  activity: Step[] // what the agent has done so far, newest last
+  claims: Claim[] // to review, once status is waiting_for_review
+  decisions: Decisions // the answers so far
+  findings: Finding[]
+  passed: Record<string, string>
+  not_checked: Record<string, string>
+  measures: Record<string, string>
+  files: OutputFile[]
+  error: string | null
+}
+
+export type Answer = {
+  answer: string
+  citations: Citation[]
+}

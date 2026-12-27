@@ -24,6 +24,14 @@
   --warn: #6d4a00;
   --warn-soft: #f8e8b4;
 
+  /* A ratio with a clear sign, and the edge of a claim. White words on them are easy to read. */
+  --good: #2f7d50;
+  --alert: #bd3b2f;
+  --caution: #c08a1e;
+
+  /* So that something that opens can grow to its own height */
+  interpolate-size: allow-keywords;
+
   font: 15px/1.5 var(--font), system-ui, sans-serif;
   color: var(--ink);
   background: var(--page);
@@ -198,6 +206,39 @@ button:disabled {
   border-left: 1px solid var(--edge);
 }
 
+.research-name :is(button, input) {
+  max-width: 100%;
+  padding: 2px 8px;
+  overflow: hidden;
+  font: inherit;
+  color: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+
+.research-name button {
+  cursor: text;
+}
+
+.research-name button:hover {
+  background: var(--ground);
+  border-color: var(--edge);
+}
+
+.research-name input {
+  width: 340px;
+  font-family: var(--heading-font), serif;
+  background: var(--ground);
+  border-color: var(--edge);
+}
+
+.research-name:has(:focus-visible) {
+  overflow: visible;
+}
+
 .top .sample,
 .top .model {
   flex-shrink: 0;
@@ -223,7 +264,7 @@ button:disabled {
 .workspace {
   display: grid;
   flex: 1;
-  grid-template-columns: 270px minmax(0, 1fr) 290px;
+  grid-template-columns: 250px minmax(0, 1fr) 310px;
   gap: 12px;
   min-height: 0;
   padding: 0 12px 12px;
@@ -458,6 +499,20 @@ button:disabled {
   border-radius: 6px;
 }
 
+/* The arrow of the browser sits against the edge, so this has its own. */
+select.field {
+  padding-right: 36px;
+  cursor: pointer;
+  appearance: none;
+  background: var(--ground)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%2316140f' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5'/%3E%3C/svg%3E")
+    no-repeat right 13px center;
+}
+
+select.field:hover {
+  border-color: var(--ink);
+}
+
 .window input:is([type='radio'], [type='checkbox']) {
   width: 17px;
   height: 17px;
@@ -531,6 +586,80 @@ button:disabled {
 .actions.end {
   justify-content: flex-end;
   margin-top: 8px;
+}
+
+/* Waiting: a page that is read line by line */
+
+.working {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 12px 0;
+  font-size: 14px;
+  color: var(--soft);
+}
+
+.working.large {
+  gap: 18px;
+  margin: 0 0 6px;
+  font-family: var(--heading-font), serif;
+  font-size: 23px;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+.working-page {
+  display: grid;
+  flex-shrink: 0;
+  gap: 3px;
+  width: 22px;
+  padding: 5px 4px;
+  background: white;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+}
+
+.large .working-page {
+  gap: 6px;
+  width: 40px;
+  padding: 9px 7px;
+  border-radius: 4px;
+}
+
+.working-page i {
+  height: 2px;
+  background: linear-gradient(90deg, var(--accent) 50%, var(--line) 50%) 100% 0 / 200% 100%;
+  border-radius: 1px;
+  animation: read-line 1.8s ease-in-out infinite;
+}
+
+.large .working-page i {
+  height: 4px;
+  border-radius: 2px;
+}
+
+.working-page i:nth-child(2) {
+  animation-delay: 0.3s;
+}
+
+.working-page i:nth-child(3) {
+  width: 65%;
+  animation-delay: 0.6s;
+}
+
+@keyframes read-line {
+  0% {
+    background-position: 100% 0;
+  }
+
+  45%,
+  75% {
+    background-position: 0 0;
+  }
+
+  100% {
+    background-position: -100% 0;
+  }
 }
 
 /* Left: sources */
@@ -663,6 +792,31 @@ button:disabled {
 .notes dd {
   font-size: 14px;
   color: var(--soft);
+}
+
+.notes .urgent {
+  padding: 8px 12px;
+  background: var(--warn-soft);
+  border-left: 4px solid var(--caution);
+  border-radius: 4px;
+}
+
+.notes .urgent dd {
+  color: var(--warn);
+}
+
+.removed li {
+  margin-top: 8px;
+  padding-left: 12px;
+  font-size: 14px;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+  border-left: 3px solid var(--line);
+}
+
+.file small.unread {
+  font-weight: 600;
+  color: var(--bad);
 }
 
 .viewer-top {
@@ -1015,15 +1169,140 @@ progress::-moz-progress-bar {
   background: var(--accent);
 }
 
-.claim {
-  margin-top: 20px;
-  padding-top: 20px;
-  border-top: 1px solid var(--line);
+/* One claim: its own card. The edge on the left says how serious it is. */
+.claim,
+.finding {
+  background: white;
+  border: 1px solid var(--line);
+  border-left: 5px solid var(--edge);
+  border-radius: 8px;
 }
 
-.claim-text {
+.claim {
+  margin-top: 18px;
+  padding: 18px 20px 20px;
+}
+
+:is(.claim, .finding).high {
+  border-left-color: var(--alert);
+}
+
+:is(.claim, .finding).medium {
+  border-left-color: var(--caution);
+}
+
+.explained {
+  overflow-wrap: anywhere;
+}
+
+.explained.large {
+  margin-top: 12px;
+  font-size: 18px;
+}
+
+.explained mark {
+  padding: 1px 0;
+  color: inherit;
+  background: linear-gradient(transparent 12%, var(--accent-soft) 12%);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.figures {
   margin-top: 10px;
-  font-size: 17px;
+  font-size: 14px;
+}
+
+.figures > div {
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  padding: 5px 0;
+  border-top: 1px dotted var(--edge);
+}
+
+.figures dd {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.notes .figures > div {
+  margin: 0;
+}
+
+.notes .figures dt {
+  font-weight: 400;
+}
+
+.explained-note {
+  margin-top: 10px;
+  font-size: 14px;
+  color: var(--soft);
+}
+
+.ask-line {
+  margin-top: 18px;
+  font-weight: 600;
+}
+
+.ask-line + .actions {
+  margin-top: 10px;
+}
+
+.told {
+  margin-top: 12px;
+  padding: 12px 14px;
+  background: var(--accent-soft);
+  border-radius: 8px;
+}
+
+.group-name {
+  margin-top: 28px;
+  font-size: 16px;
+}
+
+.group-name span {
+  margin-left: 4px;
+  padding: 1px 8px;
+  font-size: 13px;
+  font-weight: 400;
+  background: var(--raised);
+  border-radius: 10px;
+}
+
+/* The button sits on the card, but not inside its summary, so it never opens the card. */
+.finding-row {
+  position: relative;
+}
+
+.finding-row > button {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  padding: 3px 10px;
+  font-size: 13px;
+}
+
+.finding-row summary {
+  padding-right: 100px;
+}
+
+.finding-row.gone .finding-title {
+  color: var(--soft);
+  text-decoration: line-through;
+}
+
+.write {
+  position: sticky;
+  bottom: -20px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin: 28px -20px -20px;
+  padding: 14px 20px;
+  background: var(--ground);
+  border-top: 1px solid var(--line);
 }
 
 .unproven {
@@ -1058,32 +1337,58 @@ progress::-moz-progress-bar {
   background: var(--warn-soft);
 }
 
+.tag:is(.by-ask, .by-kept, .by-unsure) {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.tag.by-unsure {
+  color: var(--warn);
+  box-shadow: inset 0 0 0 1px var(--caution);
+}
+
+.position {
+  margin-left: auto;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--soft);
+}
+
 .quote {
   display: block;
   width: 100%;
   margin-top: 8px;
-  padding: 10px 12px;
+  padding: 9px 12px;
+  font-size: 14px;
   text-align: left;
   overflow-wrap: anywhere;
   background: var(--ground);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: 6px;
 }
 
-.quote:hover {
-  border-color: var(--accent);
-}
-
+.quote:hover,
 .quote[aria-pressed='true'] {
   border-color: var(--accent);
 }
 
 .quote small {
   display: block;
-  margin-top: 4px;
+  margin-top: 6px;
+}
+
+.quote code {
+  padding: 1px 6px;
+  font: 12.5px/1.5 ui-monospace, Menlo, Consolas, monospace;
+  color: var(--ink);
+  background: #e3e2dc;
+  border-radius: 4px;
 }
 
 .quote .against {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 13px;
   color: var(--bad);
 }
 
@@ -1117,6 +1422,15 @@ progress::-moz-progress-bar {
   border-radius: 6px;
 }
 
+.filter button:hover:enabled {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.filter button:active {
+  transform: scale(0.96);
+}
+
 .filter button[aria-pressed='true'] {
   color: var(--ink);
   background: var(--accent);
@@ -1124,17 +1438,162 @@ progress::-moz-progress-bar {
 }
 
 .finding {
-  border-top: 1px solid var(--line);
+  margin-top: 12px;
+}
+
+/* The one that is open stands out from the others. */
+/* High, medium and low next to each other */
+
+.columns-room {
+  container-type: inline-size;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+  margin-top: 12px;
+}
+
+@container (min-width: 600px) {
+  .columns {
+    grid-template-columns: minmax(0, var(--first, 1fr)) minmax(0, var(--second, 1fr)) minmax(0, var(--third, 1fr));
+    transition: grid-template-columns 0.32s cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+
+  .columns.two {
+    grid-template-columns: minmax(0, var(--first, 1fr)) minmax(0, var(--second, 1fr));
+  }
+
+  .columns.one {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The column that someone reads gets more room, and the others stay in sight. */
+  .columns:has(.column:nth-child(1) .finding[open]) {
+    --first: 2.1fr;
+  }
+
+  .columns:has(.column:nth-child(2) .finding[open]) {
+    --second: 2.1fr;
+  }
+
+  .columns:has(.column:nth-child(3) .finding[open]) {
+    --third: 2.1fr;
+  }
+}
+
+.column > h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  padding: 7px 12px;
+  background: var(--raised);
+  border-radius: 6px;
+}
+
+.column.high > h3 {
+  color: var(--bad);
+  background: var(--bad-soft);
+}
+
+.column.medium > h3 {
+  color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.column > h3 span {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.column .finding {
+  margin-top: 8px;
+}
+
+/* The heading of the column already says it. */
+.column .tag:is(.high, .medium, .low) {
+  display: none;
+}
+
+.column .finding summary {
+  padding: 10px 12px;
+}
+
+.column .finding-title {
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.column .tag {
+  padding-inline: 6px;
+  font-size: 11px;
+}
+
+/* In a narrow column the total would need a line of its own. */
+.column .position span {
+  display: none;
+}
+
+.column .finding > :not(summary) {
+  margin-right: 12px;
+  margin-left: 12px;
+}
+
+.column .finding .quote {
+  width: calc(100% - 24px);
+}
+
+.column .finding-row summary {
+  padding-bottom: 44px;
+}
+
+.column .finding-row > button {
+  top: auto;
+  right: auto;
+  bottom: 10px;
+  left: 16px;
+}
+
+.one-level > div {
+  animation: arrive 0.34s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
+}
+
+.one-level > div:nth-child(2) {
+  animation-delay: 0.04s;
+}
+
+.one-level > div:nth-child(3) {
+  animation-delay: 0.08s;
+}
+
+.one-level > div:nth-child(n + 4) {
+  animation-delay: 0.12s;
 }
 
 .finding[open] {
-  padding-bottom: 20px;
+  padding-bottom: 18px;
+  border-top-color: var(--edge);
+  border-right-color: var(--edge);
+  border-bottom-color: var(--edge);
+  box-shadow: 0 3px 14px rgb(22 20 15 / 10%);
 }
 
 .finding summary {
-  padding: 14px 0;
+  padding: 13px 16px;
   cursor: pointer;
   list-style: none;
+}
+
+.finding > :not(summary) {
+  margin-right: 16px;
+  margin-left: 16px;
+}
+
+.finding .quote {
+  width: calc(100% - 32px);
 }
 
 .finding summary::-webkit-details-marker {
@@ -1153,11 +1612,13 @@ progress::-moz-progress-bar {
 }
 
 .passed {
+  margin-top: 20px;
   padding: 14px 0;
   border-top: 1px solid var(--line);
 }
 
 .passed summary {
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -1198,9 +1659,67 @@ progress::-moz-progress-bar {
 /* Right: studio */
 
 .designs {
-  margin: 12px 0 20px;
-  padding: 0;
-  border: 0;
+  margin: 20px 0;
+}
+
+.design-button {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  padding: 7px 40px 7px 7px;
+  text-align: left;
+  background: var(--ground)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%2316140f' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5'/%3E%3C/svg%3E")
+    no-repeat right 14px center;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+}
+
+.design-button:hover:enabled {
+  border-color: var(--accent);
+}
+
+.design-button img {
+  flex-shrink: 0;
+  width: 72px;
+  height: auto;
+  border-radius: 3px;
+}
+
+.design-button small {
+  display: block;
+  line-height: 1.35;
+}
+
+.design-menu {
+  position: relative;
+  max-height: 380px;
+  margin-top: 6px;
+  padding: 0 10px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: white;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgb(22 20 15 / 14%);
+  animation: arrive 0.24s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+/* Stays in sight while its six designs scroll past. */
+.design-menu h4 {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 -10px 8px;
+  padding: 10px 12px 6px;
+  font-size: 13px;
+  background: white;
+  border-bottom: 1px solid var(--line);
+}
+
+.design-menu section + section {
+  margin-top: 16px;
 }
 
 .designs-grid {
@@ -1223,7 +1742,7 @@ progress::-moz-progress-bar {
   border-radius: 6px;
 }
 
-.design:hover:enabled {
+.design:hover {
   border-color: var(--accent);
 }
 
@@ -1240,11 +1759,7 @@ progress::-moz-progress-bar {
   border-radius: 3px;
 }
 
-.panel .designs .hint {
-  min-height: 42px;
-}
-
-.designs .hint {
+.designs > .hint {
   margin-top: 8px;
 }
 
@@ -1255,7 +1770,7 @@ progress::-moz-progress-bar {
   border-radius: 8px;
 }
 
-.output h3 {
+.output h4 {
   margin: 0;
   font-size: 15px;
 }
@@ -1292,12 +1807,170 @@ progress::-moz-progress-bar {
 
 .drawn > div {
   width: fit-content;
+  hyphens: manual;
+}
+
+/* The fonts of the designs come with Microsoft Office. Where one is missing, the view in the app
+   uses the closest font of this computer. The files themselves keep the right font. */
+
+@font-face {
+  font-family: 'Franklin Gothic Book';
+  src: local('Franklin Gothic Book'), local('Libre Franklin'), local('Helvetica Neue'), local('Arial');
+}
+
+@font-face {
+  font-family: 'Franklin Gothic Demi';
+  src: local('Franklin Gothic Demi'), local('Libre Franklin SemiBold'), local('Helvetica Neue Bold'), local('Arial Bold');
+}
+
+@font-face {
+  font-family: 'Century Schoolbook';
+  src: local('Century Schoolbook'), local('New Century Schoolbook'), local('Georgia');
+}
+
+@font-face {
+  font-family: 'Century Schoolbook';
+  font-weight: 700;
+  src: local('Century Schoolbook Bold'), local('Georgia Bold');
+}
+
+@font-face {
+  font-family: 'Corbel';
+  src: local('Corbel'), local('Lucida Grande'), local('Segoe UI'), local('Arial');
+}
+
+@font-face {
+  font-family: 'Corbel';
+  font-weight: 700;
+  src: local('Corbel Bold'), local('Lucida Grande Bold'), local('Segoe UI Bold'), local('Arial Bold');
+}
+
+@font-face {
+  font-family: 'Gill Sans MT';
+  src: local('Gill Sans MT'), local('Gill Sans'), local('Arial');
+}
+
+@font-face {
+  font-family: 'Gill Sans MT';
+  font-weight: 700;
+  src: local('Gill Sans MT Bold'), local('Gill Sans Bold'), local('Arial Bold');
+}
+
+@font-face {
+  font-family: 'Century Gothic';
+  src: local('Century Gothic'), local('Avenir Book'), local('Arial');
+}
+
+@font-face {
+  font-family: 'Century Gothic';
+  font-weight: 700;
+  src: local('Century Gothic Bold'), local('Avenir Heavy'), local('Arial Bold');
+}
+
+@font-face {
+  font-family: 'Cambria';
+  src: local('Cambria'), local('Caladea'), local('Georgia');
+}
+
+@font-face {
+  font-family: 'Cambria';
+  font-weight: 700;
+  src: local('Cambria Bold'), local('Caladea Bold'), local('Georgia Bold');
+}
+
+@font-face {
+  font-family: 'Garamond';
+  src: local('Garamond'), local('EB Garamond'), local('Baskerville'), local('Times New Roman');
+}
+
+@font-face {
+  font-family: 'Garamond';
+  font-weight: 700;
+  src: local('Garamond Bold'), local('Baskerville Bold'), local('Times New Roman Bold');
+}
+
+@font-face {
+  font-family: 'Aptos';
+  src: local('Aptos'), local('Helvetica Neue'), local('Segoe UI'), local('Arial');
+}
+
+@font-face {
+  font-family: 'Aptos';
+  font-weight: 700;
+  src: local('Aptos Bold'), local('Helvetica Neue Bold'), local('Segoe UI Bold'), local('Arial Bold');
+}
+
+@font-face {
+  font-family: 'Aptos Light';
+  src: local('Aptos Light'), local('Helvetica Neue Light'), local('Segoe UI Light'), local('Arial');
+}
+
+@font-face {
+  font-family: 'Aptos SemiBold';
+  src: local('Aptos SemiBold'), local('Helvetica Neue Medium'), local('Segoe UI Semibold'), local('Arial Bold');
+}
+
+@font-face {
+  font-family: 'Tw Cen MT';
+  src: local('Tw Cen MT'), local('Futura Medium'), local('Arial Narrow'), local('Arial');
+}
+
+@font-face {
+  font-family: 'Tw Cen MT';
+  font-weight: 700;
+  src: local('Tw Cen MT Bold'), local('Futura Bold'), local('Arial Narrow Bold'), local('Arial Bold');
+}
+
+@font-face {
+  font-family: 'Rockwell';
+  src: local('Rockwell'), local('Rockwell Regular'), local('Georgia');
+}
+
+@font-face {
+  font-family: 'Rockwell';
+  font-weight: 700;
+  src: local('Rockwell Bold'), local('Georgia Bold');
+}
+
+@font-face {
+  font-family: 'Book Antiqua';
+  src: local('Book Antiqua'), local('Palatino'), local('Palatino Linotype'), local('Georgia');
+}
+
+@font-face {
+  font-family: 'Book Antiqua';
+  font-weight: 700;
+  src: local('Book Antiqua Bold'), local('Palatino Bold'), local('Palatino Linotype Bold'), local('Georgia Bold');
 }
 
 /* The Word reader keeps its own styles, except for these. The plain report uses
    Calibri, which many Macs do not have, and Word leaves space at the sides of a table cell. */
 .drawn .docx {
   background: white;
+  isolation: isolate;
+}
+
+.drawn .docx footer {
+  visibility: hidden;
+}
+
+.drawn .docx footer img {
+  visibility: visible;
+}
+
+/* A picture behind the text, see backdrop() in memo_kit.py. The reader gives it no width, but still makes room for it. */
+
+.drawn .docx p:has(div[style*='width: 0px']) {
+  position: relative;
+}
+
+.drawn .docx p div[style*='width: 0px'] {
+  position: absolute !important;
+  z-index: -1;
+}
+
+.drawn .docx p div[style*='width: 0px'] img {
+  max-width: none;
 }
 
 .drawn .docx + .docx {
@@ -1319,31 +1992,239 @@ progress::-moz-progress-bar {
   padding: 0 5.4pt;
 }
 
-.output+.hint {
-  margin-top: 10px;
-}
-
-.ratios>div {
+/* Floats at the bottom of the right panel. See-through, so the ratios behind it can still be seen. */
+.jump {
+  position: sticky;
+  bottom: -8px;
+  z-index: 2;
   display: flex;
-  gap: 12px;
+  gap: 10px;
+  align-items: center;
   justify-content: space-between;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.ratios small {
-  display: block;
-}
-
-.ratios dd {
-  flex-shrink: 0;
+  width: 100%;
+  margin-top: 16px;
+  padding: 9px 12px;
+  font-size: 13px;
   font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
+  white-space: nowrap;
+  text-align: left;
+  background: rgb(from var(--accent-soft) r g b / 62%);
+  backdrop-filter: blur(2.5px); /* so its words can be read above the ratios */
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  opacity: 0.88;
+  transition: opacity 0.35s ease, color 0.35s ease, background-color 0.35s ease, box-shadow 0.35s ease;
 }
 
-.ratios dd small {
-  font-weight: 400;
+.jump:is(:hover, :focus-visible) {
+  color: white;
+  background: var(--accent);
+  box-shadow: 0 4px 14px rgb(217 84 30 / 35%);
+  opacity: 1;
+}
+
+.jump > span:first-child {
+  animation: fade 0.3s;
+}
+
+.jump-arrow {
+  font-size: 17px;
+  line-height: 1;
+  transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+.jump-arrow.up {
+  transform: rotate(180deg);
+}
+
+.outputs {
+  margin-top: 12px;
+  scroll-margin-top: 16px;
+}
+
+.outputs .designs {
+  margin-top: 24px;
+}
+
+.hint.small {
+  font-size: 13px;
+}
+
+.ratios {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
+  grid-auto-flow: dense; /* no hole beside a tile that is open */
+  gap: 6px;
+  margin: 10px 0;
+}
+
+.ratios li {
+  background: white;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--line);
+  border-radius: 6px;
+  transition: border-color 0.18s, box-shadow 0.18s;
+}
+
+.ratios li:hover {
+  box-shadow: 0 2px 8px rgb(22 20 15 / 10%);
+}
+
+.ratios .green {
+  border-left-color: var(--good);
+}
+
+.ratios .red {
+  border-left-color: var(--alert);
+}
+
+.ratios .open {
+  grid-column: 1 / -1;
+}
+
+.ratios button {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 7px 9px 8px;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+}
+
+.ratios .open button {
+  height: auto;
+  padding-bottom: 4px;
+}
+
+.ratio-name {
+  margin-bottom: auto;
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+
+.ratio-value {
+  margin-top: 2px;
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+}
+
+.green .ratio-value,
+.green .verdict {
+  color: var(--good);
+}
+
+.red .ratio-value,
+.red .verdict {
+  color: var(--alert);
+}
+
+.verdict {
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.ratio-about {
+  padding: 0 9px 9px;
+  font-size: 13.5px;
+  line-height: 1.4;
+  animation: arrive 0.24s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+.ratio-about small {
+  display: block;
+  margin-top: 3px;
+}
+
+/* Movement. Everything new fades in, and the panels glide to their new widths (see lib/motion.ts). */
+
+.quiet,
+.main,
+.remove,
+.button,
+.quote,
+.design,
+.card,
+.finding,
+.filter button,
+.file-row {
+  transition: background-color 0.18s, border-color 0.18s, box-shadow 0.18s, color 0.18s;
+}
+
+:is(.home, .welcome, .review, .results, .claim, .viewer-top, .latest, .working) {
+  animation: arrive 0.32s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
+}
+
+.window[open] {
+  animation: arrive 0.24s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+.window[open]::backdrop {
+  animation: fade 0.24s;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Browsers without this open it at once. */
+:is(.finding, .passed, .privacy details, .log, .log details)::details-content {
+  height: 0;
+  overflow: clip;
+  overflow-clip-margin: 6px;
+  opacity: 0;
+  transition: height 0.26s ease, opacity 0.26s ease, content-visibility 0.26s allow-discrete;
+}
+
+:is(.finding, .passed, .privacy details, .log, .log details)[open]::details-content {
+  height: auto;
+  opacity: 1;
+}
+
+.workspace > :nth-child(1) {
+  view-transition-name: sources;
+}
+
+.workspace > :nth-child(2) {
+  view-transition-name: review;
+}
+
+.workspace > :nth-child(3) {
+  view-transition-name: studio;
+}
+
+::view-transition-group(*) {
+  animation-duration: 0.32s;
+  animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after,
+  ::backdrop,
+  ::details-content {
+    transition: none !important;
+    animation: none !important;
+  }
+
+  /* Still shows that it is working, without moving. */
+  .working-page i {
+    background: var(--accent);
+  }
 }
 
 /* Small screens: one panel under the other */
@@ -1367,8 +2248,14 @@ progress::-moz-progress-bar {
     overflow: visible;
   }
 
-  .ask {
+  .ask,
+  .write {
     bottom: 0;
+  }
+
+  /* The whole page scrolls here, not the panel. */
+  .jump {
+    display: none;
   }
 
   .welcome {

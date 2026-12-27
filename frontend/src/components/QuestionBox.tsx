@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { api } from '@/lib/api'
 import type { Answer, Citation } from '@/lib/types'
 import Quote from './Quote'
+import Working from './Working'
 
 type Asked = {
   question: string
@@ -40,7 +41,11 @@ export default function QuestionBox({ researchId, citation, onOpen }: Props) {
           <p>
             <strong>{asked.question}</strong>
           </p>
-          <p>{asked.answer?.answer ?? (asked.problem || 'Looking in the pages that were read…')}</p>
+          {isWaiting ? (
+            <Working>Looking in the pages that were read…</Working>
+          ) : (
+            <p>{asked.answer?.answer ?? asked.problem}</p>
+          )}
           {asked.answer?.citations.map((quoted, index) => (
             <Quote key={index} citation={quoted} isOpen={citation === quoted} onOpen={onOpen} />
           ))}

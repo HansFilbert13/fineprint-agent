@@ -17,7 +17,7 @@ from fineprint.agent.llm import LLM, ChatLLM
 from fineprint.agent.observe import Observer, make_client
 from fineprint.agent.followup import Answered, answer_question
 from fineprint.agent.privacy import Mask, PrivateLLM, learn_from
-from fineprint.agent.state import Claim, Decision, RunState, Source
+from fineprint.agent.state import Claim, Decision, Ratio, RunState, Source
 from fineprint.agent.trace import Trace, TracedLLM, trace_tools
 from fineprint.contract import Finding
 from fineprint.tools import TOOLS
@@ -83,6 +83,7 @@ class CreditReview:
         self.passed: dict[str, str] = {}
         self.not_checked: dict[str, str] = {}
         self.measures: dict[str, str] = {}
+        self.ratios: list[Ratio] = []
 
     def start(self, request: str) -> list[Claim]:
         """Run until the human pause. Returns the claims to review."""
@@ -100,7 +101,9 @@ class CreditReview:
             return self._keep(state.values)
         if state.next == ("writer",):
             # The program stopped after an earlier answer, before the report was written.
-            claims = [c.model_copy(update={"human_decision": decisions[c.claim_id]}) for c in state.values["claims"]]
+            claims = [
+                c.model_copy(update={"human_decision": decisions.get(c.claim_id, "confirmed")}) for c in state.values["claims"]
+            ]
             self.app.update_state(self._thread, {"claims": claims}, as_node="human_review")
             return self._continue(None)
         return self._continue(Command(resume=decisions))
@@ -134,29 +137,35 @@ class CreditReview:
             raise
         if "__interrupt__" in result:
             waiting = [Claim.model_validate(c) for c in result["__interrupt__"][0].value]
+            self._remember(result)  # the analyst sees everything before the report is written
             self.trace.add("waiting_for_human", claims=waiting)
             return waiting
         return self._keep(result)
 
     def _keep(self, result: dict) -> list[Claim]:
         """Remember what a finished run found."""
-        self.findings = result["findings"]
-        self.passed = result["passed"]
-        self.measures = result["measures"]
-        found = {f.check_id for f in self.findings}
-        self.not_checked = {k: v for k, v in result["not_checked"].items() if k not in found}
-        self.sources = result["sources"]
-        if not self.uses_web:
-            self.not_checked["web sources"] = "web search was off, so only the uploaded files were checked"
+        self._remember(result)
         self.trace.add(
             "finished",
             findings=self.findings,
             passed=self.passed,
             not_checked=self.not_checked,
             measures=self.measures,
+            ratios=self.ratios,
         )
         self.observer.close({"findings": self.findings, "not_checked": self.not_checked})
         return []
+
+    def _remember(self, result: dict) -> None:
+        self.findings = result.get("findings", [])
+        self.passed = result.get("passed", {})
+        self.measures = result.get("measures", {})
+        self.ratios = result.get("ratios", [])
+        found = {f.check_id for f in self.findings}
+        self.not_checked = {k: v for k, v in result.get("not_checked", {}).items() if k not in found}
+        self.sources = result.get("sources", [])
+        if not self.uses_web:
+            self.not_checked["web sources"] = "web search was off, so only the uploaded files were checked"
 
 
 def run(

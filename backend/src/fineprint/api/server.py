@@ -13,7 +13,7 @@ import threading
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, UploadFile
@@ -370,14 +370,16 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
         store.clear_steps(record.id)
         names_hidden = not shows_names if settings().sends_to else None
         record = store.change(
-            record.id, status="running", error=None, claims=[], decisions={}, names_hidden=names_hidden
+            record.id, status="running", error=None, claims=[], decisions={}, names_hidden=names_hidden,
+            passed={}, not_checked={}, measures={}, ratios=[],
         )
 
         def first_part() -> None:
             review = new_review(record)
             store.change(record.id, run_ids=[*record.run_ids, review.run_id], log=review.trace.path)
             if claims := review.start(REQUEST):
-                store.change(record.id, status="waiting_for_review", claims=claims)
+                # Everything found so far, because the user sees the whole analysis before the report is written.
+                store.change(record.id, status="waiting_for_review", claims=claims, **_describe_results(review))
             else:
                 save_results(record.id, review)
 
@@ -393,7 +395,7 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
             made = save_files(review, record.outputs, record.design)
         store.change(
             research_id, status="done", **_describe_files(research_id, made, record.design),
-            findings=review.findings, passed=review.passed, not_checked=review.not_checked, measures=review.measures,
+            findings=review.findings, **_describe_results(review),
         )
 
     @app.get("/api/researches/{research_id}/steps/{number}")
@@ -406,7 +408,7 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
 
     @app.put("/api/researches/{research_id}/decisions", status_code=204)
     def keep_answers(research_id: str, answer: Decisions) -> None:
-        """Save the answers so far. The report is written after POST."""
+        """Save the answers so far. The report is written after POST. All of them each time, so one can be taken back."""
         record = find(research_id)
         if record.status != "waiting_for_review":
             raise HTTPException(409, "This review is not waiting for you.")
@@ -416,17 +418,19 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
     @app.post("/api/researches/{research_id}/decisions")
     def decide(research_id: str, answer: Decisions) -> OpenResearch:
         record = find(research_id)
-        if any(claim.claim_id not in answer.decisions for claim in record.claims):
-            raise HTTPException(400, "Decide on every claim first.")
+        # Claims from before there were questions have no handling, so each one needs an answer.
+        if any(c.claim_id not in answer.decisions for c in record.claims if c.handling in ("ask", None)):
+            raise HTTPException(400, "Answer every question first.")
+        decisions: dict[str, Decision] = {c.claim_id: answer.decisions.get(c.claim_id, "confirmed") for c in record.claims}
         take_turn()
         if find(research_id).status != "waiting_for_review":
             reading.release()
             raise HTTPException(409, "This review is not waiting for you.")
-        record = store.change(research_id, status="writing", error=None, decisions=answer.decisions)
+        record = store.change(research_id, status="writing", error=None, decisions=decisions)
 
         def last_part() -> None:
             review = saved_review(record)
-            review.decide(answer.decisions)
+            review.decide(decisions)
             save_results(research_id, review)
 
         in_background(record, last_part)
@@ -503,6 +507,14 @@ def _safe_name(given: str | None) -> str:
     if Path(name).suffix.lower() not in KINDS:
         raise HTTPException(400, f"{name} cannot be read. Send a PDF, Word (.docx), Excel (.xlsx), .csv or .txt file.")
     return name
+
+
+def _describe_results(review: CreditReview) -> dict[str, Any]:
+    """What code found besides the claims."""
+    return {
+        "passed": review.passed, "not_checked": review.not_checked,
+        "measures": review.measures, "ratios": review.ratios,
+    }
 
 
 def _describe_files(research_id: str, made: Sequence[str | Path], design: str = DEFAULT_DESIGN) -> dict[str, list]:

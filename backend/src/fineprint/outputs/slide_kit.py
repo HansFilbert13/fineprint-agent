@@ -95,8 +95,8 @@ class Deck:
         for n, f in found:
             result = split_result(f.explanation)
             title = shorten(f.title, 90) + (f": {result.result}, flagged {result.limit}" if result else "")
-            rows.append([str(n), title, TYPE_WORDS[f.type], self.severity(f.severity)])
-        self.table([0.07, 0.61, 0.17, 0.15], ["No.", "Finding", "Type", "Severity"], rows)
+            rows.append([str(n), title, TYPE_WORDS[f.type], self.severity(f.severity), case.checked(f).replace("Checked by", "By")])
+        self.table([0.07, 0.48, 0.15, 0.11, 0.19], ["No.", "Finding", "Type", "Severity", "Checked"], rows)
 
     def all_figures(self) -> None:
         figures = self.case.key_figures
@@ -158,7 +158,7 @@ class Deck:
         ]
         note = "Code checked the quotes. Agreement between sources is not proof."
         if case.review.shown and not case.is_sample:
-            note = f"The reviewer saw {case.review.shown} results and kept {case.review.kept}. {note}"
+            note = f"{case.review.words()} {note}"
         self.page("What was not checked", note, "Limits", short="Not checked")
         if not rows:
             return self.sentence("The agent did not report any check that it had to skip.")
@@ -265,6 +265,47 @@ class Deck:
         shape = self.slide.shapes.add_shape(kinds[kind], *(Inches(v) for v in (x, y, w, h)))
         style = shape._element.find(".//{http://schemas.openxmlformats.org/presentationml/2006/main}style")
         shape._element.remove(style)  # the theme would add a blue line and a shadow
+        if fill:
+            shape.fill.solid()
+            shape.fill.fore_color.rgb = RGBColor.from_string(fill)
+        else:
+            shape.fill.background()
+        if line:
+            shape.line.color.rgb, shape.line.width = RGBColor.from_string(line), Pt(width)
+        else:
+            shape.line.fill.background()
+        return shape
+
+    def photo(self, picture: bytes, x: float = 0, y: float = 0, w: float = WIDE, h: float = 7.5):
+        """A picture from photos.py. It is decoration, so screen readers skip it."""
+        from io import BytesIO
+
+        from pptx.util import Inches
+
+        shape = self.slide.shapes.add_picture(BytesIO(picture), *(Inches(v) for v in (x, y, w, h)))
+        shape._element.nvPicPr.cNvPr.set("descr", "")
+        return shape
+
+    @staticmethod
+    def see_through(shape, alpha: float):
+        """How solid a filled shape is, from 0 to 1."""
+        from pptx.oxml.ns import qn
+
+        color = shape._element.spPr.find(qn("a:solidFill")).find(qn("a:srgbClr"))
+        color.append(color.makeelement(qn("a:alpha"), {"val": str(round(alpha * 100000))}))
+        return shape
+
+    def poly(self, points: list[tuple[float, float]], fill: str = "", line: str = "", width: float = 1.0):
+        """Any shape with straight edges. Without a fill it is an open line through the points."""
+        from pptx.dml.color import RGBColor
+        from pptx.util import Inches, Pt
+
+        (x, y), *rest = [(Inches(a), Inches(b)) for a, b in points]
+        builder = self.slide.shapes.build_freeform(x, y)
+        builder.add_line_segments(rest, close=bool(fill))
+        shape = builder.convert_to_shape()
+        style = shape._element.find(".//{http://schemas.openxmlformats.org/presentationml/2006/main}style")
+        shape._element.remove(style)
         if fill:
             shape.fill.solid()
             shape.fill.fore_color.rgb = RGBColor.from_string(fill)

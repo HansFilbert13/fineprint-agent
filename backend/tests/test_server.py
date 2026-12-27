@@ -222,6 +222,26 @@ def test_a_finished_research_opens_after_a_restart(monkeypatch):
     assert asked[0] and asked[0][0].text  # the pages it had read are still there
 
 
+def test_only_the_questions_need_an_answer():
+    client = TestClient(create_app(practice=True))
+    research = example(client)
+    start(client, research)
+    shown = wait_for(client, research, "waiting_for_review", "failed")
+    # The whole analysis is there before anything is written.
+    assert shown["ratios"] and shown["passed"] and shown["not_checked"] and shown["findings"] == []
+    asked = [c["claim_id"] for c in shown["claims"] if c["handling"] == "ask"]
+    other = next(c["claim_id"] for c in shown["claims"] if c["handling"] == "kept" and c["check_id"] == "C01")
+    assert 0 < len(asked) < len(shown["claims"])
+    url = f"/api/researches/{research}/decisions"
+    assert client.post(url, json={"decisions": {other: "rejected"}}).status_code == 400
+    # A claim that needed no answer can still be removed. The others are kept.
+    assert client.post(url, json={"decisions": {i: "confirmed" for i in asked} | {other: "rejected"}}).status_code == 200
+    done = wait_for(client, research, "done", "failed")
+    found = {f["finding_id"] for f in done["findings"]}
+    assert f"f-{other}" not in found and {f"f-{i}" for i in asked} < found and "f-rule-dscr_low" in found
+    assert done["decisions"].keys() == {c["claim_id"] for c in shown["claims"]} and done["ratios"] == shown["ratios"]
+
+
 def test_a_review_goes_on_after_a_restart():
     client = TestClient(create_app(practice=True))
     research = example(client)
@@ -493,6 +513,7 @@ def test_names_are_only_sent_if_the_user_allows_it(monkeypatch, server_hides, us
         assert "allowed to send them" in first.json()["detail"]
         assert client.get(f"/api/researches/{research}").json()["status"] == "not_started"
         assert start(client, research, may_send_names=True).status_code == 200
+    wait_for(client, research, "failed")  # or it would still be working during the next test
 
 
 def test_a_model_on_this_computer_needs_no_permission(monkeypatch):
@@ -502,6 +523,7 @@ def test_a_model_on_this_computer_needs_no_permission(monkeypatch):
     research = create(client)
     upload(client, research)
     assert start(client, research).status_code == 200
+    wait_for(client, research, "failed")
 
 
 def test_a_problem_is_shown_and_the_next_review_still_works():
