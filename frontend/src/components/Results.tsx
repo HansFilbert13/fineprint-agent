@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import type { Citation, Research, Severity } from '@/lib/types'
-import { count, readable } from '@/lib/words'
+import { count, handlingOf, readable } from '@/lib/words'
 import FindingCard from './FindingCard'
+import Passed from './Passed'
 import QuestionBox from './QuestionBox'
 
 const LEVELS: Severity[] = ['high', 'medium', 'low']
@@ -15,7 +16,7 @@ type Props = {
 export default function Results({ research, citation, onOpen }: Props) {
   const [level, setLevel] = useState<Severity | 'all'>('all')
   const shown = research.findings.filter((finding) => level === 'all' || finding.severity === level)
-  const passed = Object.entries(research.passed)
+  const byFinding = new Map(research.claims.map((claim) => [`f-${claim.claim_id}`, claim]))
 
   return (
     <div className="results">
@@ -45,23 +46,19 @@ export default function Results({ research, citation, onOpen }: Props) {
         {research.findings.length === 0 && (
           <p>Nothing is in the report. That does not mean the borrower is fine: check what was removed on the left.</p>
         )}
-        {shown.map((finding) => (
-          <FindingCard key={finding.finding_id} finding={finding} citation={citation} onOpen={onOpen} />
+        {shown.map((finding, index) => (
+          <FindingCard
+            key={finding.finding_id}
+            finding={finding}
+            handling={handlingOf(byFinding.get(finding.finding_id))}
+            number={index + 1}
+            total={shown.length}
+            citation={citation}
+            onOpen={onOpen}
+          />
         ))}
 
-        {passed.length > 0 && (
-          <details className="passed">
-            <summary>Checked, no issue found ({passed.length})</summary>
-            <dl className="notes">
-              {passed.map(([name, text]) => (
-                <div key={name}>
-                  <dt>{readable(name)}</dt>
-                  <dd>{text}</dd>
-                </div>
-              ))}
-            </dl>
-          </details>
-        )}
+        <Passed passed={research.passed} />
       </div>
       <QuestionBox researchId={research.id} citation={citation} onOpen={onOpen} />
     </div>

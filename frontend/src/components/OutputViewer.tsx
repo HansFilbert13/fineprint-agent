@@ -2,6 +2,7 @@ import dynamic from 'next/dynamic'
 import { useEffect, useRef, useState } from 'react'
 import type { OutputFile } from '@/lib/types'
 import FileIcon from './FileIcon'
+import Working from './Working'
 
 // It needs a browser, so Next.js must not run it on the server.
 const PdfPages = dynamic(() => import('./PdfPages'), { ssr: false })
@@ -78,7 +79,7 @@ function Drawn({ url, draw, width }: { url: string; draw: Draw; width: number })
 
   return (
     <>
-      {state === 'opening' && <p className="hint">Opening the file…</p>}
+      {state === 'opening' && <Working>Opening the file…</Working>}
       {state === 'failed' && <p className="hint">This file could not be opened. Download it instead.</p>}
       <div
         ref={paper}

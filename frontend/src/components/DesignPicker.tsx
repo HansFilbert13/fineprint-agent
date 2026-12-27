@@ -1,6 +1,7 @@
 import Image from 'next/image'
 import { useState } from 'react'
 import { DESIGNS } from '@/lib/designs'
+import Working from './Working'
 
 type Props = {
   chosen: string // empty if the files have none of these designs
@@ -39,9 +40,7 @@ export default function DesignPicker({ chosen, onChoose, note = 'The content is 
           </button>
         ))}
       </div>
-      <p className="hint" role="status">
-        {making ? 'Making the files in this design…' : hint}
-      </p>
+      {making ? <Working>Making the files in this design…</Working> : <p className="hint">{hint}</p>}
     </fieldset>
   )
 }

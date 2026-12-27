@@ -58,7 +58,7 @@ record = Record(
     created_at=datetime.fromisoformat(events[0]["time"]), updated_at=datetime.fromisoformat(done["time"]),
     is_example=folder.parent != config.ROOT / "data" / "uploads",
     documents=documents, ignored=ignored, claims=claims, decisions=decisions,
-    findings=done["findings"], passed=done["passed"], not_checked=done["not_checked"], measures=done["measures"],
+    findings=done["findings"], passed=done["passed"], not_checked=done["not_checked"], measures=done["measures"], ratios=done.get("ratios", []),
     folder=folder, run_ids=[log.stem], log=log, **_describe_files(log.stem, outputs),
 )
 

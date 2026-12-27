@@ -7,6 +7,7 @@ import NewResearch from './NewResearch'
 import ResearchCard from './ResearchCard'
 import TopBar from './TopBar'
 import Window from './Window'
+import Working from './Working'
 
 type Open = { window: 'new' } | { window: 'rename' | 'delete'; research: Summary }
 
@@ -88,6 +89,7 @@ export default function Home() {
           </button>
         </div>
 
+        {!researches && !error && <Working>Opening your researches…</Working>}
         {researches?.length === 0 && (
           <p className="nothing">Nothing here yet. Create a research to check a loan application.</p>
         )}

@@ -353,23 +353,31 @@ MEASURES = {
 }
 
 
+def measured(figures: dict[str, float]) -> list[tuple[str, str, float, float | None]]:
+    """(name, how to show it, this year, last year if we have it) for each of MEASURES that can be calculated."""
+    found = []
+    for name, (formula, inputs, style) in MEASURES.items():
+        if "net_profit" in inputs and "dividends_paid" in inputs and figures.get("net_profit", 0) <= 0:
+            continue  # a payout share of a loss means nothing
+        results = []
+        for prefix in ("", "prior_"):
+            values = {i: figures[prefix + i] for i in inputs if prefix + i in figures}
+            answer = calculate(formula, values) if len(values) == len(inputs) else None
+            results.append(answer.data["result"] if answer and answer.ok else None)
+        if results[0] is not None:
+            found.append((name, style, *results))
+    return found
+
+
 def key_measures(figures: dict[str, float]) -> dict[str, str]:
     """Extra ratios for the analyst, with last year next to them if we have it.
 
     There is no credible limit for these, so the agent does not judge them.
     """
-    shown = {}
-    for name, (formula, inputs, style) in MEASURES.items():
-        if "net_profit" in inputs and "dividends_paid" in inputs and figures.get("net_profit", 0) <= 0:
-            continue  # a payout share of a loss means nothing
-        texts = []
-        for prefix in ("", "prior_"):
-            values = {i: figures[prefix + i] for i in inputs if prefix + i in figures}
-            answer = calculate(formula, values) if len(values) == len(inputs) else None
-            texts.append(style.format(answer.data["result"]) if answer and answer.ok else "")
-        if texts[0]:
-            shown[name] = texts[0] + (f", last year {texts[1]}" if texts[1] else "")
-    return shown
+    return {
+        name: style.format(now) + ("" if before is None else f", last year {style.format(before)}")
+        for name, style, now, before in measured(figures)
+    }
 
 
 def measure_inputs() -> set[str]:

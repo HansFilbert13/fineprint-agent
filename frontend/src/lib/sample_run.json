@@ -493,44 +493,6 @@
   ],
   "claims": [
     {
-      "claim_id": "c1",
-      "rule_id": null,
-      "check_id": "C01",
-      "text": "The loan application states revenue of HK$212,000 thousand for FY2025, but the audited income statement shows revenue of HK$184,000 thousand for 2025.",
-      "evidence": [
-        {
-          "citation": {
-            "source_id": "loan_application.pdf",
-            "kind": "upload",
-            "locator": "p.1",
-            "quote": "Revenue: 212,000",
-            "tier": 1,
-            "retrieved_at": "2026-12-25T10:15:14.439973Z",
-            "snapshot_path": null
-          },
-          "origin": "borrower",
-          "supports": true
-        },
-        {
-          "citation": {
-            "source_id": "annual_report.pdf",
-            "kind": "upload",
-            "locator": "p.3",
-            "quote": "Revenue 184,000 200,000",
-            "tier": 1,
-            "retrieved_at": "2026-12-25T10:15:14.351337Z",
-            "snapshot_path": null
-          },
-          "origin": "auditor",
-          "supports": false
-        }
-      ],
-      "status": "contradicted",
-      "skeptic_verdict": "supports",
-      "skeptic_note": "The loan application quote shows revenue of 212,000 and the auditor quote shows 'Revenue 184,000 200,000', consistent with 184,000 for the current year versus 200,000 prior year, in thousands. Both figures, units (thousand), entity (borrower application vs auditor report), and FY2025 vs 2025 align with the claim. No quote contradicts it.",
-      "human_decision": null
-    },
-    {
       "claim_id": "c2",
       "rule_id": null,
       "check_id": "C02",
@@ -592,45 +554,9 @@
       "status": "contradicted",
       "skeptic_verdict": "conflicts",
       "skeptic_note": "The loan application quote says total borrowings of HK$78,000 thousand, while the auditor's balance sheet shows HK$92,000 thousand due within one year and HK$18,000 thousand due after one year, and note 14 shows total borrowings of HK$110,000 thousand. The quotes are consistent with each other and contradict the application figure of HK$78,000 thousand.",
-      "human_decision": null
-    },
-    {
-      "claim_id": "c3",
-      "rule_id": null,
-      "check_id": "C03",
-      "text": "The loan application lists four directors, including Mr Demo Lee as Executive Director, but the annual report lists only three directors and does not include Mr Demo Lee.",
-      "evidence": [
-        {
-          "citation": {
-            "source_id": "loan_application.pdf",
-            "kind": "upload",
-            "locator": "p.1",
-            "quote": "Mr Demo Lee, Executive Director",
-            "tier": 1,
-            "retrieved_at": "2026-12-25T10:15:14.439973Z",
-            "snapshot_path": null
-          },
-          "origin": "borrower",
-          "supports": true
-        },
-        {
-          "citation": {
-            "source_id": "annual_report.pdf",
-            "kind": "upload",
-            "locator": "p.1",
-            "quote": "Ms Demo Chan, Chairperson\nMr Demo Wong, Chief Executive Officer\nMs Demo Ho, Independent Non-executive Director",
-            "tier": 1,
-            "retrieved_at": "2026-12-25T10:15:14.314585Z",
-            "snapshot_path": null
-          },
-          "origin": "auditor",
-          "supports": false
-        }
-      ],
-      "status": "contradicted",
-      "skeptic_verdict": "partly_supports",
-      "skeptic_note": "The loan application quote lists only Mr Demo Lee as Executive Director; it does not show that four directors are listed. The annual report quote lists three directors without Mr Demo Lee, which supports the second part but not the 'four directors' assertion.",
-      "human_decision": null
+      "human_decision": null,
+      "severity": "high",
+      "handling": "ask"
     },
     {
       "claim_id": "c4",
@@ -668,83 +594,9 @@
       "status": "contradicted",
       "skeptic_verdict": "partly_supports",
       "skeptic_note": "The borrower quote supports the first half of the claim (clean audit report, no concerns). The auditor quote confirms a material uncertainty related to going concern. However, no quote states that the opinion itself is not modified; that part is not backed by the provided quotes.",
-      "human_decision": null
-    },
-    {
-      "claim_id": "c5",
-      "rule_id": null,
-      "check_id": "C05",
-      "text": "The loan application says none of the Group's assets are pledged or charged, but note 15 shows property with a carrying amount of HK$55,000 thousand is charged to a bank as security for bank loans.",
-      "evidence": [
-        {
-          "citation": {
-            "source_id": "loan_application.pdf",
-            "kind": "upload",
-            "locator": "p.1",
-            "quote": "None of the Group's assets are pledged or charged to any lender.",
-            "tier": 1,
-            "retrieved_at": "2026-12-25T10:15:14.439973Z",
-            "snapshot_path": null
-          },
-          "origin": "borrower",
-          "supports": true
-        },
-        {
-          "citation": {
-            "source_id": "annual_report.pdf",
-            "kind": "upload",
-            "locator": "p.6",
-            "quote": "Property with a carrying amount of HK$55,000 thousand is charged to a bank as security for bank loans.",
-            "tier": 1,
-            "retrieved_at": "2026-12-25T10:15:14.413864Z",
-            "snapshot_path": null
-          },
-          "origin": "auditor",
-          "supports": false
-        }
-      ],
-      "status": "contradicted",
-      "skeptic_verdict": "supports",
-      "skeptic_note": "The two quotes directly match the claim: the borrower's loan application states no Group assets are pledged or charged, and the auditor's note states property with a carrying amount of HK$55,000 thousand is charged to a bank as security for bank loans. The numbers, units (HK$ thousand), and sources align, so the quotes fully back the claim.",
-      "human_decision": null
-    },
-    {
-      "claim_id": "c6",
-      "rule_id": null,
-      "check_id": "C06",
-      "text": "The loan application says profit grew during FY2025, but the audited figures show profit for the year fell from HK$6,012 thousand in 2024 to HK$1,586 thousand in 2025.",
-      "evidence": [
-        {
-          "citation": {
-            "source_id": "loan_application.pdf",
-            "kind": "upload",
-            "locator": "p.1",
-            "quote": "Profit grew during FY2025 and our relationships with major customers remain stable.",
-            "tier": 1,
-            "retrieved_at": "2026-12-25T10:15:14.439973Z",
-            "snapshot_path": null
-          },
-          "origin": "borrower",
-          "supports": true
-        },
-        {
-          "citation": {
-            "source_id": "annual_report.pdf",
-            "kind": "upload",
-            "locator": "p.3",
-            "quote": "Profit for the year 1,586 6,012",
-            "tier": 1,
-            "retrieved_at": "2026-12-25T10:15:14.351337Z",
-            "snapshot_path": null
-          },
-          "origin": "auditor",
-          "supports": false
-        }
-      ],
-      "status": "contradicted",
-      "skeptic_verdict": "supports",
-      "skeptic_note": "The claim says the application reports profit grew in FY2025 while audited figures show profit fell from HK$6,012 thousand in 2024 to HK$1,586 thousand in 2025. The borrower quote confirms the loan application's growth statement, and the auditor quote shows the two profit figures '1,586 6,012' matching the claim's direction and amounts, assuming standard column order (2025 then 2024). No quote contradicts this.",
-      "human_decision": null
+      "human_decision": null,
+      "severity": "high",
+      "handling": "ask"
     },
     {
       "claim_id": "c7",
@@ -782,45 +634,9 @@
       "status": "contradicted",
       "skeptic_verdict": "partly_supports",
       "skeptic_note": "The loan application quote confirms the stable customer relationships statement, and the other quote confirms the largest customer ended its arrangement with immediate effect at about 30% of 2025 revenue. However, the claim calls this a 'February 2026 announcement,' and the quotes give no date for the announcement, so that date is not supported.",
-      "human_decision": null
-    },
-    {
-      "claim_id": "c8",
-      "rule_id": null,
-      "check_id": "C08",
-      "text": "The loan application does not disclose the HK$16,000 thousand due from Demo Supplies Limited, a related company controlled by Mr Demo Wong, which is unsecured, interest free and has no fixed repayment date.",
-      "evidence": [
-        {
-          "citation": {
-            "source_id": "annual_report.pdf",
-            "kind": "upload",
-            "locator": "p.6",
-            "quote": "HK$16,000 thousand is due from Demo Supplies Limited, a company controlled by Mr Demo Wong. It is unsecured, interest free and has no fixed repayment date.",
-            "tier": 1,
-            "retrieved_at": "2026-12-25T10:15:14.413864Z",
-            "snapshot_path": null
-          },
-          "origin": "auditor",
-          "supports": true
-        },
-        {
-          "citation": {
-            "source_id": "loan_application.pdf",
-            "kind": "upload",
-            "locator": "p.1",
-            "quote": "The directors confirm that the information in this application is complete and accurate.",
-            "tier": 1,
-            "retrieved_at": "2026-12-25T10:15:14.439973Z",
-            "snapshot_path": null
-          },
-          "origin": "borrower",
-          "supports": false
-        }
-      ],
-      "status": "contradicted",
-      "skeptic_verdict": "partly_supports",
-      "skeptic_note": "The auditor quote confirms the HK$16,000 thousand related-party receivable and its terms (unsecured, interest free, no fixed repayment date, controlled by Mr Demo Wong), but no quote shows whether the loan application discloses it. The borrower quote only asserts completeness and accuracy, which does not establish non-disclosure. The claim's 'does not disclose' element is therefore unsupported by the provided quotes.",
-      "human_decision": null
+      "human_decision": null,
+      "severity": "high",
+      "handling": "ask"
     },
     {
       "claim_id": "c9",
@@ -858,32 +674,89 @@
       "status": "single_source",
       "skeptic_verdict": "partly_supports",
       "skeptic_note": "The first quote states the Group had net current liabilities of HK$9,314 thousand at 31 December 2025 and net operating cash outflow of HK$17,288 thousand for the year, matching the claim's figures and units. The second quote confirms the net current liabilities figure. However, neither quote explicitly states that the auditor reports a material uncertainty about going concern; they only provide the underlying figures. The claim's assertion about the auditor's going concern conclusion is not directly supported by these quotes, though the numbers cited are accurate.",
-      "human_decision": null
+      "human_decision": null,
+      "severity": "high",
+      "handling": "ask"
     },
     {
-      "claim_id": "c10",
+      "claim_id": "c3",
       "rule_id": null,
-      "check_id": "adverse_subsequent_event",
-      "text": "After the reporting date, the Group's largest customer ended its purchase arrangement with immediate effect; sales to this customer were about 30% of 2025 revenue.",
+      "check_id": "C03",
+      "text": "The loan application lists four directors, including Mr Demo Lee as Executive Director, but the annual report lists only three directors and does not include Mr Demo Lee.",
       "evidence": [
         {
           "citation": {
-            "source_id": "announcement.pdf",
+            "source_id": "loan_application.pdf",
             "kind": "upload",
             "locator": "p.1",
-            "quote": "The board announces that the Group's largest customer has ended its purchase arrangement with the Group with immediate effect. Sales to this customer were about 30% of the Group's revenue for 2025.",
+            "quote": "Mr Demo Lee, Executive Director",
             "tier": 1,
-            "retrieved_at": "2026-12-25T10:15:14.299775Z",
+            "retrieved_at": "2026-12-25T10:15:14.439973Z",
             "snapshot_path": null
           },
-          "origin": "other",
+          "origin": "borrower",
           "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.1",
+            "quote": "Ms Demo Chan, Chairperson\nMr Demo Wong, Chief Executive Officer\nMs Demo Ho, Independent Non-executive Director",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.314585Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": false
         }
       ],
-      "status": "single_source",
-      "skeptic_verdict": "supports",
-      "skeptic_note": "The announcement quote directly states the Group's largest customer ended its purchase arrangement with immediate effect and that sales to this customer were about 30% of the Group's revenue for 2025. This matches the claim's substance and figures. The claim adds 'after the reporting date,' which is not stated in the quote itself, but the other claims reference a February 2026 announcement, consistent with a post-reporting-date event. The core facts (largest customer, immediate effect, ~30% of 2025 revenue) are fully backed.",
-      "human_decision": null
+      "status": "contradicted",
+      "skeptic_verdict": "partly_supports",
+      "skeptic_note": "The loan application quote lists only Mr Demo Lee as Executive Director; it does not show that four directors are listed. The annual report quote lists three directors without Mr Demo Lee, which supports the second part but not the 'four directors' assertion.",
+      "human_decision": null,
+      "severity": "medium",
+      "handling": "unsure"
+    },
+    {
+      "claim_id": "c8",
+      "rule_id": null,
+      "check_id": "C08",
+      "text": "The loan application does not disclose the HK$16,000 thousand due from Demo Supplies Limited, a related company controlled by Mr Demo Wong, which is unsecured, interest free and has no fixed repayment date.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.6",
+            "quote": "HK$16,000 thousand is due from Demo Supplies Limited, a company controlled by Mr Demo Wong. It is unsecured, interest free and has no fixed repayment date.",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.413864Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "loan_application.pdf",
+            "kind": "upload",
+            "locator": "p.1",
+            "quote": "The directors confirm that the information in this application is complete and accurate.",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.439973Z",
+            "snapshot_path": null
+          },
+          "origin": "borrower",
+          "supports": false
+        }
+      ],
+      "status": "contradicted",
+      "skeptic_verdict": "partly_supports",
+      "skeptic_note": "The auditor quote confirms the HK$16,000 thousand related-party receivable and its terms (unsecured, interest free, no fixed repayment date, controlled by Mr Demo Wong), but no quote shows whether the loan application discloses it. The borrower quote only asserts completeness and accuracy, which does not establish non-disclosure. The claim's 'does not disclose' element is therefore unsupported by the provided quotes.",
+      "human_decision": null,
+      "severity": "medium",
+      "handling": "unsure"
     },
     {
       "claim_id": "c11",
@@ -908,7 +781,9 @@
       "status": "single_source",
       "skeptic_verdict": "partly_supports",
       "skeptic_note": "The single quote fully matches the claim's first part: property with carrying amount of HK$55,000 thousand is charged to a bank as security for bank loans. However, the quote says nothing about reducing assets available to secure a new loan; that inference is not stated in any quote shown. The quantitative and attribution elements (HK$55,000 thousand, bank, security for bank loans, auditor, annual report) are consistent, but the claim's added consequence is unsupported by the quoted text.",
-      "human_decision": null
+      "human_decision": null,
+      "severity": "medium",
+      "handling": "unsure"
     },
     {
       "claim_id": "c12",
@@ -933,58 +808,9 @@
       "status": "single_source",
       "skeptic_verdict": "partly_supports",
       "skeptic_note": "The only quote about the application's purpose and repayment is 'A term loan of HK$30,000 thousand for three years, to be used as working capital.' This supports the 'vague purpose (working capital)' part. However, the claim also says the application 'does not explain how the loan will be repaid' — the quotes shown do not establish the absence of repayment explanation; no quote addresses repayment terms either way. The other claims concern revenue, borrowings, directors, audit, pledges, profit, customers, related-party balances, going concern, and inventory — none address the repayment explanation. Therefore the quotes only partially back the claim.",
-      "human_decision": null
-    },
-    {
-      "claim_id": "c13",
-      "rule_id": null,
-      "check_id": "refinancing_risk",
-      "text": "The directors rely on bank facilities being renewed to support the going concern basis, and HK$92,000 thousand of borrowings fall due within one year against cash of HK$1,000 thousand.",
-      "evidence": [
-        {
-          "citation": {
-            "source_id": "annual_report.pdf",
-            "kind": "upload",
-            "locator": "p.6",
-            "quote": "the directors have prepared the statements on a going concern basis, because they expect bank facilities to be renewed and sales to major customers to continue.",
-            "tier": 1,
-            "retrieved_at": "2026-12-25T10:15:14.413864Z",
-            "snapshot_path": null
-          },
-          "origin": "auditor",
-          "supports": true
-        },
-        {
-          "citation": {
-            "source_id": "annual_report.pdf",
-            "kind": "upload",
-            "locator": "p.4",
-            "quote": "Borrowings due within one year 92,000 55,712",
-            "tier": 1,
-            "retrieved_at": "2026-12-25T10:15:14.369506Z",
-            "snapshot_path": null
-          },
-          "origin": "auditor",
-          "supports": true
-        },
-        {
-          "citation": {
-            "source_id": "annual_report.pdf",
-            "kind": "upload",
-            "locator": "p.4",
-            "quote": "Cash and cash equivalents 1,000 12,000",
-            "tier": 1,
-            "retrieved_at": "2026-12-25T10:15:14.369506Z",
-            "snapshot_path": null
-          },
-          "origin": "auditor",
-          "supports": true
-        }
-      ],
-      "status": "single_source",
-      "skeptic_verdict": "supports",
-      "skeptic_note": "The quotes back both parts of the claim: the auditor quote confirms the directors rely on bank facilities being renewed for the going concern basis, and the financial quotes confirm borrowings due within one year of 92,000 (HK$92,000 thousand) against cash of 1,000 (HK$1,000 thousand).",
-      "human_decision": null
+      "human_decision": null,
+      "severity": "medium",
+      "handling": "unsure"
     },
     {
       "claim_id": "c14",
@@ -1022,7 +848,9 @@
       "status": "single_source",
       "skeptic_verdict": "partly_supports",
       "skeptic_note": "The first quote confirms the HK$16,000 thousand due from Demo Supplies Limited (controlled by Mr Demo Wong), unsecured, interest free, no fixed repayment date. The second quote shows an advance of 10,000, but it is labeled '(10,000)' which could indicate a decrease/repayment rather than an advance made; the sign/units are ambiguous and it does not clearly state the advance was made during 2025. Thus the 'further HK$10,000 thousand advance made during 2025' portion is not clearly supported.",
-      "human_decision": null
+      "human_decision": null,
+      "severity": "medium",
+      "handling": "unsure"
     },
     {
       "claim_id": "c15",
@@ -1060,7 +888,9 @@
       "status": "single_source",
       "skeptic_verdict": "partly_supports",
       "skeptic_note": "The quotes support the balance figure and the new advance, but not the 'up from HK$6,000 thousand' comparison as a movement. The first quote shows 16,000 and 6,000, consistent with a prior-year comparative, but does not explicitly state the direction or that the balance is due from a related company controlled by Mr Demo Wong. The wording 'Advance to a related company (10,000)' in the second quote indicates a further HK$10,000 thousand advance during the year. Overall, the numbers (HK$16,000 thousand, HK$6,000 thousand, HK$10,000 thousand) are consistent with the claim, though attribution to Mr Demo Wong is not directly evidenced in the quotes shown.",
-      "human_decision": null
+      "human_decision": null,
+      "severity": "medium",
+      "handling": "unsure"
     },
     {
       "claim_id": "c16",
@@ -1111,7 +941,209 @@
       "status": "single_source",
       "skeptic_verdict": "partly_supports",
       "skeptic_note": "The quotes show inventory of 41,000 vs 32,000 and trade receivables of 47,000 vs 36,000, matching the direction and figures (if 41,000/32,000 is current/prior year), and confirm both increased. However, no quote addresses revenue or cash being tied up, so only part of the claim is supported.",
-      "human_decision": null
+      "human_decision": null,
+      "severity": "medium",
+      "handling": "unsure"
+    },
+    {
+      "claim_id": "c1",
+      "rule_id": null,
+      "check_id": "C01",
+      "text": "The loan application states revenue of HK$212,000 thousand for FY2025, but the audited income statement shows revenue of HK$184,000 thousand for 2025.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "loan_application.pdf",
+            "kind": "upload",
+            "locator": "p.1",
+            "quote": "Revenue: 212,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.439973Z",
+            "snapshot_path": null
+          },
+          "origin": "borrower",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.3",
+            "quote": "Revenue 184,000 200,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.351337Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": false
+        }
+      ],
+      "status": "contradicted",
+      "skeptic_verdict": "supports",
+      "skeptic_note": "The loan application quote shows revenue of 212,000 and the auditor quote shows 'Revenue 184,000 200,000', consistent with 184,000 for the current year versus 200,000 prior year, in thousands. Both figures, units (thousand), entity (borrower application vs auditor report), and FY2025 vs 2025 align with the claim. No quote contradicts it.",
+      "human_decision": null,
+      "severity": "high",
+      "handling": "kept"
+    },
+    {
+      "claim_id": "c5",
+      "rule_id": null,
+      "check_id": "C05",
+      "text": "The loan application says none of the Group's assets are pledged or charged, but note 15 shows property with a carrying amount of HK$55,000 thousand is charged to a bank as security for bank loans.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "loan_application.pdf",
+            "kind": "upload",
+            "locator": "p.1",
+            "quote": "None of the Group's assets are pledged or charged to any lender.",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.439973Z",
+            "snapshot_path": null
+          },
+          "origin": "borrower",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.6",
+            "quote": "Property with a carrying amount of HK$55,000 thousand is charged to a bank as security for bank loans.",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.413864Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": false
+        }
+      ],
+      "status": "contradicted",
+      "skeptic_verdict": "supports",
+      "skeptic_note": "The two quotes directly match the claim: the borrower's loan application states no Group assets are pledged or charged, and the auditor's note states property with a carrying amount of HK$55,000 thousand is charged to a bank as security for bank loans. The numbers, units (HK$ thousand), and sources align, so the quotes fully back the claim.",
+      "human_decision": null,
+      "severity": "high",
+      "handling": "kept"
+    },
+    {
+      "claim_id": "c6",
+      "rule_id": null,
+      "check_id": "C06",
+      "text": "The loan application says profit grew during FY2025, but the audited figures show profit for the year fell from HK$6,012 thousand in 2024 to HK$1,586 thousand in 2025.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "loan_application.pdf",
+            "kind": "upload",
+            "locator": "p.1",
+            "quote": "Profit grew during FY2025 and our relationships with major customers remain stable.",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.439973Z",
+            "snapshot_path": null
+          },
+          "origin": "borrower",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.3",
+            "quote": "Profit for the year 1,586 6,012",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.351337Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": false
+        }
+      ],
+      "status": "contradicted",
+      "skeptic_verdict": "supports",
+      "skeptic_note": "The claim says the application reports profit grew in FY2025 while audited figures show profit fell from HK$6,012 thousand in 2024 to HK$1,586 thousand in 2025. The borrower quote confirms the loan application's growth statement, and the auditor quote shows the two profit figures '1,586 6,012' matching the claim's direction and amounts, assuming standard column order (2025 then 2024). No quote contradicts this.",
+      "human_decision": null,
+      "severity": "medium",
+      "handling": "kept"
+    },
+    {
+      "claim_id": "c10",
+      "rule_id": null,
+      "check_id": "adverse_subsequent_event",
+      "text": "After the reporting date, the Group's largest customer ended its purchase arrangement with immediate effect; sales to this customer were about 30% of 2025 revenue.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "announcement.pdf",
+            "kind": "upload",
+            "locator": "p.1",
+            "quote": "The board announces that the Group's largest customer has ended its purchase arrangement with the Group with immediate effect. Sales to this customer were about 30% of the Group's revenue for 2025.",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.299775Z",
+            "snapshot_path": null
+          },
+          "origin": "other",
+          "supports": true
+        }
+      ],
+      "status": "single_source",
+      "skeptic_verdict": "supports",
+      "skeptic_note": "The announcement quote directly states the Group's largest customer ended its purchase arrangement with immediate effect and that sales to this customer were about 30% of the Group's revenue for 2025. This matches the claim's substance and figures. The claim adds 'after the reporting date,' which is not stated in the quote itself, but the other claims reference a February 2026 announcement, consistent with a post-reporting-date event. The core facts (largest customer, immediate effect, ~30% of 2025 revenue) are fully backed.",
+      "human_decision": null,
+      "severity": "high",
+      "handling": "kept"
+    },
+    {
+      "claim_id": "c13",
+      "rule_id": null,
+      "check_id": "refinancing_risk",
+      "text": "The directors rely on bank facilities being renewed to support the going concern basis, and HK$92,000 thousand of borrowings fall due within one year against cash of HK$1,000 thousand.",
+      "evidence": [
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.6",
+            "quote": "the directors have prepared the statements on a going concern basis, because they expect bank facilities to be renewed and sales to major customers to continue.",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.413864Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.4",
+            "quote": "Borrowings due within one year 92,000 55,712",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.369506Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        },
+        {
+          "citation": {
+            "source_id": "annual_report.pdf",
+            "kind": "upload",
+            "locator": "p.4",
+            "quote": "Cash and cash equivalents 1,000 12,000",
+            "tier": 1,
+            "retrieved_at": "2026-12-25T10:15:14.369506Z",
+            "snapshot_path": null
+          },
+          "origin": "auditor",
+          "supports": true
+        }
+      ],
+      "status": "single_source",
+      "skeptic_verdict": "supports",
+      "skeptic_note": "The quotes back both parts of the claim: the auditor quote confirms the directors rely on bank facilities being renewed for the going concern basis, and the financial quotes confirm borrowings due within one year of 92,000 (HK$92,000 thousand) against cash of 1,000 (HK$1,000 thousand).",
+      "human_decision": null,
+      "severity": "medium",
+      "handling": "kept"
     },
     {
       "claim_id": "rule-current_ratio_low",
@@ -1214,7 +1246,9 @@
       "status": "single_source",
       "skeptic_verdict": null,
       "skeptic_note": "",
-      "human_decision": null
+      "human_decision": null,
+      "severity": "medium",
+      "handling": "kept"
     },
     {
       "claim_id": "rule-gearing_high",
@@ -1252,7 +1286,9 @@
       "status": "single_source",
       "skeptic_verdict": null,
       "skeptic_note": "",
-      "human_decision": null
+      "human_decision": null,
+      "severity": "medium",
+      "handling": "kept"
     },
     {
       "claim_id": "rule-interest_cover_low",
@@ -1290,7 +1326,9 @@
       "status": "single_source",
       "skeptic_verdict": null,
       "skeptic_note": "",
-      "human_decision": null
+      "human_decision": null,
+      "severity": "medium",
+      "handling": "kept"
     },
     {
       "claim_id": "rule-cash_conversion_weak",
@@ -1328,7 +1366,9 @@
       "status": "single_source",
       "skeptic_verdict": null,
       "skeptic_note": "",
-      "human_decision": null
+      "human_decision": null,
+      "severity": "medium",
+      "handling": "kept"
     },
     {
       "claim_id": "rule-inventory_outpacing_revenue",
@@ -1366,7 +1406,9 @@
       "status": "single_source",
       "skeptic_verdict": null,
       "skeptic_note": "",
-      "human_decision": null
+      "human_decision": null,
+      "severity": "low",
+      "handling": "kept"
     },
     {
       "claim_id": "rule-related_party_exposure_high",
@@ -1404,7 +1446,9 @@
       "status": "single_source",
       "skeptic_verdict": null,
       "skeptic_note": "",
-      "human_decision": null
+      "human_decision": null,
+      "severity": "medium",
+      "handling": "kept"
     },
     {
       "claim_id": "rule-significant_change-net_profit",
@@ -1429,7 +1473,9 @@
       "status": "single_source",
       "skeptic_verdict": null,
       "skeptic_note": "",
-      "human_decision": null
+      "human_decision": null,
+      "severity": "medium",
+      "handling": "kept"
     },
     {
       "claim_id": "rule-significant_change-cash",
@@ -1454,7 +1500,9 @@
       "status": "single_source",
       "skeptic_verdict": null,
       "skeptic_note": "",
-      "human_decision": null
+      "human_decision": null,
+      "severity": "medium",
+      "handling": "kept"
     },
     {
       "claim_id": "rule-significant_change-inventory",
@@ -1479,7 +1527,9 @@
       "status": "single_source",
       "skeptic_verdict": null,
       "skeptic_note": "",
-      "human_decision": null
+      "human_decision": null,
+      "severity": "medium",
+      "handling": "kept"
     },
     {
       "claim_id": "rule-significant_change-receivables",
@@ -1504,7 +1554,9 @@
       "status": "single_source",
       "skeptic_verdict": null,
       "skeptic_note": "",
-      "human_decision": null
+      "human_decision": null,
+      "severity": "medium",
+      "handling": "kept"
     },
     {
       "claim_id": "rule-significant_change-total_borrowings",
@@ -1555,7 +1607,9 @@
       "status": "single_source",
       "skeptic_verdict": null,
       "skeptic_note": "",
-      "human_decision": null
+      "human_decision": null,
+      "severity": "medium",
+      "handling": "kept"
     },
     {
       "claim_id": "rule-dscr_low",
@@ -1632,7 +1686,9 @@
       "status": "single_source",
       "skeptic_verdict": null,
       "skeptic_note": "",
-      "human_decision": null
+      "human_decision": null,
+      "severity": "high",
+      "handling": "kept"
     },
     {
       "claim_id": "rule-debt_to_ebitda_high",
@@ -1683,7 +1739,9 @@
       "status": "single_source",
       "skeptic_verdict": null,
       "skeptic_note": "",
-      "human_decision": null
+      "human_decision": null,
+      "severity": "medium",
+      "handling": "kept"
     },
     {
       "claim_id": "rule-ffo_to_debt_low",
@@ -1760,7 +1818,9 @@
       "status": "single_source",
       "skeptic_verdict": null,
       "skeptic_note": "",
-      "human_decision": null
+      "human_decision": null,
+      "severity": "medium",
+      "handling": "kept"
     },
     {
       "claim_id": "rule-gross_margin_falling",
@@ -1798,7 +1858,9 @@
       "status": "single_source",
       "skeptic_verdict": null,
       "skeptic_note": "",
-      "human_decision": null
+      "human_decision": null,
+      "severity": "low",
+      "handling": "kept"
     },
     {
       "claim_id": "rule-customer_concentration",
@@ -1823,7 +1885,9 @@
       "status": "single_source",
       "skeptic_verdict": null,
       "skeptic_note": "",
-      "human_decision": null
+      "human_decision": null,
+      "severity": "medium",
+      "handling": "kept"
     }
   ],
   "findings": [
@@ -3053,5 +3117,169 @@
     "Days taken to pay suppliers": "55 days, last year 55 days",
     "Net profit margin": "0.9%, last year 3.0%",
     "Operating cash flow after buying property and equipment": "-19,288"
-  }
+  },
+  "ratios": [
+    {
+      "name": "Current ratio",
+      "value": "0.92",
+      "before": "",
+      "meaning": "Short-term assets against what is due within a year.",
+      "colour": "red",
+      "verdict": "Below the limit",
+      "based_on": "1.0 or more (HKSA 570, an audit standard)"
+    },
+    {
+      "name": "Gearing",
+      "value": "67.6%",
+      "before": "64.2%",
+      "meaning": "How much of the business is paid for with borrowings.",
+      "colour": "red",
+      "verdict": "Above the limit",
+      "based_on": "50% or less (S&P rating guide)"
+    },
+    {
+      "name": "Gearing with the new loan",
+      "value": "72.7%",
+      "before": "",
+      "meaning": "The same, after the loan is added.",
+      "colour": "red",
+      "verdict": "Above the limit",
+      "based_on": "50% or less (S&P rating guide)"
+    },
+    {
+      "name": "Interest cover",
+      "value": "1.34",
+      "before": "",
+      "meaning": "How many times operating profit pays the interest.",
+      "colour": "red",
+      "verdict": "Below the limit",
+      "based_on": "1.5 or more (Damodaran's rating table, US companies)"
+    },
+    {
+      "name": "Debt service cover",
+      "value": "0.11",
+      "before": "",
+      "meaning": "Yearly earnings against all debt payments due, with the new loan.",
+      "colour": "red",
+      "verdict": "Below the limit",
+      "based_on": "1.15 or more (US Small Business Administration, a US loan guide)"
+    },
+    {
+      "name": "Debt against earnings",
+      "value": "9.6",
+      "before": "",
+      "meaning": "Borrowings in years of earnings before interest, tax and depreciation.",
+      "colour": "red",
+      "verdict": "Above the limit",
+      "based_on": "5 or less (S&P rating guide)"
+    },
+    {
+      "name": "Cash earnings against debt",
+      "value": "4.3%",
+      "before": "",
+      "meaning": "Cash earnings after interest and tax, as a share of borrowings.",
+      "colour": "red",
+      "verdict": "Below the limit",
+      "based_on": "12% or more (S&P rating guide)"
+    },
+    {
+      "name": "Cash from profit",
+      "value": "-10.90",
+      "before": "",
+      "meaning": "How much of the profit arrived as cash.",
+      "colour": "red",
+      "verdict": "Below the limit",
+      "based_on": "1.0 or more (Piotroski, a study from 2000)"
+    },
+    {
+      "name": "Largest customer",
+      "value": "30%",
+      "before": "",
+      "meaning": "Share of revenue from one customer.",
+      "colour": "red",
+      "verdict": "Above the limit",
+      "based_on": "less than 10% (HKFRS 8, a disclosure level)"
+    },
+    {
+      "name": "Owed by related parties",
+      "value": "8.6%",
+      "before": "",
+      "meaning": "Share of total assets, with guarantees given for them.",
+      "colour": "red",
+      "verdict": "Above the limit",
+      "based_on": "8% or less (HKEX rule 13.16, a disclosure level)"
+    },
+    {
+      "name": "Quick ratio",
+      "value": "0.56",
+      "before": "",
+      "meaning": "Can it pay what is due within a year without selling inventory?",
+      "colour": null,
+      "verdict": "",
+      "based_on": ""
+    },
+    {
+      "name": "Cash / borrowings due within a year",
+      "value": "0.01",
+      "before": "",
+      "meaning": "Cash for each dollar of borrowings due soon.",
+      "colour": null,
+      "verdict": "",
+      "based_on": ""
+    },
+    {
+      "name": "Share of borrowings due within a year",
+      "value": "84%",
+      "before": "",
+      "meaning": "The more is due soon, the more depends on lenders renewing.",
+      "colour": null,
+      "verdict": "",
+      "based_on": ""
+    },
+    {
+      "name": "Days customers take to pay",
+      "value": "93 days",
+      "before": "66 days",
+      "meaning": "Longer means that cash comes in later.",
+      "colour": "red",
+      "verdict": "Worse than last year",
+      "based_on": "last year. Only a change over 15% is coloured (US GAO audit manual, an example)"
+    },
+    {
+      "name": "Days inventory is held",
+      "value": "102 days",
+      "before": "74 days",
+      "meaning": "Longer means that goods sell more slowly.",
+      "colour": "red",
+      "verdict": "Worse than last year",
+      "based_on": "last year. Only a change over 15% is coloured (US GAO audit manual, an example)"
+    },
+    {
+      "name": "Days taken to pay suppliers",
+      "value": "55 days",
+      "before": "55 days",
+      "meaning": "Longer saves cash, but it can also mean trouble paying.",
+      "colour": null,
+      "verdict": "",
+      "based_on": ""
+    },
+    {
+      "name": "Net profit margin",
+      "value": "0.9%",
+      "before": "3.0%",
+      "meaning": "Profit left from each dollar of sales.",
+      "colour": "red",
+      "verdict": "Worse than last year",
+      "based_on": "last year. Only a change over 15% is coloured (US GAO audit manual, an example)"
+    },
+    {
+      "name": "Operating cash flow after buying property and equipment",
+      "value": "-19,288",
+      "before": "",
+      "meaning": "Cash left to repay lenders. Below zero can also mean that it is investing.",
+      "colour": null,
+      "verdict": "",
+      "based_on": ""
+    }
+  ]
 }

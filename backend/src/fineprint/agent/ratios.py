@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from fineprint.agent.balance import sort_rows
 from fineprint.agent.llm import LLM
 from fineprint.agent.loan import Loan, LoanRequest, explain, new_payments, read_loan
+from fineprint.agent.panel import ratio_panel
 from fineprint.agent.related import left_out
 from fineprint.agent.researcher import NO_CLAIMS
 from fineprint.agent.state import Claim, Evidence, RunState, Source
@@ -628,5 +629,5 @@ def check_ratios(state: RunState, llm: LLM) -> dict:
             not_checked[name] = "; ".join(reasons) or result["reason"]
     return {
         "claims": state.claims + claims, "passed": passed, "not_checked": not_checked,
-        "measures": key_measures(values),
+        "measures": key_measures(values), "ratios": ratio_panel(answer.data, values, rules),
     }

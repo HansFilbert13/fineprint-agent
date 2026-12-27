@@ -1,30 +1,31 @@
 import dynamic from 'next/dynamic'
 import { useState } from 'react'
 import type { Citation, DocumentInfo, Research } from '@/lib/types'
-import { count, readable } from '@/lib/words'
+import { count } from '@/lib/words'
 import FileIcon from './FileIcon'
+import Notes from './Notes'
+import Working from './Working'
 
 // The PDF reader is large, so it is loaded only when a file is opened. It needs
 // a browser, so Next.js must not run it on the server.
 const DocumentViewer = dynamic(() => import('./DocumentViewer'), {
   ssr: false,
-  loading: () => <p className="hint">Opening the document…</p>,
+  loading: () => <Working>Opening the document…</Working>,
 })
-
-const REMOVED = 'removed by the reviewer: ' // written by the agent before a removed claim
 
 type Props = {
   research: Research
   citation: Citation | null
-  onUpload: (files: File[]) => void
+  onUpload: (files: File[]) => Promise<void>
   onRemove: (docId: string) => Promise<void>
-  onExample: () => void
+  onExample: () => Promise<void>
   onOpen: (citation: Citation | null) => void
 }
 
 export default function SourcePanel({ research, citation, onUpload, onRemove, onExample, onOpen }: Props) {
   const [refused, setRefused] = useState('') // the file somebody tried to remove too late
   const [removing, setRemoving] = useState('')
+  const [isAdding, setIsAdding] = useState(false)
   const { documents, is_example: isExample } = research
   const hasStarted = research.status !== 'not_started'
   const canAdd = !hasStarted && !isExample
@@ -34,6 +35,12 @@ export default function SourcePanel({ research, citation, onUpload, onRemove, on
     setRemoving(docId)
     await onRemove(docId)
     setRemoving('')
+  }
+
+  async function add(action: () => Promise<void>) {
+    setIsAdding(true)
+    await action()
+    setIsAdding(false)
   }
 
   if (citation) {
@@ -51,7 +58,6 @@ export default function SourcePanel({ research, citation, onUpload, onRemove, on
     )
   }
 
-  const skipped = Object.entries({ ...research.ignored, ...research.not_checked })
   return (
     <section className="panel" aria-labelledby="sources">
       <h2 id="sources">Sources</h2>
@@ -64,7 +70,7 @@ export default function SourcePanel({ research, citation, onUpload, onRemove, on
               <FileIcon name={doc.name} />
               <span>
                 {doc.name}
-                <small>{doc.pages ? count(doc.pages, 'page') : 'Could not be opened'}</small>
+                {doc.pages ? <small>{count(doc.pages, 'page')}</small> : <small className="unread">Could not be opened</small>}
               </span>
             </button>
             {/* The example company's files are shared, so they always stay. */}
@@ -94,7 +100,7 @@ export default function SourcePanel({ research, citation, onUpload, onRemove, on
         )}
       </div>
 
-      {canAdd && (
+      {canAdd && !isAdding && (
         <div className="stack">
           <label className="button">
             {documents.length ? 'Add more files' : 'Upload files'}
@@ -105,31 +111,21 @@ export default function SourcePanel({ research, citation, onUpload, onRemove, on
               onChange={(event) => {
                 const files = [...(event.target.files ?? [])]
                 event.target.value = '' // so the same file can be chosen again
-                if (files.length) onUpload(files)
+                if (files.length) add(() => onUpload(files))
               }}
             />
           </label>
           {documents.length === 0 && (
-            <button className="quiet" onClick={onExample}>
+            <button className="quiet" onClick={() => add(onExample)}>
               Use the example company
             </button>
           )}
         </div>
       )}
 
-      {skipped.length > 0 && (
-        <>
-          <h3>Not checked</h3>
-          <dl className="notes">
-            {skipped.map(([name, reason]) => (
-              <div key={name}>
-                <dt>{reason.startsWith(REMOVED) ? 'Removed by the reviewer' : readable(name)}</dt>
-                <dd>{reason.replace(REMOVED, '').replaceAll('_', ' ')}</dd>
-              </div>
-            ))}
-          </dl>
-        </>
-      )}
+      {isAdding && <Working>Adding and reading the files…</Working>}
+
+      <Notes notes={{ ...research.ignored, ...research.not_checked }} />
     </section>
   )
 }

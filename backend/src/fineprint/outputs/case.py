@@ -37,6 +37,8 @@ STATUS_WORDS = {
     "contradicted": "Sources disagree",
     "unverifiable": "Could not be verified",
 }
+# Who looked at a finding, see handling in agent/review.py.
+CHECKED_WORDS = {"ask": "Checked by the reviewer", "unsure": "Not fully confirmed", "kept": "Kept automatically"}
 TIER_WORDS = {1: "official", 2: "news", 3: "database", 4: "the borrower's own site"}
 
 # Rows of the accounts to show: (name in the memo, name in the agent, names that companies print).
@@ -100,9 +102,24 @@ class Result(BaseModel):
 
 
 class HumanReview(BaseModel):
-    shown: int = 0
+    shown: int = Field(default=0, description="Results that a person decided on")
     kept: int = 0
     seconds: float = 0
+    automatic: int = Field(default=0, description="Kept without asking, because nothing raised a doubt")
+    unsure: int = Field(default=0, description="Kept without asking, although there was a doubt. Never a high one")
+
+    def words(self) -> str:
+        """What the reviewer did, in one or two sentences."""
+        def results(number: int) -> str:
+            return f"{number} result" if number == 1 else f"{number} results"
+
+        if not self.automatic and not self.unsure:
+            return f"The reviewer saw {results(self.shown)} and kept {self.kept}."
+        text = f"The reviewer decided on {results(self.shown)} and kept {self.kept}. "
+        text += f"Another {self.automatic + self.unsure} were kept without asking"
+        if not self.unsure:
+            return f"{text}."
+        return f"{text}, and {self.unsure} of them {'is' if self.unsure == 1 else 'are'} not fully confirmed."
 
 
 class Case(BaseModel):
@@ -115,6 +132,7 @@ class Case(BaseModel):
     is_sample: bool = Field(default=False, description="True for the prepared practice run")
     findings: list[Finding] = Field(default_factory=list)
     doubted: list[str] = Field(default_factory=list, description="Findings the Skeptic did not fully back")
+    handling: dict[str, str] = Field(default_factory=dict, description="Who looked at each finding: a key of CHECKED_WORDS")
     loan: list[Citation] = Field(default_factory=list)
     key_figures: list[KeyFigure] = Field(default_factory=list)
     files: list[FileRead] = Field(default_factory=list)
@@ -156,6 +174,7 @@ class Case(BaseModel):
             is_sample=settings.get("sample", False),
             findings=sorted(findings, key=lambda f: (is_calculated(f, rules), SEVERITY.index(f.severity))),
             doubted=_doubted(events),
+            handling=_handling(events),
             loan=loan,
             key_figures=figures,
             files=files,
@@ -165,6 +184,10 @@ class Case(BaseModel):
             measures=done.get("measures") or {},
             review=_human_review(events),
         )
+
+    def checked(self, finding: Finding) -> str:
+        """'Checked by the reviewer'. Before there were questions, a person saw every result."""
+        return CHECKED_WORDS[self.handling.get(finding.finding_id, "ask")]
 
     def counts(self) -> dict[str, int]:
         """How many findings of each severity."""
@@ -380,6 +403,11 @@ def _doubted(events: list[dict]) -> list[str]:
     return sorted({f"f-{c['claim_id']}" for c in claims if c.get("skeptic_verdict") not in (None, "supports")})
 
 
+def _handling(events: list[dict]) -> dict[str, str]:
+    claims = [c for e in events if e["event"] == "waiting_for_human" for c in e["claims"]]
+    return {f"f-{c['claim_id']}": c.get("handling") or "ask" for c in claims}
+
+
 def _mark_dismissed(figures: list[KeyFigure], events: list[dict], findings: list[Finding]) -> None:
     """Note the differences that the reviewer removed, so that no headline brings them back.
 
@@ -405,7 +433,8 @@ def _prints(quotes: list[Citation], figure: str, at: Citation) -> bool:
 
 
 def _human_review(events: list[dict]) -> HumanReview:
-    """How many results the reviewer saw, kept and how long that took."""
+    """How many results the reviewer decided on and kept, how long that took, and what was kept without asking."""
+    handling = _handling(events)
     decisions: dict[str, str] = {}
     seconds, asked = 0.0, None
     for event in events:
@@ -415,7 +444,13 @@ def _human_review(events: list[dict]) -> HumanReview:
             decisions |= event["decisions"]
             seconds += (datetime.fromisoformat(event["time"]) - asked).total_seconds()
             asked = None
-    return HumanReview(shown=len(decisions), kept=sum(d == "confirmed" for d in decisions.values()), seconds=seconds)
+    # A claim that needed no answer and was kept is automatic. If the reviewer removed it, a person decided.
+    alone = [how for i, d in decisions.items() if d == "confirmed" and (how := handling.get(f"f-{i}", "ask")) != "ask"]
+    kept = sum(d == "confirmed" for d in decisions.values()) - len(alone)
+    return HumanReview(
+        shown=len(decisions) - len(alone), kept=kept, seconds=seconds,
+        automatic=alone.count("kept"), unsure=alone.count("unsure"),
+    )
 
 
 def _files_read(events: list[dict], not_checked: dict[str, str]) -> list[FileRead]:

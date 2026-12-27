@@ -166,6 +166,18 @@ def test_time_the_reviewer_took_is_counted(tmp_path):
     assert "second AI check did not fully back" in text
 
 
+def test_the_files_say_who_looked_at_a_finding(sample, tmp_path):
+    """The memo and the slides must never say that a person checked what was kept without asking."""
+    said = {f.finding_id: sample.checked(f) for f in sample.findings}
+    assert said["f-rule-dscr_low"] == "Kept automatically"
+    assert sorted(set(said.values())) == ["Checked by the reviewer", "Kept automatically", "Not fully confirmed"]
+    review = sample.review
+    assert review.automatic + review.unsure + review.kept == sum(1 for _ in sample.findings) + 1  # one had no issue
+    text = memo_text(sample, tmp_path)
+    assert "Not fully confirmed" in text and "It was kept without asking the reviewer" in text
+    assert f"{review.automatic + review.unsure} were kept without asking" in text
+
+
 # Reading the accounts ---------------------------------------------------------
 
 
@@ -288,7 +300,7 @@ def test_only_the_sample_is_marked_as_a_sample(sample, tmp_path, design):
     case = Case(borrower="ABC Ltd", run_id="r", findings=[finding()])
     assert "SAMPLE" not in memo_text(case, tmp_path, design) + "".join(slide_texts(case, tmp_path, design))
     footer = docx.Document(build_memo(case, design, tmp_path)).sections[0].footer.paragraphs[0].text
-    assert "ABC Ltd" in footer and "Confidential. AI-assisted, checked by a person" in footer
+    assert "ABC Ltd" in footer and "Confidential. AI-assisted, with human review" in footer
 
 
 @every_design

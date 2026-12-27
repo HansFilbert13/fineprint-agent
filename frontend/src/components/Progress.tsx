@@ -1,4 +1,5 @@
 import type { Step } from '@/lib/types'
+import Working from './Working'
 
 type Props = {
   latest: Step | undefined
@@ -9,9 +10,9 @@ type Props = {
 export default function Progress({ latest, isWriting }: Props) {
   return (
     <>
-      <h2 role="status">{isWriting ? 'Writing the findings' : 'Checking the documents'}</h2>
+      <Working isLarge>{isWriting ? 'Writing the findings' : 'Checking the documents'}</Working>
       <p className="hint">This usually takes a minute or two.</p>
-      {latest && <p className="latest">{latest.text}</p>}
+      {latest && <p className="latest" key={latest.text}>{latest.text}</p>}
     </>
   )
 }

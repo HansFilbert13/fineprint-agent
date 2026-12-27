@@ -395,7 +395,7 @@ class Memo:
     def footer(self, footer) -> None:
         label = "SAMPLE, prepared answers. Not a result of the agent."
         if not self.case.is_sample:
-            label = f"{shorten(self.case.borrower, 45)}  |  Confidential. AI-assisted, checked by a person"
+            label = f"{shorten(self.case.borrower, 45)}  |  Confidential. AI-assisted, with human review"
         paragraph = footer.paragraphs[0]
         paragraph.style = self.doc.styles["Normal"]
         look = {**self.small_style, "color": self.grey}
@@ -521,17 +521,19 @@ class Memo:
             if case.unread_files():
                 notes.append("Some pages could not be read, so it may still be disclosed there.")
         if finding.finding_id in case.doubted:
-            notes.append("The second AI check did not fully back this one. The reviewer kept it, so read the quotes closely.")
+            is_unsure = case.handling.get(finding.finding_id) == "unsure"
+            who = "It was kept without asking the reviewer" if is_unsure else "The reviewer kept it"
+            notes.append(f"The second AI check did not fully back this one. {who}, so read the quotes closely.")
         if len(quotes) < len(finding.citations):
             notes.append(f"Same evidence as finding {joined(earlier)}, so the quote is not repeated here.")
         elif same:
             notes.append(f"See also finding {joined(same)}.")
         return quotes, " ".join(notes)
 
-    @staticmethod
-    def facts(finding: Finding) -> str:
-        """'High severity  |  Contradiction  |  Sources disagree'."""
-        return f"{finding.severity.capitalize()} severity  |  {TYPE_WORDS[finding.type]}  |  {STATUS_WORDS[finding.status]}"
+    def facts(self, finding: Finding) -> str:
+        """'High severity  |  Contradiction  |  Sources disagree  |  Checked by the reviewer'."""
+        parts = [f"{finding.severity.capitalize()} severity", TYPE_WORDS[finding.type], STATUS_WORDS[finding.status]]
+        return "  |  ".join([*parts, self.case.checked(finding)])
 
     @staticmethod
     def in_twos(quotes: list[Citation]) -> list[tuple[Citation, Citation | None]]:
@@ -662,14 +664,21 @@ class Memo:
             self.text(into, "A page marked (scan) was read from a picture by a program. Check its figures against the original.", **body)
         self.subheading(into, "Human review")
         if case.is_sample:
-            self.text(into, "No person reviewed this sample.", **body)
+            self.text(into, "This is a practice run with prepared answers, so it is not a real review. " + review.words(), **body)
         else:
-            words = f"The reviewer saw {count(review.shown, 'result')} and kept {review.kept}."
+            words = review.words()
             if review.shown and review.seconds >= 1:
                 minutes, each = review.seconds / 60, review.seconds / review.shown
                 spent = f"{minutes:.0f} minutes" if minutes >= 2 else f"{review.seconds:.0f} seconds"
-                words += f" That took {spent}, or about {max(1, round(each))} seconds for each result."
+                words += f" That took {spent}"
+                # With results kept without asking, the time was also spent on reading those.
+                words += "." if review.automatic or review.unsure else f", or about {max(1, round(each))} seconds for each result."
             self.text(into, words, **body)
+        if review.automatic or review.unsure:
+            self.text(
+                into, "“Kept automatically” means that no check raised a doubt. “Not fully confirmed” means that a check did, but "
+                "the result is not of high severity. The reviewer was shown all of them before this memo was written.", **body,
+            )
         if case.removed:
             self.text(into, "Removed by the reviewer:", after=2, keep=True)
             for text in case.removed:

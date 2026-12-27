@@ -95,8 +95,8 @@ class Deck:
         for n, f in found:
             result = split_result(f.explanation)
             title = shorten(f.title, 90) + (f": {result.result}, flagged {result.limit}" if result else "")
-            rows.append([str(n), title, TYPE_WORDS[f.type], self.severity(f.severity)])
-        self.table([0.07, 0.61, 0.17, 0.15], ["No.", "Finding", "Type", "Severity"], rows)
+            rows.append([str(n), title, TYPE_WORDS[f.type], self.severity(f.severity), case.checked(f).replace("Checked by", "By")])
+        self.table([0.07, 0.48, 0.15, 0.11, 0.19], ["No.", "Finding", "Type", "Severity", "Checked"], rows)
 
     def all_figures(self) -> None:
         figures = self.case.key_figures
@@ -158,7 +158,7 @@ class Deck:
         ]
         note = "Code checked the quotes. Agreement between sources is not proof."
         if case.review.shown and not case.is_sample:
-            note = f"The reviewer saw {case.review.shown} results and kept {case.review.kept}. {note}"
+            note = f"{case.review.words()} {note}"
         self.page("What was not checked", note, "Limits", short="Not checked")
         if not rows:
             return self.sentence("The agent did not report any check that it had to skip.")

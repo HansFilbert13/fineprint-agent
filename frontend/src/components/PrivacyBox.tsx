@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { api, message } from '@/lib/api'
 import type { Privacy } from '@/lib/types'
 import { count } from '@/lib/words'
+import Working from './Working'
 
 const KINDS: Record<string, string> = {
   PERSON: 'People',
@@ -95,7 +96,7 @@ export default function PrivacyBox({ researchId, sendsTo, warning, onChoice, onB
         </p>
       )}
 
-      {isOn && !privacy && !problem && <p className="hint">Looking for names in the files…</p>}
+      {isOn && !privacy && !problem && <Working>Looking for names in the files…</Working>}
       {isOn && privacy && (
         <details>
           <summary>{count(privacy.found.length, 'name')} and details hidden</summary>

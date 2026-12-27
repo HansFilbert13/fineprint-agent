@@ -9,6 +9,7 @@ export type Agent = 'credit'
 export type OutputKind = 'memo' | 'slides'
 
 export type Decision = 'confirmed' | 'rejected'
+export type Handling = 'ask' | 'unsure' | 'kept' // who must look at a claim, see agent/review.py
 export type Decisions = Record<string, Decision> // by claim_id
 
 export type Citation = {
@@ -50,7 +51,20 @@ export type Claim = {
   skeptic_verdict: 'supports' | 'partly_supports' | 'does_not_support' | 'conflicts' | null
   skeptic_note: string
   unproven?: string[] // numbers in text that no quoted page prints. Older saved runs do not have it
+  severity?: Severity | null
+  handling?: Handling | null // older saved runs do not have it, and a person saw every claim
   human_decision: Decision | null
+}
+
+/** One ratio for the right panel. */
+export type Ratio = {
+  name: string
+  value: string
+  before: string // last year, or empty
+  meaning: string
+  colour: 'green' | 'red' | null // null: no clear sign either way
+  verdict: string // the colour in words
+  based_on: string
 }
 
 export type DocumentInfo = {
@@ -138,6 +152,7 @@ export type Research = {
   passed: Record<string, string>
   not_checked: Record<string, string>
   measures: Record<string, string>
+  ratios?: Ratio[] // empty for a review from before there was a panel
   files: OutputFile[]
   error: string | null
 }
