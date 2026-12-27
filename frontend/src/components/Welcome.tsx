@@ -59,7 +59,6 @@ export default function Welcome({ research, settings, onStart }: Props) {
         <PrivacyBox
           key={research.documents.map((doc) => doc.name).join()}
           researchId={research.id}
-          sendsTo={settings.sends_to ?? 'The model'}
           warning={warning}
           onBusy={setIsChoosing}
           onChoice={(hideNames) => {
@@ -75,12 +74,6 @@ export default function Welcome({ research, settings, onStart }: Props) {
         {hasStopped ? 'Start again' : 'Check this application'}
       </button>
       {!hasFiles && <p className="hint">Add files on the left first, or use the example company.</p>}
-      {hasFiles && settings?.sends_to && (
-        <p className="hint">
-          This sends the text of the files to {settings.sends_to} and uses your API credit.
-          {settings.uses_web && ' A web search also sends the name of the borrower to the search service.'}
-        </p>
-      )}
     </div>
   )
 }
