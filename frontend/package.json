@@ -11,6 +11,11 @@
   },
   "dependencies": {
     "@aiden0z/pptx-renderer": "^1.4.0",
+    "@docx-editor.dev/core": "2.46.0",
+    "@docx-editor.dev/fonts": "2.46.0",
+    "@docx-editor.dev/react": "2.46.0",
+    "@pptx-editor.dev/core": "0.9.1",
+    "@pptx-editor.dev/react": "0.9.1",
     "docx-preview": "^0.4.1",
     "next": "16.5.3",
     "react": "^19.3.1",

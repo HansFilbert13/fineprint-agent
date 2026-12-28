@@ -84,6 +84,7 @@ export type Settings = {
 export type OutputFile = {
   kind: 'memo' | 'slides' | 'report'
   name: string // for people
+  is_edited: boolean // the user changed it by hand
   file_name: string
   url: string
 }

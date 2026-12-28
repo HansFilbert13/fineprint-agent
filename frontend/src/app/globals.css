@@ -282,6 +282,63 @@ button:disabled {
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 250px;
 }
 
+/* The user dragged a line between the panels. In a smaller window every panel stays wide enough to read. */
+.workspace.sized {
+  grid-template-columns: minmax(230px, var(--left)) minmax(400px, 1fr) minmax(230px, var(--right));
+}
+
+/* The line shares the cell of its panel and sits in the gap beside it. */
+.workspace > * {
+  grid-row: 1;
+}
+
+.workspace > .panel:nth-child(1),
+.divider.left {
+  grid-column: 1;
+}
+
+.workspace > .panel:nth-child(2) {
+  grid-column: 2;
+}
+
+.workspace > .panel:nth-child(3),
+.divider.right {
+  grid-column: 3;
+}
+
+.divider {
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 12px;
+  touch-action: none;
+  cursor: col-resize;
+}
+
+.divider.left {
+  justify-self: end;
+  margin-right: -12px;
+}
+
+.divider.right {
+  justify-self: start;
+  margin-left: -12px;
+}
+
+.divider::after {
+  width: 4px;
+  height: 40px;
+  content: '';
+  background: var(--line);
+  border-radius: 2px;
+  transition: height 0.2s, background 0.2s;
+}
+
+.divider:is(:hover, :active, :focus-visible)::after {
+  height: 100%;
+  background: var(--accent);
+}
+
 .panel {
   position: relative;
   padding: 20px;
@@ -837,6 +894,7 @@ select.field:hover {
 
 /* The buttons follow while the memo or the slides scroll below them. */
 .viewer-top.floating {
+  flex-wrap: wrap; /* the buttons go below the name in a narrow panel */
   position: sticky;
   top: -20px;
   z-index: 3;
@@ -1779,7 +1837,7 @@ progress::-moz-progress-bar {
 
 .designs-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
   gap: 8px;
 }
 
@@ -2293,8 +2351,18 @@ progress::-moz-progress-bar {
   .workspace,
   .workspace.reading,
   .workspace.viewing,
-  .workspace.searching {
+  .workspace.searching,
+  .workspace.sized {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workspace > .panel:nth-child(n) {
+    grid-row: auto;
+    grid-column: 1;
+  }
+
+  .divider {
+    display: none;
   }
 
   .top {
@@ -2554,4 +2622,64 @@ progress::-moz-progress-bar {
 .viewer-top h2 small {
   display: block;
   font-family: var(--font), sans-serif;
+}
+
+/* The memo or the slides, to change by hand. Over the whole window. */
+.editor-window {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  background: var(--page);
+}
+
+.editor-top,
+.editor-note {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  padding: 10px 20px;
+  background: var(--ground);
+  border-bottom: 1px solid var(--line);
+}
+
+.editor-top .hint {
+  margin-right: auto;
+}
+
+.editor-note {
+  background: var(--warn-soft);
+}
+
+.editor-note p {
+  margin-right: auto;
+}
+
+.editor-room {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.editor-room > .working {
+  padding: 40px;
+}
+
+.edited-note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 12px 0;
+  padding: 10px 12px;
+  font-size: 14px;
+  background: var(--accent-soft);
+  border-radius: 6px;
+}
+
+.edited-note > p:first-child {
+  margin-right: auto;
 }

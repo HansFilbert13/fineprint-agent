@@ -20,7 +20,7 @@ const afterReview = sample.activity_after_review as Step[]
 function file(kind: OutputKind, design: string): OutputFile {
   const [name, ending] = kind === 'memo' ? ['Credit memo', 'docx'] : ['Slides', 'pptx']
   const fileName = `${design}-${kind}.${ending}`
-  return { kind, name: `${name} (with every claim)`, file_name: fileName, url: `/sample/${fileName}` }
+  return { kind, name: `${name} (with every claim)`, is_edited: false, file_name: fileName, url: `/sample/${fileName}` }
 }
 
 /** What a person did. Everything else comes from the saved run and the time that passed. */
@@ -190,6 +190,14 @@ export const sampleApi: Api = {
 
   sendDecisions: async (id, decisions) => change(id, { decisions, decidedAt: Date.now() }),
   makeFile: async (id, kind) => change(id, { outputs: [...find(id).outputs, kind] }),
+
+  async saveEdit() {
+    throw new Error('Saving a file needs the agent server.')
+  },
+
+  async undoEdit() {
+    throw new Error('Saving a file needs the agent server.')
+  },
 
   chooseDesign: async (id, design) => change(id, { design }),
 

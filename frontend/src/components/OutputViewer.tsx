@@ -1,24 +1,25 @@
 import dynamic from 'next/dynamic'
 import { useEffect, useRef, useState } from 'react'
 import type { OutputFile } from '@/lib/types'
+import { useWidth } from '@/lib/useWidth'
 import FileIcon from './FileIcon'
 import Working from './Working'
 
 // It needs a browser, so Next.js must not run it on the server.
 const PdfPages = dynamic(() => import('./PdfPages'), { ssr: false })
 
-/** Shows the memo or the slides. The browser draws them, so nobody needs Word or PowerPoint. */
-export default function OutputViewer({ file, onClose }: { file: OutputFile; onClose: () => void }) {
-  const frame = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(0)
-  const ending = file.file_name.split('.').pop()?.toLowerCase()
+type Props = {
+  file: OutputFile
+  onClose: () => void
+  onEdit: () => void
+  onUndo: () => Promise<void>
+}
 
-  useEffect(() => {
-    if (!frame.current) return
-    const watcher = new ResizeObserver(([entry]) => setWidth(Math.floor(entry.contentRect.width)))
-    watcher.observe(frame.current)
-    return () => watcher.disconnect()
-  }, [])
+/** Shows the memo or the slides. The browser draws them, so nobody needs Word or PowerPoint. */
+export default function OutputViewer({ file, onClose, onEdit, onUndo }: Props) {
+  const { frame, width, settled } = useWidth<HTMLDivElement>()
+  const ending = file.file_name.split('.').pop()?.toLowerCase()
+  const canEdit = file.kind !== 'report' && ending !== 'pdf' && file.url.startsWith('/api/') // not the files of the saved run
 
   return (
     <>
@@ -26,6 +27,11 @@ export default function OutputViewer({ file, onClose }: { file: OutputFile; onCl
       <div className="viewer-top floating">
         <FileIcon name={file.file_name} />
         <h2>{file.name}</h2>
+        {canEdit && (
+          <button className="quiet" onClick={onEdit}>
+            Edit
+          </button>
+        )}
         <a className="button" href={file.url} download>
           Download
         </a>
@@ -33,15 +39,56 @@ export default function OutputViewer({ file, onClose }: { file: OutputFile; onCl
           Close
         </button>
       </div>
+      {canEdit && file.is_edited && <EditedNote onUndo={onUndo} />}
       {ending !== 'pdf' && (
         <p className="hint">This is a preview. Fonts, page breaks and footers can differ from the file you download.</p>
       )}
       <div className="preview" ref={frame}>
-        {ending === 'pdf' && width > 0 && <PdfPages url={file.url} width={width} />}
+        {ending === 'pdf' && width > 0 && (
+          <div style={{ zoom: width / settled }}>
+            <PdfPages url={file.url} width={settled} />
+          </div>
+        )}
         {ending === 'docx' && <Drawn url={file.url} draw={drawWord} width={width} />}
         {ending === 'pptx' && <Drawn url={file.url} draw={drawSlides} width={width} />}
       </div>
     </>
+  )
+}
+
+/** Going back deletes the user's work, so it takes a second click. */
+function EditedNote({ onUndo }: { onUndo: () => Promise<void> }) {
+  const [step, setStep] = useState<'closed' | 'asking' | 'busy'>('closed')
+  return (
+    <div className="edited-note">
+      <p>
+        <strong>Edited by you.</strong> The changes were not checked against the sources.
+      </p>
+      {step === 'closed' && (
+        <button className="quiet" onClick={() => setStep('asking')}>
+          Go back to the original
+        </button>
+      )}
+      {step === 'asking' && (
+        <>
+          <p>This deletes your version.</p>
+          <button
+            className="remove"
+            onClick={async () => {
+              setStep('busy')
+              await onUndo()
+              setStep('closed') // only seen if it did not work
+            }}
+          >
+            Delete my version
+          </button>
+          <button className="quiet" onClick={() => setStep('closed')}>
+            Keep it
+          </button>
+        </>
+      )}
+      {step === 'busy' && <Working>Please wait…</Working>}
+    </div>
   )
 }
 

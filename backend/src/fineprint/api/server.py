@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException, UploadFile
+from fastapi import FastAPI, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, field_validator
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -30,7 +30,9 @@ from fineprint.api.activity import Part, Step, describe
 from fineprint.api.store import WORKING, Agent, OutputFile, OutputKind, Record, Research, Store, Summary
 from fineprint.outputs.case import Case
 from fineprint.outputs.designs import DEFAULT_DESIGN, DESIGNS
+from fineprint.outputs.edited import CannotSave, can_edit, edited_path, save_edited
 from fineprint.outputs.files import make_files, save_files
+from fineprint.outputs.memo import to_pdf
 from fineprint.outputs.sample import PACKAGE, PreparedReplies
 from fineprint.tools.documents import KINDS, ignored_files, list_documents
 from fineprint.tools.reports import CannotAdd, download_report, find_reports, has_audited_report, likely_borrower
@@ -42,6 +44,7 @@ CAN_START = ("not_started", "waiting_for_accounts", "failed", "stopped")
 REVIEWED = ("waiting_for_review", "done")  # there is a result, so new files need a new check
 # What checking again replaces. It comes back if the new check fails.
 RESULT = (
+    "made",
     "status", "claims", "decisions", "findings", "passed", "not_checked", "measures", "ratios", "files", "paths",
     "log", "run_ids", "error", "new_files",
 )
@@ -440,7 +443,7 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
         else:
             made = save_files(review, record.outputs, record.design)
         store.change(
-            research_id, status="done", earlier=None, **_describe_files(research_id, made, record.design),
+            research_id, status="done", earlier=None, **_describe_files(record, made, record.design),
             findings=review.findings, **_describe_results(review),
         )
 
@@ -505,7 +508,7 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
         if any(file.kind == wanted.kind for file in record.files):
             raise HTTPException(409, "This file already exists.")
         made = make_again(record, [wanted.kind], record.design)
-        files = _describe_files(research_id, [*record.paths, *made], record.design)
+        files = _describe_files(record, [*(record.made or record.paths), *made], record.design)
         return show(store.change(research_id, outputs=[*record.outputs, wanted.kind], **files))
 
     @app.post("/api/researches/{research_id}/design")
@@ -519,7 +522,52 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
         if record.files and all(f"-{choice.design}-" in file.file_name for file in record.files):
             return show(record)  # not so for the plain report, or for files from before there were designs
         made = make_again(record, record.outputs, choice.design)
-        return show(store.change(research_id, design=choice.design, **_describe_files(research_id, made, choice.design)))
+        return show(store.change(research_id, design=choice.design, **_describe_files(record, made, choice.design)))
+
+    @app.put("/api/researches/{research_id}/files/{number}")
+    def save_edit(research_id: str, number: int, name: Annotated[str, Form()], file: UploadFile) -> OpenResearch:
+        """Keep what the user changed in the editor. The file that code made stays as it is.
+
+        name: of the file that was opened. A new design or a new review can have replaced it since then.
+        """
+        record, original = find_made(research_id, number, name)
+        if file.size and file.size > MAX_BYTES:
+            raise HTTPException(413, f"The file is too large. The limit is {MAX_BYTES // 1024 // 1024} MB.")
+        try:
+            edited = save_edited(original, file.file.read())
+        except CannotSave as error:
+            raise HTTPException(400, str(error)) from error
+        if original.with_suffix(".pdf") in (record.made or record.paths) and to_pdf(edited) is None:
+            edited.with_suffix(".pdf").unlink(missing_ok=True)  # an older copy would show old words
+        record = find(research_id)
+        edits = record.edits | {original.name: record.edits.get(original.name, 0) + 1}
+        return keep_edits(record, edits)
+
+    @app.delete("/api/researches/{research_id}/files/{number}/edit")
+    def undo_edit(research_id: str, number: int, name: str) -> OpenResearch:
+        """Go back to the file that code made. The edited one is deleted."""
+        record, original = find_made(research_id, number, name)
+        shown = keep_edits(record, {n: times for n, times in record.edits.items() if n != original.name})
+        for path in (edited_path(original), edited_path(original).with_suffix(".pdf")):
+            path.unlink(missing_ok=True)
+        return shown
+
+    def find_made(research_id: str, number: int, name: str) -> tuple[Record, Path]:
+        """The original of a file on the screen."""
+        record = find(research_id)
+        if record.status != "done":
+            raise HTTPException(409, "The review must be done first.")
+        if not 0 <= number < len(record.paths) or record.paths[number].name != name:
+            raise HTTPException(409, "This file was replaced after you opened it, so nothing was saved here. Download your version to keep it.")
+        shown = record.paths[number]
+        original = next((p for p in record.made or record.paths if shown in (p, edited_path(p))), None) if can_edit(shown) else None
+        if original is None or not original.is_file():
+            raise HTTPException(400, "Only the memo and the slides can be edited, not a PDF copy or the plain report.")
+        return record, original
+
+    def keep_edits(record: Record, edits: dict[str, int]) -> OpenResearch:
+        changed = record.model_copy(update={"edits": edits})
+        return show(store.change(record.id, edits=edits, **_describe_files(changed, record.made or record.paths, record.design)))
 
     def make_again(record: Record, kinds: Sequence[str], design: str) -> list[str]:
         """Make files of a finished review from its saved log."""
@@ -571,13 +619,27 @@ def _describe_results(review: CreditReview) -> dict[str, Any]:
     }
 
 
-def _describe_files(research_id: str, made: Sequence[str | Path], design: str = DEFAULT_DESIGN) -> dict[str, list]:
-    """The two lists that are saved for the files of a research."""
-    paths = [Path(path) for path in made]
-    return {"paths": paths, "files": [_describe_file(research_id, n, path, design) for n, path in enumerate(paths)]}
+def _describe_files(record: Record, made: Sequence[str | Path], design: str = DEFAULT_DESIGN) -> dict[str, list]:
+    """The lists that are saved for the files of a research. made: as code made them.
+
+    An edited file takes the place of its original, also when the user comes back to that design.
+    """
+    originals, paths, times = [Path(path) for path in made], [], []
+    for original in originals:
+        source = next((p for p in originals if can_edit(p) and p.with_suffix(original.suffix) == original), original)
+        edits = record.edits.get(source.name, 0)
+        path = edited_path(original) if edits else original
+        if edits and not path.is_file():
+            if original.suffix == ".pdf":
+                continue  # LibreOffice could not make a copy of the edited file
+            path, edits = original, 0
+        paths.append(path)
+        times.append(edits)
+    files = [_describe_file(record.id, n, path, design, edits) for n, (path, edits) in enumerate(zip(paths, times))]
+    return {"made": originals, "paths": paths, "files": files}
 
 
-def _describe_file(research_id: str, number: int, path: Path, design: str) -> OutputFile:
+def _describe_file(research_id: str, number: int, path: Path, design: str, edits: int = 0) -> OutputFile:
     kind: Literal["memo", "slides", "report"] = "report"
     name = "Plain report"
     if path.stem.endswith("-memo"):
@@ -586,6 +648,6 @@ def _describe_file(research_id: str, number: int, path: Path, design: str) -> Ou
         kind, name = "slides", "Slides"
     if path.suffix == ".pdf":
         name += " (PDF)"
-    # The design is only there to make the address new, so a browser never shows an older look it has kept.
-    url = f"/api/researches/{research_id}/files/{number}?design={design}"
-    return OutputFile(kind=kind, name=name, file_name=path.name, url=url)
+    # The design and the edits are only there to make the address new, so a browser never shows an older look it has kept.
+    url = f"/api/researches/{research_id}/files/{number}?design={design}&edit={edits}"
+    return OutputFile(kind=kind, name=name, is_edited=edits > 0, file_name=path.name, url=url)

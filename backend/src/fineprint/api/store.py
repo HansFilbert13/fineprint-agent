@@ -39,6 +39,7 @@ _PARTS = TypeAdapter(list[Part])
 class OutputFile(BaseModel):
     kind: Literal["memo", "slides", "report"]
     name: str
+    is_edited: bool = Field(default=False, description="The user changed it by hand")
     file_name: str
     url: str
 
@@ -97,6 +98,8 @@ class Record(Research):
     names_allowed: bool = Field(default=False, description="The user allowed the names just now, and was then asked for the report")
     earlier: dict[str, Any] | None = Field(default=None, description="The older result, until checking again has worked")
     paths: list[Path] = Field(default_factory=list, description="The memo and slides, in the order of files")
+    made: list[Path] = Field(default_factory=list, description="The same as code made them, before the user changed any")
+    edits: dict[str, int] = Field(default_factory=dict, description="How often each made file was edited, by its name")
 
 
 _COLUMNS = ("id", "name", "agent", "status", "created_at", "updated_at")

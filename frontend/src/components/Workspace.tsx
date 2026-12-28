@@ -1,11 +1,13 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { api, isGone, message } from '@/lib/api'
 import { smoothly } from '@/lib/motion'
+import { savedSizes, saveSizes, type Sizes, type View } from '@/lib/panels'
 import { Titles } from '@/lib/titles'
 import DiscussionPanel from './DiscussionPanel'
+import PanelDividers from './PanelDividers'
 import ResearchName from './ResearchName'
 import SourcePanel from './SourcePanel'
 import StudioPanel from './StudioPanel'
@@ -24,10 +26,13 @@ export default function Workspace({ id }: { id: string }) {
   const [output, setOutput] = useState<OutputFile | null>(null)
   const [isFinding, setIsFinding] = useState(false) // the search results fill a wide left panel
   const [asked, setAsked] = useState(0) // how often the middle panel led to Sources
+  const [allSizes, setAllSizes] = useState(savedSizes) // the widths that the user dragged
   const [error, setError] = useState('')
 
   const isWorking = research?.status === 'running' || research?.status === 'writing'
   const mustAsk = !research || isWorking
+  const view: View = isFinding && !isWorking ? 'searching' : output ? 'viewing' : citation ? 'reading' : 'overview'
+  const sizes = allSizes[view] ?? null
 
   useEffect(() => {
     api.getSettings().then(setSettings, (problem) => setError(message(problem)))
@@ -123,6 +128,25 @@ export default function Workspace({ id }: { id: string }) {
     })
   }
 
+  /** An edited file has a new name and address, so find the open one again. */
+  function latest(open: OutputFile | null): OutputFile | null {
+    const isPdf = (file: OutputFile) => file.file_name.endsWith('.pdf')
+    return (open && research?.files.find((file) => file.kind === open.kind && isPdf(file) === isPdf(open))) ?? null
+  }
+
+  const placeOf = (file: OutputFile) => research?.files.findIndex((other) => other.url === file.url) ?? -1
+
+  /** The editor shows its own problems, because it covers the page. */
+  async function saveEdit(file: OutputFile, content: Blob) {
+    setResearch(await api.saveEdit(id, placeOf(file), file.file_name, content))
+  }
+
+  function resize(changed: Sizes | null) {
+    const next = { ...allSizes, [view]: changed ?? undefined }
+    setAllSizes(next)
+    saveSizes(next)
+  }
+
   if (isMissing) {
     return (
       <div className="app">
@@ -159,7 +183,10 @@ export default function Workspace({ id }: { id: string }) {
         )}
 
         {research && (
-          <main className={`workspace ${citation ? 'reading' : ''} ${output ? 'viewing' : ''} ${isFinding && !isWorking ? 'searching' : ''}`}>
+          <main
+            className={`workspace ${view} ${sizes ? 'sized' : ''}`}
+            style={sizes ? ({ '--left': `${sizes.left}%`, '--right': `${sizes.right}%` } as CSSProperties) : undefined}
+          >
             <SourcePanel
               research={research}
               citation={citation}
@@ -185,11 +212,14 @@ export default function Workspace({ id }: { id: string }) {
             />
             <StudioPanel
               research={research}
-              output={output}
+              output={latest(output)}
               onView={openOutput}
               onMake={(kind) => attempt(() => api.makeFile(id, kind))}
               onDesign={(design) => attempt(() => api.chooseDesign(id, design))}
+              onSaveEdit={saveEdit}
+              onUndoEdit={(file) => attempt(() => api.undoEdit(id, placeOf(file), file.file_name))}
             />
+            <PanelDividers sizes={sizes} onSizes={resize} />
           </main>
         )}
       </div>
