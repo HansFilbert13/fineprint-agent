@@ -4,7 +4,6 @@ import type { Citation, Research, Severity } from '@/lib/types'
 import { count, handlingOf, readable } from '@/lib/words'
 import FindingCard from './FindingCard'
 import Passed from './Passed'
-import QuestionBox from './QuestionBox'
 import SeverityColumns, { LEVELS } from './SeverityColumns'
 
 type Props = {
@@ -35,45 +34,42 @@ export default function Results({ research, citation, onOpen }: Props) {
 
   return (
     <div className="results">
-      <div className="results-list">
-        <h2 aria-live="polite">{count(shown.length, level === 'all' ? 'finding' : `${level} severity finding`)}</h2>
-        <div className="filter" role="group" aria-label="Show findings by severity">
-          <button aria-pressed={level === 'all'} onClick={() => choose('all')}>
-            All
-          </button>
-          {LEVELS.map((name) => {
-            const total = research.findings.filter((finding) => finding.severity === name).length
-            return (
-              <button key={name} aria-pressed={level === name} disabled={total === 0} onClick={() => choose(name)}>
-                {readable(name)} {total}
-              </button>
-            )
-          })}
-        </div>
-
-        {research.names_hidden !== null && (
-          <p className="hint">
-            {research.names_hidden
-              ? 'Names were hidden from the model in this review.'
-              : 'Names were not hidden from the model in this review.'}
-          </p>
-        )}
-        {research.findings.length === 0 && (
-          <p>Nothing is in the report. That does not mean the borrower is fine: check what was removed on the left.</p>
-        )}
-        {level === 'all' ? (
-          <SeverityColumns items={cards} />
-        ) : (
-          <div className="one-level" key={level}>
-            {cards.map(({ id, card }) => (
-              <div key={id}>{card}</div>
-            ))}
-          </div>
-        )}
-
-        <Passed passed={research.passed} />
+      <h2 aria-live="polite">{count(shown.length, level === 'all' ? 'finding' : `${level} severity finding`)}</h2>
+      <div className="filter" role="group" aria-label="Show findings by severity">
+        <button aria-pressed={level === 'all'} onClick={() => choose('all')}>
+          All
+        </button>
+        {LEVELS.map((name) => {
+          const total = research.findings.filter((finding) => finding.severity === name).length
+          return (
+            <button key={name} aria-pressed={level === name} disabled={total === 0} onClick={() => choose(name)}>
+              {readable(name)} {total}
+            </button>
+          )
+        })}
       </div>
-      <QuestionBox researchId={research.id} citation={citation} onOpen={onOpen} />
+
+      {research.names_hidden !== null && (
+        <p className="hint">
+          {research.names_hidden
+            ? 'Names were hidden from the model in this review.'
+            : 'Names were not hidden from the model in this review.'}
+        </p>
+      )}
+      {research.findings.length === 0 && (
+        <p>Nothing is in the report. That does not mean the borrower is fine: check what was removed on the left.</p>
+      )}
+      {level === 'all' ? (
+        <SeverityColumns items={cards} />
+      ) : (
+        <div className="one-level" key={level}>
+          {cards.map(({ id, card }) => (
+            <div key={id}>{card}</div>
+          ))}
+        </div>
+      )}
+
+      <Passed passed={research.passed} />
     </div>
   )
 }

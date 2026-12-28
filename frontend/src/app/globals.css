@@ -831,6 +831,28 @@ select.field:hover {
   margin-left: auto;
 }
 
+/* The buttons follow while the memo or the slides scroll below them. */
+.viewer-top.floating {
+  position: sticky;
+  top: -20px;
+  z-index: 3;
+  gap: 8px;
+  margin: -20px -20px 0;
+  padding: 12px 20px;
+  background: var(--ground);
+  border-bottom: 1px solid var(--line);
+}
+
+.viewer-top.floating h2 {
+  min-width: 0;
+  margin-right: auto;
+}
+
+.viewer-top.floating :is(.button, .quiet) {
+  flex-shrink: 0;
+  margin-left: 0;
+}
+
 .quoted {
   margin: 12px 0;
   overflow-wrap: anywhere;
@@ -1395,18 +1417,74 @@ progress::-moz-progress-bar {
 
 /* Middle: results */
 
+/* The claims or the chat fill the panel, below the log. */
+.has-tabs {
+  display: flex;
+  flex-direction: column;
+}
+
+.has-tabs > * {
+  flex-shrink: 0;
+}
+
+.has-tabs > .log > summary {
+  width: fit-content;
+}
+
+.tabs {
+  position: absolute;
+  top: 14px;
+  right: 20px;
+  z-index: 2;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  background: var(--raised);
+  border-radius: 8px;
+}
+
+.tabs button {
+  padding: 5px 14px;
+  font-size: 14px;
+  color: var(--soft);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+}
+
+.tabs button:hover {
+  color: var(--ink);
+}
+
+.tabs button[aria-selected='true'] {
+  font-weight: 600;
+  color: var(--ink);
+  background: white;
+  box-shadow: 0 1px 3px rgb(22 20 15 / 14%);
+}
+
+.has-tabs > .tab-content {
+  flex: 1 0 0;
+  min-height: 0;
+}
+
+.tab-content[hidden] {
+  display: none;
+}
+
 .results {
   display: flex;
   flex-direction: column;
-  min-height: 100%;
+  height: 100%;
+  container-type: inline-size;
 }
 
-.results-list > .hint {
+.results > * {
+  flex-shrink: 0;
+}
+
+.results > .hint {
   margin-bottom: 12px;
-}
-
-.results-list {
-  flex: 1;
 }
 
 .filter {
@@ -1453,11 +1531,27 @@ progress::-moz-progress-bar {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 14px;
-  align-items: start;
   margin-top: 12px;
 }
 
 @container (min-width: 600px) {
+  /* In the results, the columns take the height that is left. */
+  .results > .columns-room {
+    display: grid;
+    flex: 1 0 320px;
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .results .columns {
+    grid-template-rows: minmax(0, 1fr);
+    margin-top: 0;
+  }
+
+  .results .column-cards {
+    max-height: none;
+  }
+
   .columns {
     grid-template-columns: minmax(0, var(--first, 1fr)) minmax(0, var(--second, 1fr)) minmax(0, var(--third, 1fr));
     transition: grid-template-columns 0.32s cubic-bezier(0.2, 0.7, 0.3, 1);
@@ -1485,14 +1579,35 @@ progress::-moz-progress-bar {
   }
 }
 
+.column {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: rgb(from var(--raised) r g b / 45%);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.column-cards {
+  flex: 1;
+  min-height: 0;
+  max-height: min(56vh, 520px);
+  padding: 0 8px 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+}
+
 .column > h3 {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
   margin: 0;
-  padding: 7px 12px;
+  padding: 8px 14px;
   background: var(--raised);
-  border-radius: 6px;
 }
 
 .column.high > h3 {
@@ -1623,17 +1738,49 @@ progress::-moz-progress-bar {
   cursor: pointer;
 }
 
-.ask {
-  position: sticky;
-  bottom: -20px;
-  margin: 0 -20px -20px;
-  padding: 14px 20px 20px;
-  background: var(--ground);
-  border-top: 1px solid var(--line);
+.chat {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
 }
 
-.ask label {
-  font-weight: 600;
+.messages {
+  flex: 1;
+  min-height: 0;
+  margin: 12px 0 0;
+  overflow-y: auto;
+}
+
+.chat-start {
+  max-width: 520px;
+  margin: 10vh auto 0;
+}
+
+.chat-start p {
+  margin-top: 8px;
+}
+
+.exchange {
+  max-width: 720px;
+  margin: 0 auto 24px;
+  overflow-wrap: anywhere;
+}
+
+.question {
+  width: fit-content;
+  max-width: 85%;
+  margin: 0 0 12px auto;
+  padding: 8px 14px;
+  background: var(--raised);
+  border-radius: 12px 12px 3px;
+}
+
+.ask {
+  flex-shrink: 0;
+  margin: 0 -20px -20px;
+  padding: 8px 20px 20px;
+  background: var(--ground);
+  border-top: 1px solid var(--line);
 }
 
 .ask-row {
@@ -1649,12 +1796,6 @@ progress::-moz-progress-bar {
   background: var(--ground);
   border: 1px solid var(--edge);
   border-radius: 6px;
-}
-
-.answer {
-  max-height: 30vh;
-  margin-bottom: 12px;
-  overflow-y: auto;
 }
 
 /* Right: studio */
@@ -1797,6 +1938,7 @@ progress::-moz-progress-bar {
 }
 
 .preview {
+  isolation: isolate; /* nothing in the file can cover the buttons above it */
   margin-top: 12px;
   overflow: hidden;
   border: 1px solid var(--line);
@@ -2249,9 +2391,17 @@ progress::-moz-progress-bar {
     overflow: visible;
   }
 
-  .ask,
   .write {
     bottom: 0;
+  }
+
+  .viewer-top.floating {
+    top: 0;
+  }
+
+  /* Without a panel of its own height, the chat needs one. */
+  .chat {
+    height: 70vh;
   }
 
   /* The whole page scrolls here, not the panel. */
