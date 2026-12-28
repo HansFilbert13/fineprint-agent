@@ -20,6 +20,7 @@ from fineprint.agent.ratios import Figures, figure_names, find_figures, find_uni
 from fineprint.agent.researcher import ToolCall, run_tool
 from fineprint.agent.state import Evidence, Source
 from fineprint.contract import Citation, Finding, Rule, Table, ToolResult
+from fineprint.outputs.additions import Addition
 from fineprint.tools.documents import get_table, list_documents, search_text
 from fineprint.tools.finance import compare_numbers, find_currency, find_scale, load_rules
 from fineprint.verify import normalize, quote_in_text
@@ -140,6 +141,7 @@ class Case(BaseModel):
     removed: list[str] = Field(default_factory=list, description="Results the reviewer rejected")
     measures: dict[str, str] = Field(default_factory=dict)
     review: HumanReview = Field(default_factory=HumanReview)
+    additions: list[Addition] = Field(default_factory=list, description="Points from the chat. Not in the log, the server adds them")
     _rules: dict[str, Rule] = PrivateAttr(default_factory=load_rules)  # read once, numbered() is asked for often
 
     @classmethod

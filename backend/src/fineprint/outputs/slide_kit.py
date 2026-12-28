@@ -9,8 +9,9 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from fineprint.outputs.additions import ABOUT, NOT_CHECKED, TITLE, Addition, points_for
 from fineprint.outputs.case import TYPE_WORDS, Case, check_name, clean, name_rules, shorten, split_result
-from fineprint.outputs.story import LIMITS, Story, capital, count, places, short_name
+from fineprint.outputs.story import LIMITS, Story, capital, count, place, places, short_name
 from fineprint.outputs.widths import count_lines, fit_size, text_width
 
 CHINESE_FONT = "Microsoft JhengHei"
@@ -56,6 +57,7 @@ class Deck:
         self.first_findings()
         self.all_figures()
         self.questions()
+        self.discussion()
         self.limits()
 
     def has_figures(self) -> bool:
@@ -145,6 +147,41 @@ class Deck:
         self.page("First questions for the borrower", note, "Questions", short="Ask the borrower")
         rows: list[list[Run]] = [[str(numbers[0]), shorten(titles[numbers[0]], 60), shorten(q, 170)] for numbers, q in chosen]
         self.table([0.07, 0.36, 0.57], ["No.", "About", "Question"], rows)
+
+    def discussion(self) -> None:
+        """What the user saved from the chat, on as many slides as it needs. Nothing at all if there is nothing."""
+        points = points_for("slides", self.case.additions)
+        if not points:
+            return
+        shares = [0.07, 0.58, 0.35]
+        rows = [self._point(p, shares) for p in points]
+        cut = [p for p, row in zip(points, rows) if row[1] != " ".join(clean(p.text).split())]
+        note = ABOUT
+        if cut:
+            note += " A long point is cut here." if any(p.where == "slides" for p in cut) else " The memo has the full text of a long point."
+        slides: list[list[list[Run]]] = [[]]
+        for row in rows:
+            if slides[-1] and sum(self._share(r, shares) for r in [*slides[-1], row]) > 1:
+                slides.append([])
+            slides[-1].append(row)
+        for number, chosen in enumerate(slides):
+            self.page(f"{TITLE}, continued" if number else TITLE, note, "Discussion")
+            self.table(shares, ["", "Point", "Source"], chosen)
+
+    def _share(self, row: list[Run], shares: list[float]) -> float:
+        """How much of a slide a point fills. Some fonts are taller than the table expects, and a full slide shows it."""
+        widths = [(self.right - self.left) * share for share in shares]
+        return 1.2 * self._row_height(row, widths) / (self.table_bottom - self.table_top - 0.36)
+
+    def _point(self, point: Addition, shares: list[float]) -> list[Run]:
+        """The row of one point. Only a point that is longer than a whole slide is cut."""
+        source: Run = "; ".join(dict.fromkeys(place(c, 44) for c in point.citations)) or (NOT_CHECKED, {"color": self.grey})
+        words, limit = " ".join(clean(point.text).split()), 2000
+        row: list[Run] = [(point.label, {"bold": True}), words, source]
+        while self._share(row, shares) > 1 and limit > 100:
+            row[1] = shorten(words, limit)
+            limit -= 100
+        return row
 
     def limits(self) -> None:
         case = self.case

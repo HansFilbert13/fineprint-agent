@@ -13,6 +13,7 @@ from os.path import commonprefix
 from typing import Any
 
 from fineprint.contract import Citation, Finding, Rule
+from fineprint.outputs.additions import ABOUT, NOT_CHECKED, TITLE, points_for
 from fineprint.outputs.case import (
     STATUS_WORDS,
     TIER_WORDS,
@@ -95,6 +96,7 @@ class Memo:
         self.findings()
         self.warning_signs()
         self.questions()
+        self.discussion()
         self.coverage()
         self.how_it_was_made()
         self.appendix()
@@ -612,6 +614,25 @@ class Memo:
             if len(numbers) > 1:  # "What caused this change" needs to say which one
                 shared = commonprefix([titles[n] for n in numbers]).rpartition(" ")[0]
                 self.small(cells[1], "About: " + "; ".join(titles[n].removeprefix(shared).strip() for n in numbers))
+
+    def discussion(self) -> None:
+        """What the user saved from the chat. Nothing at all if there is nothing."""
+        points = points_for("memo", self.case.additions)
+        if not points:
+            return
+        into, width = self.section(TITLE)
+        self.small(into, ABOUT, before=3, after=4, keep=True)
+        table = self.table(into, width, [1.4, 16.0], ["", "Point"])
+        for point in points:
+            long = len(point.text) + sum(len(c.quote) for c in point.citations) > 900  # longer than a page can hold
+            number, cell = self.row(table, *[{"bottom": table.line, "pad": table.pad}] * 2, split=long)
+            self.text(number, (point.label, {"bold": True}), **table.look)
+            self.text(cell, point.text, **table.look)
+            for cited in point.citations:
+                self.text(cell, f"“{cited.quote}”", **{**table.look, "color": self.grey, "before": 3, "keep": True})
+                self.source(cell, cited)
+            if not point.citations:
+                self.small(cell, NOT_CHECKED, before=2)
 
     def subheading(self, into, words: str) -> None:
         self.text(into, words, heading=2, keep=True, **{"before": 10, "after": 4, **self.subheading_style})
