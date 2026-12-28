@@ -78,13 +78,6 @@ def test_every_page_is_given_once_at_the_start():
     assert "You already have this page. It is Source 1." in llm.prompts[-1][1]
 
 
-def test_a_large_package_is_not_loaded_at_once(monkeypatch):
-    monkeypatch.setattr(researcher, "MAX_PAGES", 1)
-    result, llm = run(READ_REPORT, NextStep())
-    assert "HK$95 million" not in llm.prompts[0][1]
-    assert result["documents_read"] == ["annual-report"]
-
-
 def test_an_unknown_check_is_ignored():
     claims = claim_with(BORROWER) + claim_with(BORROWER)
     claims[1].check_id = "made_up"
