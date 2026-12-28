@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import 'react-pdf/dist/Page/TextLayer.css'
 import { api } from '@/lib/api'
+import { useTitle } from '@/lib/titles'
 import { findQuote, pageNumber, type Part } from '@/lib/highlight'
 import { Document, Page } from '@/lib/pdf'
 import type { Citation } from '@/lib/types'
@@ -37,6 +38,7 @@ export default function DocumentViewer({ researchId, citation, pages, onClose }:
     () => (isCitedPage ? findQuote(pieces, citation.quote) : new Map<number, Part>()),
     [pieces, citation.quote, isCitedPage],
   )
+  const title = useTitle(citation.source_id)
   const url = api.documentUrl(researchId, citation.source_id)
   const isPdf = citation.source_id.toLowerCase().endsWith('.pdf')
   const isWord = citation.source_id.toLowerCase().endsWith('.docx')
@@ -58,7 +60,10 @@ export default function DocumentViewer({ researchId, citation, pages, onClose }:
     <>
       <div className="viewer-top">
         {citation.kind === 'upload' && <FileIcon name={citation.source_id} />}
-        <h2>{citation.source_id}</h2>
+        <h2>
+          {title}
+          {title !== citation.source_id && <small>{citation.source_id}</small>}
+        </h2>
         <button className="quiet" onClick={onClose}>
           Close
         </button>

@@ -2501,3 +2501,57 @@ progress::-moz-progress-bar {
 .welcome .actions .main {
   margin: 0;
 }
+
+/* A source has one line. Its full name shows below it while it is pointed at. */
+.file,
+.file > span {
+  min-width: 0; /* or a long name pushes the button to remove it out of the panel */
+}
+
+.file-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-row {
+  position: relative;
+}
+
+.full-name {
+  position: absolute;
+  top: calc(100% - 4px);
+  right: 8px;
+  left: 40px;
+  z-index: 2;
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+  color: var(--ground);
+  pointer-events: none; /* so the file below can still be reached */
+  visibility: hidden;
+  background: var(--ink);
+  border-radius: 8px;
+  opacity: 0;
+}
+
+.full-name small {
+  display: block;
+  color: var(--line);
+}
+
+/* On a small screen the next panel is right below, so the name goes over it. */
+.panel:has(.file:is(:hover, :focus-visible)) {
+  z-index: 1;
+}
+
+.file:is(:hover, :focus-visible) ~ .full-name {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 0.12s 0.25s, visibility 0s 0.25s;
+}
+
+.viewer-top h2 small {
+  display: block;
+  font-family: var(--font), sans-serif;
+}

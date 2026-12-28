@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { api, isGone, message } from '@/lib/api'
 import { smoothly } from '@/lib/motion'
+import { Titles } from '@/lib/titles'
 import DiscussionPanel from './DiscussionPanel'
 import ResearchName from './ResearchName'
 import SourcePanel from './SourcePanel'
@@ -11,6 +12,8 @@ import StudioPanel from './StudioPanel'
 import TopBar from './TopBar'
 import Working from './Working'
 import type { Citation, Decisions, OutputFile, Research, Settings } from '@/lib/types'
+
+const NONE = {}
 
 /** The page of one research. Holds what the three panels share: the research and what is open. */
 export default function Workspace({ id }: { id: string }) {
@@ -135,59 +138,61 @@ export default function Workspace({ id }: { id: string }) {
   }
 
   return (
-    <div className="app">
-      <TopBar settings={settings}>
-        {research && (
-          <ResearchName name={research.name} onRename={(name) => attempt(() => api.renameResearch(id, name))} />
+    <Titles value={research?.titles ?? NONE}>
+      <div className="app">
+        <TopBar settings={settings}>
+          {research && (
+            <ResearchName name={research.name} onRename={(name) => attempt(() => api.renameResearch(id, name))} />
+          )}
+        </TopBar>
+
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
         )}
-      </TopBar>
 
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
+        {!research && !error && (
+          <main className="home">
+            <Working isLarge>Opening the research…</Working>
+          </main>
+        )}
 
-      {!research && !error && (
-        <main className="home">
-          <Working isLarge>Opening the research…</Working>
-        </main>
-      )}
-
-      {research && (
-        <main className={`workspace ${citation ? 'reading' : ''} ${output ? 'viewing' : ''} ${isFinding && !isWorking ? 'searching' : ''}`}>
-          <SourcePanel
-            research={research}
-            citation={citation}
-            settings={settings}
-            isFinding={isFinding}
-            asked={asked}
-            onUpload={(files) => attempt(() => api.uploadDocuments(id, files))}
-            onSearch={search}
-            onAddReports={addReports}
-            onFinding={widenSources}
-            onRemove={(docId) => attempt(() => api.removeDocument(id, docId))}
-            onExample={() => attempt(() => api.useExample(id))}
-            onOpen={openSource}
-          />
-          <DiscussionPanel
-            research={research}
-            settings={settings}
-            citation={citation}
-            onStart={(maySendNames, withoutReport = false) => attempt(() => api.start(id, maySendNames, withoutReport))}
-            onAddSources={leadToSources}
-            onDecide={(decisions: Decisions) => attempt(() => api.sendDecisions(id, decisions))}
-            onOpen={openSource}
-          />
-          <StudioPanel
-            research={research}
-            output={output}
-            onView={openOutput}
-            onMake={(kind) => attempt(() => api.makeFile(id, kind))}
-            onDesign={(design) => attempt(() => api.chooseDesign(id, design))}
-          />
-        </main>
-      )}
-    </div>
+        {research && (
+          <main className={`workspace ${citation ? 'reading' : ''} ${output ? 'viewing' : ''} ${isFinding && !isWorking ? 'searching' : ''}`}>
+            <SourcePanel
+              research={research}
+              citation={citation}
+              settings={settings}
+              isFinding={isFinding}
+              asked={asked}
+              onUpload={(files) => attempt(() => api.uploadDocuments(id, files))}
+              onSearch={search}
+              onAddReports={addReports}
+              onFinding={widenSources}
+              onRemove={(docId) => attempt(() => api.removeDocument(id, docId))}
+              onExample={() => attempt(() => api.useExample(id))}
+              onOpen={openSource}
+            />
+            <DiscussionPanel
+              research={research}
+              settings={settings}
+              citation={citation}
+              onStart={(maySendNames, withoutReport = false) => attempt(() => api.start(id, maySendNames, withoutReport))}
+              onAddSources={leadToSources}
+              onDecide={(decisions: Decisions) => attempt(() => api.sendDecisions(id, decisions))}
+              onOpen={openSource}
+            />
+            <StudioPanel
+              research={research}
+              output={output}
+              onView={openOutput}
+              onMake={(kind) => attempt(() => api.makeFile(id, kind))}
+              onDesign={(design) => attempt(() => api.chooseDesign(id, design))}
+            />
+          </main>
+        )}
+      </div>
+    </Titles>
   )
 }

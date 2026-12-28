@@ -1,5 +1,6 @@
 import dynamic from 'next/dynamic'
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
+import { Titles } from '@/lib/titles'
 import type { Citation, DocumentInfo, Research, Settings } from '@/lib/types'
 import { count } from '@/lib/words'
 import FileIcon from './FileIcon'
@@ -37,6 +38,7 @@ export default function SourcePanel(props: Props) {
   const [refused, setRefused] = useState('') // the file somebody tried to remove too late
   const [removing, setRemoving] = useState('')
   const [isAdding, setIsAdding] = useState(false)
+  const titles = useContext(Titles)
   const { documents, is_example: isExample } = research
   const isWorking = research.status === 'running' || research.status === 'writing'
   const isReviewed = research.status === 'waiting_for_review' || research.status === 'done'
@@ -111,7 +113,7 @@ export default function SourcePanel(props: Props) {
             <button className="file" onClick={() => onOpen(firstPage(doc))}>
               <FileIcon name={doc.name} />
               <span>
-                {doc.name}
+                <span className="file-name">{titles[doc.doc_id] ?? doc.name}</span>
                 {doc.pages ? <small>{about(doc, research)}</small> : <small className="unread">Could not be opened</small>}
               </span>
             </button>
@@ -119,7 +121,7 @@ export default function SourcePanel(props: Props) {
             {!isExample && (
               <button
                 className="remove-file"
-                aria-label={`Remove ${doc.name}`}
+                aria-label={`Remove ${titles[doc.doc_id] ?? doc.name}`}
                 aria-disabled={isUsed(doc.doc_id)}
                 disabled={removing !== ''}
                 onClick={() => remove(doc.doc_id)}
@@ -127,13 +129,18 @@ export default function SourcePanel(props: Props) {
                 <CrossIcon />
               </button>
             )}
+            {/* Shown while the file is pointed at, because the list cuts a long name off. */}
+            <p className="full-name" id={`name-${doc.doc_id}`} role="tooltip">
+              {titles[doc.doc_id] ?? doc.name}
+              {titles[doc.doc_id] && <small>{doc.name}</small>}
+            </p>
           </li>
         ))}
       </ul>
       <div className={refused && 'refused'}>
         <p role="status">
           {refused &&
-            `${refused} is used in this review, so it cannot be removed. You can add more files and check again.`}
+            `${titles[refused] ?? refused} is used in this review, so it cannot be removed. You can add more files and check again.`}
         </p>
         {refused && (
           <button aria-label="Close this message" onClick={() => setRefused('')}>

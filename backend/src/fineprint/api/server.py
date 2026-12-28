@@ -34,6 +34,7 @@ from fineprint.outputs.files import make_files, save_files
 from fineprint.outputs.sample import PACKAGE, PreparedReplies
 from fineprint.tools.documents import KINDS, ignored_files, list_documents
 from fineprint.tools.reports import CannotAdd, download_report, find_reports, has_audited_report, likely_borrower
+from fineprint.tools.titles import find_titles
 
 REQUEST = "Check this loan application before we lend."
 UNTITLED = "Untitled research"
@@ -177,7 +178,7 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
         texts.pop(record.id, None)
         take_turn()
         with files_of(folder):
-            documents, ignored = list_documents().data, ignored_files()
+            documents, ignored, titles = list_documents().data, ignored_files(), find_titles()
         record = find(record.id)
         names = {path.name for path in folder.iterdir()}
         changes: dict[str, Any] = {"web_files": {n: url for n, url in (record.web_files | (web or {})).items() if n in names}}
@@ -187,7 +188,7 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
         elif record.status == "waiting_for_accounts":
             changes["status"] = "not_started"  # the user looks at the new file and starts it again
         return store.change(
-            record.id, folder=folder, documents=documents, ignored=ignored, is_example=is_example, **changes
+            record.id, folder=folder, documents=documents, titles=titles, ignored=ignored, is_example=is_example, **changes
         )
 
     def find_document(record: Record, name: str) -> Path:
