@@ -20,8 +20,7 @@ if not folder.is_dir():
 config.UPLOAD_DIR = folder
 
 if config.LLM_PROVIDER != "ollama":
-    hidden = "with codes instead of the names that code can find" if config.HIDE_NAMES else "WITH every name in them"
-    print(f"The text of these files will be sent to {config.LLM_PROVIDER}, {hidden}.")
+    print(f"The text of these files will be sent to {config.LLM_PROVIDER}, with every name in them.")
     print("Only go on if you are allowed to send them.")
     if input("Type yes to go on: ").strip().lower() != "yes":
         raise SystemExit("Stopped. Nothing was sent.")

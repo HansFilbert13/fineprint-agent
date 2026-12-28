@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from fineprint import config
 from fineprint.agent.followup import Answered
 from fineprint.agent.run import CreditReview
-from fineprint.api import store
+from fineprint.api import server, store
 from fineprint.api.server import create_app
 from fineprint.outputs import files, sample
 from fineprint.tools.reports import CannotAdd, FoundReport
@@ -75,7 +75,7 @@ def upload(client, research, name="loan.pdf", content=PDF):
 def test_the_whole_flow_in_practice_mode():
     client = TestClient(create_app(practice=True))
     settings = client.get("/api/settings").json()
-    assert settings["practice"] and settings["sends_to"] is None and not settings["hides_names"]
+    assert settings["practice"] and settings["sends_to"] is None
     research = example(client)
     url = f"/api/researches/{research}"
     assert [d["pages"] for d in client.get(url).json()["documents"]] == [1, 6, 1]
@@ -556,93 +556,39 @@ def test_a_refused_download_says_what_to_do(monkeypatch):
     assert client.get(f"/api/researches/{research}").json()["status"] == "waiting_for_accounts"
 
 
-def test_a_quick_lookup_waits_for_another_one(monkeypatch):
+def test_adding_files_waits_for_another_research(monkeypatch):
     client = TestClient(create_app(make_review=no_model))
-    research = create(client)
-    upload(client, research, "notes.txt", b"Ms. Ho Wing Shan")
+    researches = [create(client), create(client)]
+    count = server.list_documents
 
-    def slow(tools):
+    def slow():
         time.sleep(0.3)
-        return ["Ms. Ho Wing Shan"]
+        return count()
 
-    monkeypatch.setattr("fineprint.api.server.read_everything", slow)
+    monkeypatch.setattr(server, "list_documents", slow)
     answers = []
-    ask = lambda: answers.append(client.get(f"/api/researches/{research}/privacy").status_code)  # noqa: E731
-    both = [threading.Thread(target=ask) for _ in range(2)]
+    add = lambda r: answers.append(upload(client, r, "notes.txt", b"Notes").status_code)  # noqa: E731
+    both = [threading.Thread(target=add, args=(r,)) for r in researches]
     [thread.start() for thread in both]
     [thread.join() for thread in both]
     assert answers == [200, 200]
 
 
-def test_the_user_sees_what_is_hidden_and_can_add_to_it():
-    client = TestClient(create_app(make_review=fake_review))
-    research = create(client)
-    url = f"/api/researches/{research}/privacy"
-    assert client.get(url).json() == {"found": [], "also_hide": [], "hide_names": True}
-    upload(client, research, "notes.txt", b"Ms. Ho Wing Shan runs bamboo garden.")
-    assert [w["text"] for w in client.get(url).json()["found"]] == ["Ho Wing Shan"]
-    more = client.put(url, json={"also_hide": [" bamboo  garden", "bamboo garden"]}).json()
-    assert more["also_hide"] == ["bamboo garden"]
-    assert {w["text"] for w in more["found"]} == {"Ho Wing Shan", "bamboo garden"}
-    assert client.put(url, json={"also_hide": ["x"]}).status_code == 422
-    # A file with the same name can have other words in it.
-    client.delete(f"/api/researches/{research}/documents/notes.txt")
-    upload(client, research, "notes.txt", b"Mr. Yau Sze Yeung runs it.")
-    assert "Yau Sze Yeung" in [w["text"] for w in client.get(url).json()["found"]]
-
-    start(client, research, may_send_names=True)
-    wait_for(client, research, "waiting_for_review", "failed")
-    assert client.put(url, json={"also_hide": []}).status_code == 409
-
-
-def test_the_user_can_turn_the_privacy_filter_off(monkeypatch):
-    """The choice is saved, reaches the review, and cannot change once something was sent."""
-    used = []
-
-    class Spy(CreditReview):
-        def __init__(self, *, observe=False, also_hide=(), hide_names=None, **saved):
-            used.append(hide_names)
-            super().__init__(make_llm(), FAKE_TOOLS, **saved)
-
-    monkeypatch.setattr("fineprint.api.server.CreditReview", Spy)
-    monkeypatch.setattr(config, "HIDE_NAMES", True)
-    client = TestClient(create_app())
-    on, off = example(client), example(client)
-    url = f"/api/researches/{off}/privacy"
-    assert client.get(url).json()["hide_names"] is True  # unless the user says otherwise
-    assert client.put(url, json={"hide_names": False, "also_hide": ["bamboo garden"]}).json()["hide_names"] is False
-    client = TestClient(create_app())  # after a restart
-    assert client.get(url).json()["hide_names"] is False and client.get(url).json()["also_hide"] == ["bamboo garden"]
-
-    for research in (on, off):
-        start(client, research)
-        wait_for(client, research, "waiting_for_review", "failed")
-    assert used == [True, False]
-    assert [client.get(f"/api/researches/{r}").json()["names_hidden"] for r in (on, off)] == [True, False]
-    assert client.put(url, json={"hide_names": True, "also_hide": []}).status_code == 409
-
-
 # The review -------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("server_hides, user_hides, may_start", [(True, True, True), (True, False, False), (False, True, False)])
-def test_names_are_only_sent_if_the_user_allows_it(monkeypatch, server_hides, user_hides, may_start):
-    monkeypatch.setattr(config, "HIDE_NAMES", server_hides)
+def test_names_are_only_sent_if_the_user_allows_it():
     client = TestClient(create_app(make_review=no_model))
     research = create(client)
     upload(client, research)
-    client.put(f"/api/researches/{research}/privacy", json={"hide_names": user_hides, "also_hide": []})
     first = start(client, research)
-    assert first.status_code == (200 if may_start else 400)
-    if not may_start:
-        assert "allowed to send them" in first.json()["detail"]
-        assert client.get(f"/api/researches/{research}").json()["status"] == "not_started"
-        assert start(client, research, may_send_names=True).status_code == 200
+    assert first.status_code == 400 and "allowed to send them" in first.json()["detail"]
+    assert client.get(f"/api/researches/{research}").json()["status"] == "not_started"
+    assert start(client, research, may_send_names=True).status_code == 200
     wait_for(client, research, "failed")  # or it would still be working during the next test
 
 
 def test_a_model_on_this_computer_needs_no_permission(monkeypatch):
-    monkeypatch.setattr(config, "HIDE_NAMES", False)
     monkeypatch.setattr(config, "LLM_PROVIDER", "ollama")
     client = TestClient(create_app(make_review=no_model))
     research = create(client)

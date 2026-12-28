@@ -920,97 +920,6 @@ select.field:hover {
   accent-color: var(--accent);
 }
 
-.privacy {
-  margin-top: 20px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-}
-
-.privacy summary {
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.privacy details {
-  margin-top: 10px;
-}
-
-.privacy .hint {
-  margin-top: 6px;
-}
-
-.switch {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  justify-content: space-between;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.switch input {
-  flex-shrink: 0;
-  width: 38px;
-  height: 22px;
-  margin: 0;
-  padding: 2px;
-  appearance: none;
-  cursor: inherit;
-  background: var(--edge);
-  border-radius: 11px;
-}
-
-.switch input::before {
-  display: block;
-  width: 18px;
-  height: 18px;
-  content: '';
-  background: white;
-  border-radius: 50%;
-  transition: transform 0.15s;
-}
-
-.switch input:checked {
-  background: var(--accent);
-}
-
-.switch input:checked::before {
-  transform: translateX(16px);
-}
-
-.switch:has(input:disabled) {
-  cursor: default;
-}
-
-.privacy h3 {
-  margin: 14px 0 6px;
-  font-size: 14px;
-}
-
-.privacy .tag {
-  overflow-wrap: anywhere;
-}
-
-.privacy .tag.mine {
-  background: var(--accent-soft);
-}
-
-.privacy .tag button {
-  padding: 0 0 0 6px;
-  background: none;
-  border: 0;
-}
-
-.privacy form button {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-
-.privacy form {
-  margin-top: 16px;
-}
-
 .latest {
   margin-top: 20px;
   font-size: 17px;
@@ -2182,7 +2091,7 @@ progress::-moz-progress-bar {
 }
 
 /* Browsers without this open it at once. */
-:is(.finding, .passed, .privacy details, .log, .log details)::details-content {
+:is(.finding, .passed, .log, .log details)::details-content {
   height: 0;
   overflow: clip;
   overflow-clip-margin: 6px;
@@ -2190,7 +2099,7 @@ progress::-moz-progress-bar {
   transition: height 0.26s ease, opacity 0.26s ease, content-visibility 0.26s allow-discrete;
 }
 
-:is(.finding, .passed, .privacy details, .log, .log details)[open]::details-content {
+:is(.finding, .passed, .log, .log details)[open]::details-content {
   height: auto;
   opacity: 1;
 }

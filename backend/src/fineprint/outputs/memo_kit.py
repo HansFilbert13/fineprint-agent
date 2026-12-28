@@ -674,15 +674,6 @@ class Memo:
             "Code checked that each quote is on the page it cites, did all the calculations and built this file. "
             "The memo does not recommend whether to lend.", **body,
         )
-        if case.names_hidden:
-            words = (
-                "Names and personal details were replaced by codes before the text went to the AI model. Figures were not "
-                "hidden. Code cannot find every name, so some may have been sent."
-            )
-            self.text(into, words, **body)
-        elif case.names_hidden is False:
-            words = "Names and personal details were not hidden from the AI model. The user turned the privacy filter off."
-            self.text(into, words, **body)
         self.text(into, "“Backed by independent sources” means that the sources agree. It does not prove that they are right.", **body)
         if any("(scan)" in c.locator for f in case.findings for c in f.citations):
             self.text(into, "A page marked (scan) was read from a picture by a program. Check its figures against the original.", **body)
