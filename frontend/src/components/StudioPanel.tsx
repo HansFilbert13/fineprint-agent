@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import type { OutputFile, OutputKind, Research } from '@/lib/types'
 import DesignPicker from './DesignPicker'
+import OutputEditor from './OutputEditor'
 import OutputViewer from './OutputViewer'
 import RatioList from './RatioList'
 import Working from './Working'
@@ -17,12 +18,14 @@ type Props = {
   onView: (output: OutputFile | null) => void
   onMake: (kind: OutputKind) => Promise<void>
   onDesign: (design: string) => Promise<void>
+  onSaveEdit: (file: OutputFile, content: Blob) => Promise<void> // throws if it is not saved
+  onUndoEdit: (file: OutputFile) => Promise<void>
 }
 
 const MAKE: Record<OutputKind, string> = { memo: 'Make the memo', slides: 'Make the slides' }
 
 /** The right panel: the ratios, then the files to view or take away, then how they look. */
-export default function StudioPanel({ research, output, onView, onMake, onDesign }: Props) {
+export default function StudioPanel({ research, output, onView, onMake, onDesign, onSaveEdit, onUndoEdit }: Props) {
   const [making, setMaking] = useState<OutputKind | null>(null)
   const { files, outputs } = research
   // Not for the plain report, or for files from before there were designs.
@@ -32,6 +35,7 @@ export default function StudioPanel({ research, output, onView, onMake, onDesign
   const panel = useRef<HTMLElement>(null)
   const outputsRef = useRef<HTMLDivElement>(null)
   const [isDown, setIsDown] = useState(false)
+  const [isEditing, setIsEditing] = useState(false)
   const missing = (['memo', 'slides'] as const).filter((kind) => !files.some((file) => file.kind === kind))
   const wanted = outputs.length === 2 ? 'memo and slides appear' : `${outputs[0]} ${outputs[0] === 'memo' ? 'appears' : 'appear'}`
 
@@ -57,7 +61,16 @@ export default function StudioPanel({ research, output, onView, onMake, onDesign
   if (output) {
     return (
       <section className="panel" aria-label={output.name}>
-        <OutputViewer key={output.url} file={output} onClose={() => onView(null)} />
+        <OutputViewer
+          key={output.url}
+          file={output}
+          onClose={() => onView(null)}
+          onEdit={() => setIsEditing(true)}
+          onUndo={() => onUndoEdit(output)}
+        />
+        {isEditing && (
+          <OutputEditor file={output} onSave={(content) => onSaveEdit(output, content)} onClose={() => setIsEditing(false)} />
+        )}
       </section>
     )
   }
@@ -72,7 +85,9 @@ export default function StudioPanel({ research, output, onView, onMake, onDesign
         {files.length === 0 && <p className="hint">The {wanted} here when the review is done.</p>}
         {files.map((file) => (
           <div className="output" key={file.url}>
-            <h4>{file.name}</h4>
+            <h4>
+              {file.name} {file.is_edited && <span className="tag">Edited by you</span>}
+            </h4>
             <p>{ABOUT[file.kind]}</p>
             <div className="actions">
               <button className="quiet" aria-label={`View ${file.name}`} onClick={() => onView(file)}>
@@ -94,7 +109,17 @@ export default function StudioPanel({ research, output, onView, onMake, onDesign
               </button>
             ),
           )}
-        {files.length > 0 && <DesignPicker chosen={hasDesign ? research.design : ''} onChoose={onDesign} />}
+        {files.length > 0 && (
+          <DesignPicker
+            chosen={hasDesign ? research.design : ''}
+            onChoose={onDesign}
+            note={
+              files.some((file) => file.is_edited)
+                ? 'Your edits belong to this design. Another design shows the original words, and your edits are here again when you come back.'
+                : undefined
+            }
+          />
+        )}
       </div>
 
       {canScroll && (

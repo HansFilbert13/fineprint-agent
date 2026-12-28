@@ -123,6 +123,19 @@ export default function Workspace({ id }: { id: string }) {
     })
   }
 
+  /** An edited file has a new name and address, so find the open one again. */
+  function latest(open: OutputFile | null): OutputFile | null {
+    const isPdf = (file: OutputFile) => file.file_name.endsWith('.pdf')
+    return (open && research?.files.find((file) => file.kind === open.kind && isPdf(file) === isPdf(open))) ?? null
+  }
+
+  const placeOf = (file: OutputFile) => research?.files.findIndex((other) => other.url === file.url) ?? -1
+
+  /** The editor shows its own problems, because it covers the page. */
+  async function saveEdit(file: OutputFile, content: Blob) {
+    setResearch(await api.saveEdit(id, placeOf(file), file.file_name, content))
+  }
+
   if (isMissing) {
     return (
       <div className="app">
@@ -185,10 +198,12 @@ export default function Workspace({ id }: { id: string }) {
             />
             <StudioPanel
               research={research}
-              output={output}
+              output={latest(output)}
               onView={openOutput}
               onMake={(kind) => attempt(() => api.makeFile(id, kind))}
               onDesign={(design) => attempt(() => api.chooseDesign(id, design))}
+              onSaveEdit={saveEdit}
+              onUndoEdit={(file) => attempt(() => api.undoEdit(id, placeOf(file), file.file_name))}
             />
           </main>
         )}

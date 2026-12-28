@@ -19,6 +19,8 @@ export type Api = {
   saveDecisions(id: string, decisions: Decisions): Promise<void> // the answers so far
   sendDecisions(id: string, decisions: Decisions): Promise<Research> // all of them, to write the report
   makeFile(id: string, kind: OutputKind): Promise<Research>
+  saveEdit(id: string, number: number, fileName: string, content: Blob): Promise<Research> // number: its place in files
+  undoEdit(id: string, number: number, fileName: string): Promise<Research> // back to the file that code made
   chooseDesign(id: string, design: string): Promise<Research> // makes the files again, which takes some seconds
   ask(id: string, question: string): Promise<Answer>
   documentUrl(id: string, docId: string): string
@@ -83,6 +85,17 @@ const liveApi: Api = {
   saveDecisions: (id, decisions) => send('PUT', `/researches/${id}/decisions`, { decisions }),
   sendDecisions: (id, decisions) => send('POST', `/researches/${id}/decisions`, { decisions }),
   makeFile: (id, kind) => send('POST', `/researches/${id}/files`, { kind }),
+
+  async saveEdit(id, number, fileName, content) {
+    const form = new FormData()
+    form.append('name', fileName)
+    form.append('file', content, fileName)
+    return request(`/researches/${id}/files/${number}`, { method: 'PUT', body: form })
+  },
+
+  undoEdit: (id, number, fileName) =>
+    request(`/researches/${id}/files/${number}/edit?name=${encodeURIComponent(fileName)}`, { method: 'DELETE' }),
+
   chooseDesign: (id, design) => send('POST', `/researches/${id}/design`, { design }),
   ask: (id, question) => send('POST', `/researches/${id}/questions`, { question }),
   documentUrl: (id, docId) => `/api/researches/${id}/documents/${encodeURIComponent(docId)}`,

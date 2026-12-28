@@ -26,6 +26,9 @@ export default function CheckAgain({ research, settings, onStart }: Props) {
       <p className="hint">
         Checking again reads every file from the start and replaces {status === 'done' ? 'this report' : 'your answers so far'}.
       </p>
+      {research.files.some((file) => file.is_edited) && (
+        <p className="hint">Your edits to the memo or slides are not carried over. Download them first if you need them.</p>
+      )}
       <StartBox research={research} settings={settings} onStart={onStart}>
         Check again with the new files
       </StartBox>

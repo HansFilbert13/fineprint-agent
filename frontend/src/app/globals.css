@@ -2555,3 +2555,63 @@ progress::-moz-progress-bar {
   display: block;
   font-family: var(--font), sans-serif;
 }
+
+/* The memo or the slides, to change by hand. Over the whole window. */
+.editor-window {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  background: var(--page);
+}
+
+.editor-top,
+.editor-note {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  padding: 10px 20px;
+  background: var(--ground);
+  border-bottom: 1px solid var(--line);
+}
+
+.editor-top .hint {
+  margin-right: auto;
+}
+
+.editor-note {
+  background: var(--warn-soft);
+}
+
+.editor-note p {
+  margin-right: auto;
+}
+
+.editor-room {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.editor-room > .working {
+  padding: 40px;
+}
+
+.edited-note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 12px 0;
+  padding: 10px 12px;
+  font-size: 14px;
+  background: var(--accent-soft);
+  border-radius: 6px;
+}
+
+.edited-note > p:first-child {
+  margin-right: auto;
+}
