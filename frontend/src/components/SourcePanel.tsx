@@ -86,7 +86,7 @@ export default function SourcePanel(props: Props) {
 
       {canAdd && (
         <>
-          {!isFinding && !isAdding && (
+          {!isAdding && (
             <div className="upload">
               <UploadButton onFiles={(files) => add(() => onUpload(files))}>Upload sources</UploadButton>
             </div>
