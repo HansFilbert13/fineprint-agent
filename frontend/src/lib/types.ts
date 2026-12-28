@@ -78,7 +78,6 @@ export type Settings = {
   model: string
   sends_to: string | null // who gets the text of the files, null if it stays on this computer
   practice: boolean // prepared answers, no model
-  hides_names: boolean // names are replaced by codes before anything is sent
   uses_web: boolean // a web search sends the name of the borrower to the search service
 }
 
@@ -102,13 +101,6 @@ export type Step = {
 export type StepPart = {
   title: string
   text: string
-}
-
-/** What is hidden from the model. */
-export type Privacy = {
-  found: { kind: string; text: string }[] // by code, and by the user
-  also_hide: string[] // only the user's words
-  hide_names: boolean // false: the user turned it off
 }
 
 /** One card on the home page. */
@@ -141,8 +133,6 @@ export type Research = {
   outputs: OutputKind[] // the files the user wants
   design: string // how they look, see designs.ts
   is_example: boolean
-  hide_names: boolean // the choice for the next review
-  names_hidden: boolean | null // what the review did. null: not started, or nothing was sent
   documents: DocumentInfo[]
   ignored: Record<string, string> // files that will not be read, and why
   activity: Step[] // what the agent has done so far, newest last

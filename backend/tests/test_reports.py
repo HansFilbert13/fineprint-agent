@@ -4,7 +4,7 @@ import pytest
 
 from fineprint import config
 from fineprint.tools import reports, web
-from fineprint.tools.reports import CannotAdd, download_report, find_reports, has_audited_report
+from fineprint.tools.reports import CannotAdd, download_report, find_reports, has_audited_report, likely_borrower
 
 OPINION = "INDEPENDENT AUDITOR'S REPORT\nIn our opinion, the statements give a true and fair view."
 BALANCE = "Consolidated statement of financial position\n" + "\n".join(f"Item {n} 1{n},500 2{n},300" for n in range(6))
@@ -112,6 +112,18 @@ def test_reports_are_taken_from_the_page_of_the_company_only(monkeypatch):
         ("Demo", "demofreight.com", False),
         ("Demo", "lists.com", False),
     ]
+
+
+@pytest.mark.parametrize("pages, name", [
+    (["notes.pdf", "Loan application\nBorrower: Demo Trading Co. Limited"], "Demo Trading Co. Limited"),
+    (["Other Longer Name Holdings Limited", "DEMO HOLDINGS LIMITED\nANNUAL REPORT", "Demo Holdings Limited"], "DEMO HOLDINGS LIMITED"),
+    (["The Stock Exchange of Hong Kong Limited and Demo Bank Limited", "To the members of Demo Limited"], "Demo Limited"),
+    (["Auditor: Woods (Hong Kong) CPA Limited"], ""),
+    (["示範控股有限公司 年報"], "示範控股有限公司"),
+    ([], ""),
+])
+def test_the_company_named_most_is_suggested_for_the_search(pages, name):
+    assert likely_borrower(pages) == name
 
 
 @pytest.mark.parametrize("answer, words", [

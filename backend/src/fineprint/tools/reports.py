@@ -11,6 +11,7 @@ import ipaddress
 import logging
 import re
 import socket
+from collections import Counter
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -37,6 +38,16 @@ HEADERS = {"User-Agent": "FinePrint/0.1"}
 BY_HAND = "Open the link, save the PDF and upload it here."
 _ANNUAL = re.compile(r"annual.{0,3}report|年報|年报", re.IGNORECASE)
 _CODE = re.compile(r"^[0-9a-f]{16,}_")  # some site builders put it before the name of a file
+_WORD = r"(?:[A-Z][\w&'’-]*\.?|\d+[A-Z]\w*|&|\([A-Z][\w .-]*\))"
+_COMPANY = re.compile(
+    rf"{_WORD}(?: (?:{_WORD}|of|and)){{0,8}}? (?:Limited|LIMITED|Ltd|LTD|Corporation|CORPORATION|Inc|INC|PLC)\b\.?"
+    r"|[\u3400-\u9fff（）()]{2,24}?有限公司"
+)
+_BEFORE = re.compile(r"^(?:(?:To the \w+ of|(?:Executive |Independent )*Directors?|The|And|As|By|For|From|In|Of|To|With|Between) )+|^.*[與与和及由向在為为是於于的對对]")
+_OTHERS = re.compile(
+    r"\bbank\b|stock exchange|exchanges and clearing|institute of|\bcpa\b|certified public|銀行|银行|交易所|結算|會計師|会计师",
+    re.IGNORECASE,
+)  # never the borrower
 _YEAR = re.compile(r"(?<!\d)20[1-4]\d(?!\d)")
 
 log = logging.getLogger(__name__)
@@ -60,6 +71,14 @@ def has_audited_report(pages: list[str]) -> bool:
         any(name in " ".join(text.lower().split()) for name in STATEMENTS) and len(re.findall(r"\d[\d,]{2,}", text)) >= HAS_FIGURES
         for text in pages
     )
+
+
+def likely_borrower(pages: list[str]) -> str:
+    """The company that the files name most often. The user can correct it before the search."""
+    names = [_BEFORE.sub("", " ".join(name.split())) for text in pages for name in _COMPANY.findall(text)]
+    names = [name for name in names if not _OTHERS.search(name)]
+    count = Counter(name.lower() for name in names)
+    return max(names, key=lambda name: count[name.lower()], default="")
 
 
 # Search ---------------------------------------------------------------------------

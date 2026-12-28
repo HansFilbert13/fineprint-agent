@@ -12,9 +12,7 @@ type Props = {
   settings: Settings | null
   citation: Citation | null
   onStart: (maySendNames: boolean, withoutReport?: boolean) => Promise<void>
-  onUpload: (files: File[]) => Promise<void>
-  onSearch: (company: string) => Promise<void>
-  onAddReport: (url: string) => Promise<void>
+  onAddSources: () => void // leads to the panel on the left
   onDecide: (decisions: Decisions) => Promise<void>
   onOpen: (citation: Citation) => void
 }
@@ -40,22 +38,13 @@ export default function DiscussionPanel(props: Props) {
   )
 }
 
-function Content({ research, settings, citation, onStart, onDecide, onOpen, onUpload, onSearch, onAddReport }: Props) {
+function Content({ research, settings, citation, onStart, onDecide, onOpen, onAddSources }: Props) {
   switch (research.status) {
     case 'running':
     case 'writing':
       return <Progress latest={research.activity.at(-1)} isWriting={research.status === 'writing'} />
     case 'waiting_for_accounts':
-      return (
-        <ReportNeeded
-          research={research}
-          settings={settings}
-          onUpload={onUpload}
-          onSearch={onSearch}
-          onAdd={onAddReport}
-          onSkip={() => onStart(false, true)}
-        />
-      )
+      return <ReportNeeded settings={settings} onAddSources={onAddSources} onSkip={() => onStart(false, true)} />
     case 'waiting_for_review':
       return <ClaimReview research={research} citation={citation} onDecide={onDecide} onOpen={onOpen} />
     case 'done':

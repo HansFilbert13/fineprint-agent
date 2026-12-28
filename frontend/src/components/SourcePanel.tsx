@@ -1,12 +1,11 @@
 import dynamic from 'next/dynamic'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Citation, DocumentInfo, Research, Settings } from '@/lib/types'
 import { count } from '@/lib/words'
 import FileIcon from './FileIcon'
 import Notes from './Notes'
 import ReportFinder from './ReportFinder'
 import UploadButton from './UploadButton'
-import Window from './Window'
 import Working from './Working'
 
 // The PDF reader is large, so it is loaded only when a file is opened. It needs
@@ -20,20 +19,24 @@ type Props = {
   research: Research
   settings: Settings | null
   citation: Citation | null
+  isFinding: boolean // the search results fill the panel
+  asked: number // goes up when the middle panel leads here
   onUpload: (files: File[]) => Promise<void>
-  onSearch: (company: string) => Promise<void>
-  onAddReport: (url: string) => Promise<void>
+  onSearch: (company: string) => Promise<boolean>
+  onAddReports: (urls: string[]) => Promise<Record<string, string>>
+  onFinding: (isFinding: boolean) => void
   onRemove: (docId: string) => Promise<void>
   onExample: () => Promise<void>
   onOpen: (citation: Citation | null) => void
 }
 
 export default function SourcePanel(props: Props) {
-  const { research, settings, citation, onUpload, onSearch, onAddReport, onRemove, onExample, onOpen } = props
+  const { research, settings, citation, isFinding, asked } = props
+  const { onUpload, onSearch, onAddReports, onFinding, onRemove, onExample, onOpen } = props
+  const panel = useRef<HTMLElement>(null)
   const [refused, setRefused] = useState('') // the file somebody tried to remove too late
   const [removing, setRemoving] = useState('')
   const [isAdding, setIsAdding] = useState(false)
-  const [isFinding, setIsFinding] = useState(false) // the window to search the web
   const { documents, is_example: isExample } = research
   const isWorking = research.status === 'running' || research.status === 'writing'
   const isReviewed = research.status === 'waiting_for_review' || research.status === 'done'
@@ -41,6 +44,13 @@ export default function SourcePanel(props: Props) {
   // The findings quote these files, so they must stay.
   const isUsed = (docId: string) => isWorking || (isReviewed && !research.new_files.includes(docId))
   const webPages = citedPages(research)
+
+  // The search if there is one, or else the button to upload. Its outline shows where to go.
+  useEffect(() => {
+    if (!asked) return
+    const find = (place: string) => panel.current?.querySelector<HTMLInputElement>(place)
+    ;(find('.search input') ?? find('.upload input'))?.focus()
+  }, [asked])
 
   async function remove(docId: string) {
     if (isUsed(docId)) return setRefused(docId)
@@ -71,8 +81,28 @@ export default function SourcePanel(props: Props) {
   }
 
   return (
-    <section className="panel" aria-labelledby="sources">
+    <section className="panel" aria-labelledby="sources" ref={panel}>
       <h2 id="sources">Sources</h2>
+
+      {canAdd && (
+        <>
+          {!isFinding && !isAdding && (
+            <div className="upload">
+              <UploadButton onFiles={(files) => add(() => onUpload(files))}>Upload sources</UploadButton>
+            </div>
+          )}
+          {isAdding && <Working>Adding and reading the files…</Working>}
+          {settings?.uses_web && (
+            <ReportFinder
+              research={research}
+              isWide={isFinding}
+              onWide={onFinding}
+              onSearch={onSearch}
+              onAdd={onAddReports}
+            />
+          )}
+        </>
+      )}
 
       {documents.length === 0 && <p className="hint">Add the loan application and the audited annual report.</p>}
       <ul className="files">
@@ -112,35 +142,12 @@ export default function SourcePanel(props: Props) {
         )}
       </div>
 
-      {canAdd && !isAdding && (
+      {canAdd && !isAdding && documents.length === 0 && (
         <div className="stack">
-          <UploadButton onFiles={(files) => add(() => onUpload(files))}>
-            {documents.length ? 'Add more files' : 'Upload files'}
-          </UploadButton>
-          {documents.length > 0 && settings?.uses_web && (
-            <button className="quiet" onClick={() => setIsFinding(true)}>
-              Find the annual report online
-            </button>
-          )}
-          {documents.length === 0 && (
-            <button className="quiet" onClick={() => add(onExample)}>
-              Use the example company
-            </button>
-          )}
+          <button className="quiet" onClick={() => add(onExample)}>
+            Use the example company
+          </button>
         </div>
-      )}
-
-      {isFinding && (
-        <Window title="Find the annual report" onClose={() => setIsFinding(false)}>
-          <ReportFinder
-            research={research}
-            onSearch={onSearch}
-            onAdd={async (url) => {
-              await onAddReport(url)
-              setIsFinding(false)
-            }}
-          />
-        </Window>
       )}
 
       {webPages.length > 0 && (
@@ -160,8 +167,6 @@ export default function SourcePanel(props: Props) {
           </ul>
         </>
       )}
-
-      {isAdding && <Working>Adding and reading the files…</Working>}
 
       <Notes notes={{ ...research.ignored, ...research.not_checked }} />
     </section>

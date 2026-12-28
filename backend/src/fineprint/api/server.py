@@ -24,7 +24,6 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from fineprint import config
 from fineprint.agent.followup import Answered
-from fineprint.agent.privacy import Mask
 from fineprint.agent.run import CreditReview, read_everything, ready_tools
 from fineprint.agent.state import Decision
 from fineprint.api.activity import Part, Step, describe
@@ -34,7 +33,7 @@ from fineprint.outputs.designs import DEFAULT_DESIGN, DESIGNS
 from fineprint.outputs.files import make_files, save_files
 from fineprint.outputs.sample import PACKAGE, PreparedReplies
 from fineprint.tools.documents import KINDS, ignored_files, list_documents
-from fineprint.tools.reports import CannotAdd, download_report, find_reports, has_audited_report
+from fineprint.tools.reports import CannotAdd, download_report, find_reports, has_audited_report, likely_borrower
 
 REQUEST = "Check this loan application before we lend."
 UNTITLED = "Untitled research"
@@ -43,7 +42,7 @@ REVIEWED = ("waiting_for_review", "done")  # there is a result, so new files nee
 # What checking again replaces. It comes back if the new check fails.
 RESULT = (
     "status", "claims", "decisions", "findings", "passed", "not_checked", "measures", "ratios", "files", "paths",
-    "log", "run_ids", "names_hidden", "error", "new_files",
+    "log", "run_ids", "error", "new_files",
 )
 MAX_FILES = 20
 MAX_BYTES = 50 * 1024 * 1024  # for one file
@@ -57,24 +56,7 @@ class Settings(BaseModel):
     model: str
     sends_to: str | None = Field(description="Who gets the text of the files. None: it stays here")
     practice: bool
-    hides_names: bool = Field(description="Names are replaced by codes before anything is sent")
     uses_web: bool = Field(description="A web search sends the name of the borrower to the search service")
-
-
-class HiddenWord(BaseModel):
-    kind: str
-    text: str
-
-
-class Privacy(BaseModel):
-    found: list[HiddenWord] = Field(description="What code found, and what the user added")
-    also_hide: list[str]
-    hide_names: bool
-
-
-class PrivacyChoice(BaseModel):
-    hide_names: bool = True
-    also_hide: list[Annotated[str, Field(min_length=2, max_length=100)]] = Field(max_length=100)
 
 
 class OpenResearch(Research):
@@ -107,7 +89,7 @@ class NewResearch(Name, DesignChoice):
 
 
 class Start(BaseModel):
-    may_send_names: bool = Field(default=False, description="Needed if names are not hidden: the user may send them")
+    may_send_names: bool = Field(default=False, description="Needed if the model is online: the user may send the names in the files")
     without_report: bool = Field(default=False, description="Go on, although there is no audited annual report")
 
 
@@ -148,7 +130,7 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
     def take_turn() -> None:
         if reading.acquire(blocking=False):
             return
-        # Looking for names or counting pages takes seconds, so wait for that. A review takes minutes.
+        # Counting pages takes seconds, so wait for that. A review takes minutes.
         is_review = any(card.status in WORKING for card in store.summaries())
         if is_review or not reading.acquire(timeout=60):
             raise HTTPException(409, "Another review is still working. Try again when it is done.")
@@ -203,7 +185,7 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
             known = {d.doc_id for d in record.documents} - set(record.new_files)
             changes["new_files"] = [d.doc_id for d in documents if d.doc_id not in known]
         elif record.status == "waiting_for_accounts":
-            changes["status"] = "not_started"  # the user checks the names in the new file before the start
+            changes["status"] = "not_started"  # the user looks at the new file and starts it again
         return store.change(
             record.id, folder=folder, documents=documents, ignored=ignored, is_example=is_example, **changes
         )
@@ -261,10 +243,10 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
     @app.get("/api/settings")
     def settings() -> Settings:
         if practice:
-            return Settings(model="Prepared answers", sends_to=None, practice=True, hides_names=False, uses_web=False)
+            return Settings(model="Prepared answers", sends_to=None, practice=True, uses_web=False)
         name = config.LLM_PROVIDER
         sends_to = None if name == "ollama" else PROVIDER_NAMES.get(name, name)
-        return Settings(model=config.LLM_MODEL, sends_to=sends_to, practice=False, hides_names=config.HIDE_NAMES, uses_web="web_search" in ready_tools())
+        return Settings(model=config.LLM_MODEL, sends_to=sends_to, practice=False, uses_web="web_search" in ready_tools())
 
     @app.get("/api/researches")
     def list_researches() -> list[Summary]:
@@ -373,31 +355,6 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
             reading.release()
         return show(save_documents(record, record.folder))
 
-    # What is hidden from the model -------------------------------------------------
-
-    @app.get("/api/researches/{research_id}/privacy")
-    def get_privacy(research_id: str) -> Privacy:
-        """The names and details in the files, for the user to check before the start."""
-        record = find(research_id)
-        if record.folder and record.documents and research_id not in texts:
-            take_turn()
-            with files_of(record.folder):
-                texts[research_id] = read_everything(ready_tools())
-        mask = Mask(record.also_hide)
-        mask.read(texts.get(research_id, []))
-        found = [HiddenWord(kind=item.kind, text=item.text) for item in mask.found]
-        return Privacy(found=found, also_hide=record.also_hide, hide_names=record.hide_names)
-
-    @app.put("/api/researches/{research_id}/privacy")
-    def choose_privacy(research_id: str, choice: PrivacyChoice) -> Privacy:
-        """Hide names or not, and words that code did not find. Fixed once the review has started."""
-        if not can_start(find(research_id)):
-            raise HTTPException(409, "The review has started, so this cannot be changed any more.")
-        words = dict.fromkeys(" ".join(word.split()) for word in choice.also_hide)
-        also_hide = [word for word in words if len(word) > 1]
-        store.change(research_id, hide_names=choice.hide_names, also_hide=also_hide)
-        return get_privacy(research_id)
-
     # The review -----------------------------------------------------------------
 
     def new_review(record: Record, run_id: str | None = None) -> CreditReview:
@@ -411,10 +368,7 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
                 review.trace.add("settings", sample=True, model="prepared answers, no model", folder=record.folder)
         else:
             # Langfuse gets whole prompts, so only the example company may be sent there.
-            review = CreditReview(
-                observe=record.is_example, saver=store.saver, run_id=run_id, also_hide=record.also_hide,
-                hide_names=config.HIDE_NAMES and record.hide_names,
-            )
+            review = CreditReview(observe=record.is_example, saver=store.saver, run_id=run_id)
 
         def listen(event: str, details: dict) -> None:
             if found := describe(event, details, store.steps(record.id)):
@@ -438,24 +392,22 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
         if not record.documents:
             raise HTTPException(400, "Add the files first.")
         take_turn()
-        # Read again, because the user can have changed the privacy choice a moment ago.
+        # Read again, because another click can have started it a moment ago.
         record = find(research_id)
         may_send = asked.may_send_names or (record.status == "waiting_for_accounts" and record.names_allowed)
-        shows_names = settings().sends_to is not None and not (config.HIDE_NAMES and record.hide_names)
         if not can_start(record):
             reading.release()
             raise HTTPException(409, "This review has already been started.")
-        if shows_names and not record.is_example and not may_send:
+        if settings().sends_to and not record.is_example and not may_send:
             reading.release()
-            raise HTTPException(400, "Names are not hidden. Confirm that you are allowed to send them, or hide them.")
+            raise HTTPException(400, "The model will see every name in the files. Confirm that you are allowed to send them.")
         store.clear_steps(record.id)
         is_again = record.status in REVIEWED
         earlier = record.model_dump(mode="json", include=set(RESULT)) if is_again else None
         without_report = record.without_report or asked.without_report
         is_first = not is_again  # a user who has a result is not asked for the report again
-        names_hidden = not shows_names if settings().sends_to else None
         record = store.change(
-            record.id, status="running", error=None, claims=[], decisions={}, names_hidden=names_hidden,
+            record.id, status="running", error=None, claims=[], decisions={},
             passed={}, not_checked={}, measures={}, ratios=[], findings=[], files=[], paths=[],
             without_report=without_report, names_allowed=may_send, new_files=[], earlier=earlier, rerun_error=None,
         )
@@ -466,7 +418,7 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
             is_missing = not has_audited_report(pages)
             if is_missing and is_first and not without_report:
                 # Ask before the model is used, so the user does not pay for a review that must be done again.
-                store.change(record.id, status="waiting_for_accounts", borrower=record.borrower or _guess_borrower(pages))
+                store.change(record.id, status="waiting_for_accounts", borrower=record.borrower or likely_borrower(pages))
                 return
             review = new_review(record)
             store.change(record.id, run_ids=[*record.run_ids, review.run_id], log=review.trace.path)
@@ -600,13 +552,6 @@ def _safe_name(given: str | None) -> str:
     if Path(name).suffix.lower() not in KINDS:
         raise HTTPException(400, f"{name} cannot be read. Send a PDF, Word (.docx), Excel (.xlsx), .csv or .txt file.")
     return name
-
-
-def _guess_borrower(pages: list[str]) -> str:
-    """The company that the files name first. The user can correct it before the search."""
-    names = Mask()
-    names.read(pages)
-    return next((item.text for item in names.found if item.kind == "COMPANY"), "")
 
 
 def _say_where_from(web_files: dict[str, str]) -> dict[str, str]:

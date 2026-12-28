@@ -19,6 +19,8 @@ export default function Workspace({ id }: { id: string }) {
   const [isMissing, setIsMissing] = useState(false)
   const [citation, setCitation] = useState<Citation | null>(null)
   const [output, setOutput] = useState<OutputFile | null>(null)
+  const [isFinding, setIsFinding] = useState(false) // the search results fill a wide left panel
+  const [asked, setAsked] = useState(0) // how often the middle panel led to Sources
   const [error, setError] = useState('')
 
   const isWorking = research?.status === 'running' || research?.status === 'writing'
@@ -63,22 +65,57 @@ export default function Workspace({ id }: { id: string }) {
     }
   }
 
-  // The left panel and the middle one can both add files.
-  const upload = (files: File[]) => attempt(() => api.uploadDocuments(id, files))
-  const search = (company: string) => attempt(() => api.searchReports(id, company))
-  const addReport = (url: string) => attempt(() => api.addReport(id, url))
+  /** False if the search did not work. */
+  async function search(company: string) {
+    let hasWorked = false
+    await attempt(async () => {
+      const found = await api.searchReports(id, company)
+      hasWorked = true
+      return found
+    })
+    return hasWorked
+  }
+
+  /** One after another, so one that fails does not stop the rest. Returns why, by address. */
+  async function addReports(urls: string[]) {
+    const failed: Record<string, string> = {}
+    for (const url of urls) {
+      try {
+        setResearch(await api.addReport(id, url))
+      } catch (problem) {
+        failed[url] = message(problem)
+      }
+    }
+    return failed
+  }
 
   // Only one side is open at a time, or the middle would get too narrow to read.
   function openSource(source: Citation | null) {
     smoothly(() => {
       setCitation(source)
+      setIsFinding(false)
       if (source) setOutput(null)
+    })
+  }
+
+  function widenSources(isWide: boolean) {
+    smoothly(() => {
+      setIsFinding(isWide)
+      if (isWide) setOutput(null)
+    })
+  }
+
+  function leadToSources() {
+    smoothly(() => {
+      setCitation(null)
+      setAsked((times) => times + 1)
     })
   }
 
   function openOutput(file: OutputFile | null) {
     smoothly(() => {
       setOutput(file)
+      setIsFinding(false)
       if (file) setCitation(null)
     })
   }
@@ -118,14 +155,17 @@ export default function Workspace({ id }: { id: string }) {
       )}
 
       {research && (
-        <main className={`workspace ${citation ? 'reading' : ''} ${output ? 'viewing' : ''}`}>
+        <main className={`workspace ${citation ? 'reading' : ''} ${output ? 'viewing' : ''} ${isFinding && !isWorking ? 'searching' : ''}`}>
           <SourcePanel
             research={research}
             citation={citation}
             settings={settings}
-            onUpload={upload}
+            isFinding={isFinding}
+            asked={asked}
+            onUpload={(files) => attempt(() => api.uploadDocuments(id, files))}
             onSearch={search}
-            onAddReport={addReport}
+            onAddReports={addReports}
+            onFinding={widenSources}
             onRemove={(docId) => attempt(() => api.removeDocument(id, docId))}
             onExample={() => attempt(() => api.useExample(id))}
             onOpen={openSource}
@@ -135,9 +175,7 @@ export default function Workspace({ id }: { id: string }) {
             settings={settings}
             citation={citation}
             onStart={(maySendNames, withoutReport = false) => attempt(() => api.start(id, maySendNames, withoutReport))}
-            onUpload={upload}
-            onSearch={search}
-            onAddReport={addReport}
+            onAddSources={leadToSources}
             onDecide={(decisions: Decisions) => attempt(() => api.sendDecisions(id, decisions))}
             onOpen={openSource}
           />

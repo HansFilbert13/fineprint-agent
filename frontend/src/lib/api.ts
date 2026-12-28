@@ -1,6 +1,6 @@
 // The only file that knows where the data comes from. The panels just call `api`.
 import { sampleApi } from './sampleApi'
-import type { Answer, Decisions, NewResearch, OutputKind, Privacy, Research, Settings, StepPart, Summary } from './types'
+import type { Answer, Decisions, NewResearch, OutputKind, Research, Settings, StepPart, Summary } from './types'
 
 export type Api = {
   getSettings(): Promise<Settings>
@@ -12,8 +12,6 @@ export type Api = {
   useExample(id: string): Promise<Research>
   uploadDocuments(id: string, files: File[]): Promise<Research>
   removeDocument(id: string, docId: string): Promise<Research> // only one that no review has used
-  getPrivacy(id: string): Promise<Privacy>
-  choosePrivacy(id: string, hideNames: boolean, words: string[]): Promise<Privacy> // all of the user's words
   start(id: string, maySendNames: boolean, withoutReport: boolean): Promise<Research> // yes to names is needed if they are not hidden
   searchReports(id: string, company: string): Promise<Research>
   addReport(id: string, url: string): Promise<Research> // one that the search found
@@ -77,9 +75,6 @@ const liveApi: Api = {
 
   removeDocument: (id, docId) =>
     request(`/researches/${id}/documents/${encodeURIComponent(docId)}`, { method: 'DELETE' }),
-  getPrivacy: (id) => request(`/researches/${id}/privacy`),
-  choosePrivacy: (id, hideNames, words) =>
-    send('PUT', `/researches/${id}/privacy`, { hide_names: hideNames, also_hide: words }),
   start: (id, maySendNames, withoutReport) =>
     send('POST', `/researches/${id}/start`, { may_send_names: maySendNames, without_report: withoutReport }),
   searchReports: (id, company) => send('POST', `/researches/${id}/reports/search`, { company }),

@@ -264,7 +264,7 @@ button:disabled {
 .workspace {
   display: grid;
   flex: 1;
-  grid-template-columns: 250px minmax(0, 1fr) 310px;
+  grid-template-columns: 290px minmax(0, 1fr) 310px;
   gap: 12px;
   min-height: 0;
   padding: 0 12px 12px;
@@ -276,6 +276,10 @@ button:disabled {
 
 .workspace.viewing {
   grid-template-columns: 230px minmax(0, 1fr) minmax(0, 1.2fr);
+}
+
+.workspace.searching {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 250px;
 }
 
 .panel {
@@ -940,97 +944,6 @@ select.field:hover {
   height: 18px;
   margin: 2px 0 0;
   accent-color: var(--accent);
-}
-
-.privacy {
-  margin-top: 20px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-}
-
-.privacy summary {
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.privacy details {
-  margin-top: 10px;
-}
-
-.privacy .hint {
-  margin-top: 6px;
-}
-
-.switch {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  justify-content: space-between;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.switch input {
-  flex-shrink: 0;
-  width: 38px;
-  height: 22px;
-  margin: 0;
-  padding: 2px;
-  appearance: none;
-  cursor: inherit;
-  background: var(--edge);
-  border-radius: 11px;
-}
-
-.switch input::before {
-  display: block;
-  width: 18px;
-  height: 18px;
-  content: '';
-  background: white;
-  border-radius: 50%;
-  transition: transform 0.15s;
-}
-
-.switch input:checked {
-  background: var(--accent);
-}
-
-.switch input:checked::before {
-  transform: translateX(16px);
-}
-
-.switch:has(input:disabled) {
-  cursor: default;
-}
-
-.privacy h3 {
-  margin: 14px 0 6px;
-  font-size: 14px;
-}
-
-.privacy .tag {
-  overflow-wrap: anywhere;
-}
-
-.privacy .tag.mine {
-  background: var(--accent-soft);
-}
-
-.privacy .tag button {
-  padding: 0 0 0 6px;
-  background: none;
-  border: 0;
-}
-
-.privacy form button {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-
-.privacy form {
-  margin-top: 16px;
 }
 
 .latest {
@@ -2324,7 +2237,7 @@ progress::-moz-progress-bar {
 }
 
 /* Browsers without this open it at once. */
-:is(.finding, .passed, .privacy details, .log, .log details)::details-content {
+:is(.finding, .passed, .log, .log details)::details-content {
   height: 0;
   overflow: clip;
   overflow-clip-margin: 6px;
@@ -2332,7 +2245,7 @@ progress::-moz-progress-bar {
   transition: height 0.26s ease, opacity 0.26s ease, content-visibility 0.26s allow-discrete;
 }
 
-:is(.finding, .passed, .privacy details, .log, .log details)[open]::details-content {
+:is(.finding, .passed, .log, .log details)[open]::details-content {
   height: auto;
   opacity: 1;
 }
@@ -2379,7 +2292,8 @@ progress::-moz-progress-bar {
 
   .workspace,
   .workspace.reading,
-  .workspace.viewing {
+  .workspace.viewing,
+  .workspace.searching {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -2429,35 +2343,161 @@ progress::-moz-progress-bar {
   overflow-wrap: anywhere;
 }
 
+.upload .button {
+  width: 100%;
+  margin-top: 14px;
+  color: white;
+  background: var(--button);
+  border-color: var(--button);
+  border-radius: 20px;
+}
+
 .finder {
-  margin: 18px 0;
-}
-
-.finder .ask-row {
-  align-items: stretch;
-}
-
-.finder .ask-row .field {
-  min-width: 0;
-}
-
-.finder .ask-row .main {
-  flex-shrink: 0;
-  margin: 0;
-}
-
-.found {
-  display: grid;
-  gap: 8px;
   margin-top: 10px;
 }
 
-.found li {
-  display: grid;
-  gap: 6px;
-  justify-items: start;
+.search,
+.found {
   padding: 12px;
-  overflow-wrap: anywhere;
-  border: 1px solid var(--line);
+  background: var(--raised);
+  border-radius: 20px;
+}
+
+.search:focus-within {
+  outline: 2px solid var(--accent);
+}
+
+.search input {
+  width: 100%;
+  padding: 0 4px;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  outline: 0; /* the whole block has one */
+}
+
+.search div {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+  padding-left: 4px;
+}
+
+.search button {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  background: var(--ground);
+  border: 0;
+  border-radius: 50%;
+}
+
+.line-icon {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.found {
+  margin-top: 8px;
+}
+
+.found header,
+.found footer {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.found h3,
+.found footer small {
+  flex: 1;
+}
+
+.found h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.found > .plain {
+  display: block;
+  width: fit-content;
+  margin-left: 31px; /* under the titles */
+}
+
+.found .plain {
+  padding: 6px 8px;
+  background: none;
+  border: 0;
   border-radius: 6px;
+}
+
+.found .plain:hover {
+  background: var(--ground);
+}
+
+.found .main {
+  margin: 0;
+  padding: 7px 16px;
+  border-radius: 18px;
+}
+
+.found li {
+  padding: 8px 0;
+}
+
+.found label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  cursor: pointer;
+}
+
+.found label span {
+  display: -webkit-box;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4; /* so the year at the end of a long name shows */
+}
+
+.searching .found label span {
+  -webkit-line-clamp: none;
+}
+
+.found input {
+  flex-shrink: 0;
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.found li > :not(label) {
+  display: block;
+  margin-left: 39px; /* under the title */
+  overflow-wrap: anywhere;
+}
+
+.upload .button:hover {
+  background: var(--ink);
+}
+
+.welcome .actions {
+  margin-top: 20px;
+}
+
+.welcome .actions .main {
+  margin: 0;
 }
