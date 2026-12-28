@@ -96,7 +96,7 @@ export default function ReportFinder({ research, isWide, onWide, onSearch, onAdd
       )}
 
       {!busy && isOpen && reports && reports.length > 0 && (
-        <section className="results" aria-label="Search results">
+        <section className="found" aria-label="Search results">
           <header>
             <h3>{count(reports.length, 'result')}</h3>
             <button

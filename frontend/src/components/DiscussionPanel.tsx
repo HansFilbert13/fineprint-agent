@@ -4,7 +4,7 @@ import CheckAgain from './CheckAgain'
 import ClaimReview from './ClaimReview'
 import Progress from './Progress'
 import ReportNeeded from './ReportNeeded'
-import Results from './Results'
+import ResultTabs from './ResultTabs'
 import Welcome from './Welcome'
 
 type Props = {
@@ -27,7 +27,7 @@ export default function DiscussionPanel(props: Props) {
     <ActivityLog key={isWorking ? 'working' : 'stopped'} researchId={id} steps={activity} />
   )
   return (
-    <section className="panel" aria-label="Review">
+    <section className={status === 'done' ? 'panel has-tabs' : 'panel'} aria-label="Review">
       {!isWorking && log}
       {research.new_files.length > 0 && (
         <CheckAgain research={research} settings={settings} onStart={onStart} />
@@ -48,7 +48,7 @@ function Content({ research, settings, citation, onStart, onDecide, onOpen, onAd
     case 'waiting_for_review':
       return <ClaimReview research={research} citation={citation} onDecide={onDecide} onOpen={onOpen} />
     case 'done':
-      return <Results research={research} citation={citation} onOpen={onOpen} />
+      return <ResultTabs research={research} citation={citation} onOpen={onOpen} />
     default: // not started, or stopped by a problem
       return <Welcome research={research} settings={settings} onStart={onStart} />
   }

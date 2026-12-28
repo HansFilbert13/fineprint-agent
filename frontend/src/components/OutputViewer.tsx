@@ -22,9 +22,13 @@ export default function OutputViewer({ file, onClose }: { file: OutputFile; onCl
 
   return (
     <>
-      <div className="viewer-top">
+      {/* Stays in sight while the file scrolls below it. */}
+      <div className="viewer-top floating">
         <FileIcon name={file.file_name} />
         <h2>{file.name}</h2>
+        <a className="button" href={file.url} download>
+          Download
+        </a>
         <button className="quiet" onClick={onClose}>
           Close
         </button>
@@ -32,9 +36,6 @@ export default function OutputViewer({ file, onClose }: { file: OutputFile; onCl
       {ending !== 'pdf' && (
         <p className="hint">This is a preview. Fonts, page breaks and footers can differ from the file you download.</p>
       )}
-      <a className="button" href={file.url} download>
-        Download
-      </a>
       <div className="preview" ref={frame}>
         {ending === 'pdf' && width > 0 && <PdfPages url={file.url} width={width} />}
         {ending === 'docx' && <Drawn url={file.url} draw={drawWord} width={width} />}

@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react'
-import { api } from '@/lib/api'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { api, message } from '@/lib/api'
 import type { Answer, Citation } from '@/lib/types'
 import Quote from './Quote'
 import Working from './Working'
@@ -16,49 +16,75 @@ type Props = {
   onOpen: (citation: Citation) => void
 }
 
+const EXAMPLES = ['When are the borrowings due?', 'Why did revenue change?', 'Which assets are pledged?']
+
+/** The chat about a finished review. The questions stay until the page is closed. */
 export default function QuestionBox({ researchId, citation, onOpen }: Props) {
   const [text, setText] = useState('')
-  const [asked, setAsked] = useState<Asked | null>(null)
-  const isWaiting = asked !== null && !asked.answer && !asked.problem
+  const [asked, setAsked] = useState<Asked[]>([])
+  const end = useRef<HTMLDivElement>(null)
+  const last = asked.at(-1)
+  const isWaiting = last !== undefined && !last.answer && !last.problem
 
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    const question = text.trim()
+  // Show the newest question, and its answer once it is there.
+  useEffect(() => {
+    if (last) end.current?.scrollIntoView({ block: 'nearest' })
+  }, [last])
+
+  async function ask(question: string) {
     if (!question || isWaiting) return
     setText('')
-    setAsked({ question, answer: null, problem: '' })
+    setAsked([...asked, { question, answer: null, problem: '' }])
+    let result: Asked
     try {
-      setAsked({ question, answer: await api.ask(researchId, question), problem: '' })
+      result = { question, answer: await api.ask(researchId, question), problem: '' }
     } catch (error) {
-      setAsked({ question, answer: null, problem: error instanceof Error ? error.message : 'It could not be answered.' })
+      result = { question, answer: null, problem: message(error) }
     }
+    setAsked([...asked, result]) // nothing else can be asked while this one waits
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    ask(text.trim())
   }
 
   return (
-    <div className="ask">
-      {asked && (
-        <div className="answer" aria-live="polite">
-          <p>
-            <strong>{asked.question}</strong>
-          </p>
-          {isWaiting ? (
-            <Working>Looking in the pages that were read…</Working>
-          ) : (
-            <p>{asked.answer?.answer ?? asked.problem}</p>
-          )}
-          {asked.answer?.citations.map((quoted, index) => (
-            <Quote key={index} citation={quoted} isOpen={citation === quoted} onOpen={onOpen} />
-          ))}
-        </div>
-      )}
-      <form onSubmit={submit}>
-        <label htmlFor="question">Ask about this review</label>
+    <div className="chat">
+      <div className="messages" aria-live="polite">
+        {asked.length === 0 && (
+          <div className="chat-start">
+            <h2>Ask about this review</h2>
+            <p>The agent answers from the pages it has read, and shows the quote each time.</p>
+            <div className="actions">
+              {EXAMPLES.map((example) => (
+                <button key={example} className="quiet" onClick={() => ask(example)}>
+                  {example}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {asked.map(({ question, answer, problem }, index) => (
+          <div className="exchange" key={index}>
+            <p className="question">{question}</p>
+            {!answer && !problem && <Working>Looking in the pages that were read…</Working>}
+            {(answer || problem) && <p className={problem ? 'problem' : ''}>{answer?.answer ?? problem}</p>}
+            {answer?.citations.map((quoted, number) => (
+              <Quote key={number} citation={quoted} isOpen={citation === quoted} onOpen={onOpen} />
+            ))}
+          </div>
+        ))}
+        <div ref={end} />
+      </div>
+      <form className="ask" onSubmit={submit}>
         <div className="ask-row">
           <input
-            id="question"
+            aria-label="Your question"
             value={text}
+            maxLength={500}
             onChange={(event) => setText(event.target.value)}
-            placeholder="When are the borrowings due?"
+            placeholder="Ask about this review"
           />
           <button className="main" disabled={!text.trim() || isWaiting}>
             Ask
