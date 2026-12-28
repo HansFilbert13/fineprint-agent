@@ -85,9 +85,14 @@ export default function QuestionBox({ researchId, citation, onOpen, onResearch }
         {messages?.map(({ number, role, text: said, citations, based_on, card, is_problem }) => (
           <div className={`message from-${role}`} key={number}>
             <p className={is_problem ? 'problem' : ''}>{said}</p>
-            {citations.map((quoted, index) => (
-              <Quote key={index} citation={quoted} isOpen={citation === quoted} onOpen={onOpen} />
-            ))}
+            {citations.length > 0 && (
+              <details className="references">
+                <summary>References ({citations.length})</summary>
+                {citations.map((quoted, index) => (
+                  <Quote key={index} citation={quoted} isOpen={citation === quoted} onOpen={onOpen} />
+                ))}
+              </details>
+            )}
             {based_on.length > 0 && <p className="hint">From the review: {based_on.join(', ')}</p>}
             {card && (
               <ActionCard

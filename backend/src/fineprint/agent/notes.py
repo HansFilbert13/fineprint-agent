@@ -19,6 +19,7 @@ from fineprint.tools.finance import load_rules
 
 HOW_IT_WORKS = (
     "How a review works. The Researcher reads the files and makes a claim for each statement of the borrower, with quotes. "
+    "In a long package, every page is read in groups first, and the Researcher then studies the pages that matter. "
     "Code checks that each quote is printed on its page. The Skeptic sees only the claims and their quotes, and tries to find what "
     "is wrong. It can lower the trust in a claim, never raise it. The model copies the figures from the accounts, and code "
     "calculates the ratios and compares them with limits. A person answers the serious claims that are in doubt. The Writer words "
@@ -127,7 +128,7 @@ def _finding(number: int, finding: Finding) -> str:
 
 def _work(log: Iterable[str], tokens: int, model: str) -> Note | None:
     """What was done, from the lines of the log. Lines that differ only in their number are counted."""
-    done = Counter(re.sub(r" \d+$", "s", line) if line.startswith(("Challenged", "Wrote finding")) else line for line in log)
+    done = Counter(re.sub(r" \d+$", "s", line) if line.startswith(("Challenged", "Wrote finding", "Read part")) else line for line in log)
     if not done:
         return None
     lines = "; ".join(f"{line} ({times} times)" if times > 1 else line for line, times in done.items())

@@ -4,12 +4,13 @@ from __future__ import annotations
 import re
 from itertools import zip_longest
 
+from fineprint.agent.reader import Reading, quietly
 from fineprint.agent.state import Claim, Evidence, RunState, Source
 from fineprint.contract import DocumentInfo
-from fineprint.verify import normalize, quote_in_text
+from fineprint.verify import AUDIT_HEADING, OPINION, TOP_LINES, normalize, quote_in_text
 
 KEY_PAGES_NOTE = (
-    "The documents are too long to show in full. These are the pages most likely to matter. "
+    "The documents are too long to show in full. Every page was read once, and these are the pages most likely to matter. "
     "Use search_text and get_page to read more."
 )
 # Where a long annual report says what a lender needs. The first ones matter most.
@@ -26,6 +27,8 @@ TOPICS = (
 )
 SHORT = 10  # a document of this length, such as an application, is read whole
 HITS = 6  # pages looked at for each phrase
+MOST_PAGES = 40  # that the Researcher studies, if the package is too long to give it everything
+FIGURES = 8  # numbers on a page with a statement. A page that only names one has fewer
 
 # Words that do not tell two companies apart.
 CHINESE_COMMON = re.compile(r"股份有限公司|有限公司|控股|集團|集团|公司")
@@ -42,7 +45,7 @@ def pick_pages(tools: dict, documents: list[DocumentInfo], limit: int) -> dict[s
     long = [d for d in documents if d.pages > SHORT]
 
     def pages_with(phrase: str, d: DocumentInfo, extra: int) -> list[tuple[str, int]]:
-        result = tools["search_text"](query=phrase, doc_id=d.doc_id, max_hits=HITS)
+        result = quietly(tools["search_text"])(query=phrase, doc_id=d.doc_id, max_hits=HITS)
         pages = [hit.page for hit in result.data] if result.ok else []
         # A statement often runs on to the next page.
         return [(d.doc_id, n) for page in pages for n in range(page, min(page + extra, d.pages) + 1)]
@@ -55,6 +58,45 @@ def pick_pages(tools: dict, documents: list[DocumentInfo], limit: int) -> dict[s
     for doc_id, page in list(dict.fromkeys(chosen))[:limit]:
         result.setdefault(doc_id, []).append(page)
     return {doc_id: sorted(pages) for doc_id, pages in result.items()}
+
+
+def choose_pages(tools: dict, documents: list[DocumentInfo], reading: Reading, enough: int) -> dict[str, list[int]]:
+    """The pages the Researcher studies, after every page was read once.
+
+    First the application, the auditor's report and the main statements, then the pages with the
+    strongest notes. If that is fewer than enough, the search for key phrases adds the rest.
+    """
+    chosen = [(i, n) for i, pages in reading.first.items() for n in pages]
+    for doc_id, pages in reading.texts.items():
+        if doc_id not in reading.first:
+            chosen += [(doc_id, n) for n, text in pages.items() if _is_opinion(text) or _is_statement(text)]
+    chosen += [(note.doc_id, note.page) for note in reading.notes]
+    chosen = list(dict.fromkeys(chosen))[:MOST_PAGES]
+    by_phrase = [(i, n) for i, pages in pick_pages(tools, documents, enough).items() for n in pages]
+    # Where the model did not answer, the phrases are all we have.
+    by_phrase.sort(key=lambda page: page[1] not in reading.unread.get(page[0], []))
+    for page in by_phrase:
+        if page not in chosen and len(chosen) < enough:
+            chosen.append(page)
+    result: dict[str, list[int]] = {}
+    for doc_id, page in chosen:
+        result.setdefault(doc_id, []).append(page)
+    return {doc_id: sorted(pages) for doc_id, pages in result.items()}
+
+
+def _is_opinion(text: str) -> bool:
+    return bool(AUDIT_HEADING.search(_top(text)) and OPINION.search(text))
+
+
+def _is_statement(text: str) -> bool:
+    """A page with one of the main statements, not one that only names it."""
+    top = _top(text).lower()
+    named = any(name in " ".join(top.split()) for name in STATEMENTS)
+    return named and "notes to" not in top and len(re.findall(r"\d[\d,]{2,}", text)) >= FIGURES
+
+
+def _top(text: str) -> str:
+    return "\n".join(text.strip().splitlines()[:TOP_LINES])
 
 
 def _name_words(company: str) -> frozenset[str]:

@@ -58,7 +58,7 @@ def _describe_reply(role: str, reply: object, earlier: list[Step]) -> str | None
         return f"Wrote {claims} claims with quotes" if claims else "Wrote no claims"
     if role == "accountant":
         return "Copied the figures from the accounts"
-    start = {"skeptic": "Challenged claim", "writer": "Wrote finding"}.get(role)
+    start = {"skeptic": "Challenged claim", "writer": "Wrote finding", "reader": "Read part"}.get(role)
     if not start:
         return None
     return f"{start} {sum(step.text.startswith(start) for step in earlier) + 1}"

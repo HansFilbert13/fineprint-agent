@@ -1019,7 +1019,8 @@ select.field:hover {
   margin-top: 20px;
 }
 
-.log summary {
+.log summary,
+.references summary {
   display: flex;
   gap: 10px;
   align-items: baseline;
@@ -1027,12 +1028,14 @@ select.field:hover {
   list-style: none;
 }
 
-.log summary::-webkit-details-marker {
+.log summary::-webkit-details-marker,
+.references summary::-webkit-details-marker {
   display: none;
 }
 
 /* An arrow that points down, and up when open */
-.log summary::after {
+.log summary::after,
+.references summary::after {
   flex-shrink: 0;
   align-self: center;
   width: 7px;
@@ -1045,16 +1048,19 @@ select.field:hover {
 }
 
 .log details[open] > summary::after,
-.log[open] > summary::after {
+.log[open] > summary::after,
+.references[open] > summary::after {
   transform: translateY(2px) rotate(225deg);
 }
 
-.log > summary {
+.log > summary,
+.references > summary {
   width: fit-content;
   color: var(--soft);
 }
 
-.log > summary:hover {
+.log > summary:hover,
+.references > summary:hover {
   color: var(--ink);
 }
 

@@ -24,7 +24,7 @@ def notes(**changed):
         "claims": CLAIMS, "decisions": {"c1": "confirmed", "c2": "rejected"}, "findings": [FINDING],
         "ratios": [Ratio(name="Gearing", value="67.6%", before="64.2%", meaning="Debt.", verdict="Above the limit", based_on="50% or less")],
         "measures": {}, "passed": {"cash_conversion_weak": "Cash is fine"}, "not_checked": {"web sources": "it was off", "c2": "removed"},
-        "ignored": {"old.xls": "too old"}, "log": ["Challenged claim 1", "Challenged claim 2", "Searched the web for “x”"], "tokens": 1200,
+        "ignored": {"old.xls": "too old"}, "log": ["Read part 1", "Read part 2", "Challenged claim 1", "Challenged claim 2", "Searched the web for “x”"], "tokens": 1200,
     }
     return review_notes(**given | changed)
 
@@ -35,7 +35,7 @@ def test_the_work_of_every_agent_is_in_the_notes():
         "The Researcher reads the files", "Revenue was 120", "says the quotes prove only a part: The year is missing", "The reviewer kept it",
         "The reviewer removed it", "do not print: 14,940", "Finding 1 in the report", "Question for the borrower: Why?", "last year 64.2%",
         "50% or less", "The limit comes from:", "Cash is fine", "Web sources: it was off", "old.xls: too old",
-        "Challenged claims (2 times)", "Searched the web", "1,200", "1 high severity",
+        "Read parts (2 times)", "Challenged claims (2 times)", "Searched the web", "1,200", "1 high severity",
     ):
         assert part in text, part
 
