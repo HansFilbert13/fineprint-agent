@@ -1,3 +1,5 @@
+import { useContext } from 'react'
+import { Titles } from '@/lib/titles'
 import type { Research, Settings } from '@/lib/types'
 import { count } from '@/lib/words'
 import StartBox from './StartBox'
@@ -10,6 +12,7 @@ type Props = {
 
 /** Above a result that does not know the newest files yet. */
 export default function CheckAgain({ research, settings, onStart }: Props) {
+  const titles = useContext(Titles)
   const { new_files: files, rerun_error: problem, status } = research
   return (
     <section className="again" aria-label="New files">
@@ -19,7 +22,7 @@ export default function CheckAgain({ research, settings, onStart }: Props) {
         </p>
       )}
       <h2>{count(files.length, 'new file')} not checked yet</h2>
-      <p>{files.join(', ')}</p>
+      <p>{files.map((file) => titles[file] ?? file).join(', ')}</p>
       <p className="hint">
         Checking again reads every file from the start and replaces {status === 'done' ? 'this report' : 'your answers so far'}.
       </p>

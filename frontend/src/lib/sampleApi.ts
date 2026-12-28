@@ -68,6 +68,7 @@ function show(saved: Saved): Research {
     design: saved.design,
     is_example: saved.hasFiles,
     documents: saved.hasFiles ? (sample.documents as DocumentInfo[]) : [],
+    titles: {},
     ignored: {},
     activity: [],
     claims: [],

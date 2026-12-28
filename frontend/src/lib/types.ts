@@ -134,6 +134,7 @@ export type Research = {
   design: string // how they look, see designs.ts
   is_example: boolean
   documents: DocumentInfo[]
+  titles: Record<string, string> // a clean name for a file, by doc_id, if code found one
   ignored: Record<string, string> // files that will not be read, and why
   activity: Step[] // what the agent has done so far, newest last
   claims: Claim[] // to review, once status is waiting_for_review

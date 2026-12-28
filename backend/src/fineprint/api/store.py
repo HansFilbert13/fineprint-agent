@@ -69,6 +69,7 @@ class Research(BaseModel):
     design: str = Field(default=DEFAULT_DESIGN, description="How the memo and the slides look")
     is_example: bool = False
     documents: list[DocumentInfo] = Field(default_factory=list)
+    titles: dict[str, str] = Field(default_factory=dict, description="A clean name for a file, only to show. Quotes use the real one")
     ignored: dict[str, str] = Field(default_factory=dict, description="Files that will not be read, and why")
     claims: list[Claim] = Field(default_factory=list)
     decisions: dict[str, Decision] = Field(default_factory=dict, description="Saved after each answer")
