@@ -27,7 +27,7 @@ from fineprint.agent.actions import Card
 from fineprint.agent.assistant import Situation, assist
 from fineprint.agent.llm import LLM, ChatLLM
 from fineprint.agent.notes import Note, review_notes
-from fineprint.agent.run import CreditReview, read_everything, ready_tools
+from fineprint.agent.run import CreditReview, ready_tools
 from fineprint.agent.state import Decision
 from fineprint.api.activity import Part, Step, describe
 from fineprint.api.store import WORKING, Agent, Message, OutputFile, OutputKind, Record, Research, Store, Summary
@@ -37,8 +37,8 @@ from fineprint.outputs.edited import CannotSave, can_edit, edited_path, save_edi
 from fineprint.outputs.files import make_files, save_files
 from fineprint.outputs.memo import to_pdf
 from fineprint.outputs.sample import PACKAGE, PreparedReplies
-from fineprint.tools.documents import KINDS, ignored_files, list_documents
-from fineprint.tools.reports import CannotAdd, download_report, find_reports, has_audited_report, likely_borrower
+from fineprint.tools.documents import KINDS, every_text, ignored_files, list_documents
+from fineprint.tools.reports import CannotAdd, Missing, download_report, find_reports, likely_borrower, missing_files
 from fineprint.tools.titles import find_titles
 
 REQUEST = "Check this loan application before we lend."
@@ -440,12 +440,18 @@ def create_app(
         )
 
         def first_part() -> None:
-            pages = texts.get(record.id) or read_everything(ready_tools())
+            pages = texts.get(record.id) or every_text(quick=True)
+            missing = missing_files(record.documents, pages)
+            if set(missing) & {"evidence", "report"} and record.id not in texts:
+                pages = every_text()  # read with care before we say that there is no audited report
+                missing = missing_files(record.documents, pages)
             texts[record.id] = pages
-            is_missing = not has_audited_report(pages)
-            if is_missing and is_first and not without_report:
+            is_missing = bool({"evidence", "report"} & set(missing))  # no audited report, which is a red flag
+            if missing and is_first and not without_report:
                 # Ask before the model is used, so the user does not pay for a review that must be done again.
-                store.change(record.id, status="waiting_for_accounts", borrower=record.borrower or likely_borrower(pages))
+                store.change(
+                    record.id, status="waiting_for_accounts", missing=missing, borrower=record.borrower or likely_borrower(pages)
+                )
                 return
             review = new_review(record)
             store.change(record.id, run_ids=[*record.run_ids, review.run_id], log=review.trace.path)
@@ -731,7 +737,7 @@ def _say_where_it_stands(record: Record, unanswered: int) -> str:
     """For the chat, so the agent can say what comes next."""
     match record.status:
         case "waiting_for_accounts":
-            return "The files hold no audited annual report. The user can add it, search for it on the web, or go on without it."
+            return _say_what_is_missing(record.missing)
         case "waiting_for_review" if unanswered:
             return f"The files are read. {unanswered} questions wait for the user's answer in the Review tab. Then the report can be written."
         case "waiting_for_review":
@@ -745,6 +751,16 @@ def _say_where_it_stands(record: Record, unanswered: int) -> str:
     if record.documents:
         return "Not started. The files are here, so the review can start."
     return "Not started. The user must first add the loan application under Sources on the left."
+
+
+def _say_what_is_missing(missing: list[Missing]) -> str:
+    """The same as the screen says, see ReportNeeded.tsx."""
+    if missing == ["application"]:
+        return "The files hold no loan application. The user can add it, or go on without it."
+    found = "only a loan application" if "evidence" in missing else "no audited annual report"
+    if "application" in missing:
+        found = "no loan application and no audited annual report"
+    return f"The files hold {found}. The user can add what is missing, search for the annual report on the web, or go on without it."
 
 
 def _say_card(card: Card | None) -> str:

@@ -491,9 +491,59 @@ def only_an_application(client):
 def test_the_user_is_asked_for_the_annual_report_before_the_model_is_used():
     client = TestClient(create_app(make_review=no_model))
     research, shown = only_an_application(client)
-    assert shown["status"] == "waiting_for_accounts" and shown["borrower"]
+    assert shown["status"] == "waiting_for_accounts" and shown["borrower"] and shown["missing"] == ["evidence"]
     added = upload(client, research, "annual_report.pdf", REPORT).json()
     assert added["status"] == "not_started" and len(added["documents"]) == 2
+
+
+def test_a_missing_application_is_named_and_is_no_red_flag():
+    client = TestClient(create_app(make_review=fake_review))
+    research = create(client)
+    upload(client, research, "annual_report.pdf", REPORT)
+    start(client, research, may_send_names=True, without_report=False)
+    shown = wait_for(client, research, "waiting_for_accounts", "waiting_for_review", "failed")
+    assert shown["status"] == "waiting_for_accounts" and shown["missing"] == ["application"]
+    start(client, research)
+    shown = wait_for(client, research, "waiting_for_review", "failed")
+    assert shown["status"] == "waiting_for_review" and "missing-report" not in [c["claim_id"] for c in shown["claims"]]
+
+
+@pytest.mark.parametrize("missing, words", [
+    (["application"], "no loan application."),
+    (["evidence"], "only a loan application"),
+    (["report"], "no audited annual report"),
+    (["application", "report"], "no loan application and no audited annual report"),
+    ([], "no audited annual report"),  # a research from before the app looked for an application
+])
+def test_the_chat_knows_what_is_missing(missing, words):
+    assert words in server._say_what_is_missing(missing)
+
+
+def test_a_wrong_file_name_does_not_fool_the_check():
+    client = TestClient(create_app(make_review=no_model))
+    research = create(client)
+    upload(client, research, "loan_application.pdf", PDF)
+    upload(client, research, "annual_report.pdf", APPLICATION)
+    start(client, research, may_send_names=True, without_report=False)
+    shown = wait_for(client, research, "waiting_for_accounts", "waiting_for_review", "failed")
+    assert shown["status"] == "waiting_for_accounts" and shown["missing"] == ["report"]
+
+
+def test_a_report_is_only_called_missing_after_reading_with_care(monkeypatch):
+    real, asked = server.every_text, []
+
+    def blind_at_first(quick=False):
+        asked.append(quick)
+        return [text if not quick else "" for text in real()]
+
+    monkeypatch.setattr(server, "every_text", blind_at_first)
+    client = TestClient(create_app(make_review=fake_review))
+    research = create(client)
+    upload(client, research, "a.pdf", APPLICATION)
+    upload(client, research, "b.pdf", REPORT)
+    start(client, research, may_send_names=True, without_report=False)
+    shown = wait_for(client, research, "waiting_for_accounts", "waiting_for_review", "failed")
+    assert shown["status"] == "waiting_for_review" and asked == [True, False]
 
 
 def test_with_the_report_nothing_is_asked():

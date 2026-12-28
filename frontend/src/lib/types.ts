@@ -123,6 +123,9 @@ export type NewResearch = {
   design: string // how the files look, see designs.ts
 }
 
+/** What code did not find in the files. "evidence": there is only an application. */
+export type MissingFile = 'application' | 'evidence' | 'report'
+
 /** One borrower's files, and everything the agent found in them. */
 export type Research = {
   id: string
@@ -148,6 +151,7 @@ export type Research = {
   ratios?: Ratio[] // empty for a review from before there was a panel
   files: OutputFile[]
   error: string | null
+  missing?: MissingFile[] // while status is waiting_for_accounts. Not there for older researches
   borrower: string // the name that code found, for the search below
   reports: FoundReport[] | null // what the last web search found. null: not searched
   web_files: Record<string, string> // files that came from the web, and their address

@@ -7,7 +7,7 @@ import pytest
 
 from fineprint import config
 from fineprint.tools import documents, pdf_pages
-from fineprint.tools.documents import _cut, _is_squashed, get_page, get_table, list_documents, search_text
+from fineprint.tools.documents import _cut, _is_squashed, every_text, get_page, get_table, list_documents, search_text
 from fineprint.tools.pdf_pages import _agrees, _in_rows
 from fineprint.verify import quote_in_text
 
@@ -69,6 +69,33 @@ def test_damaged_file_does_not_hide_the_others(uploads):
     make_pdf(uploads / "good.pdf", ["Hello"])
     assert {d.doc_id: d.pages for d in list_documents().data} == {"bad.pdf": 0, "good.pdf": 1}
     assert not get_page("bad.pdf", 1).ok
+
+
+def test_a_long_pdf_is_not_opened_for_every_page(uploads, monkeypatch):
+    make_pdf(uploads / "report.pdf", [f"Page {n}" for n in range(1, 26)])
+    pdfplumber = pytest.importorskip("pdfplumber")
+    opened, real = [], pdfplumber.open
+    monkeypatch.setattr(pdfplumber, "open", lambda path: opened.append(path) or real(path))
+    assert [get_page("report.pdf", n).data for n in range(1, 26)] == [f"Page {n}" for n in range(1, 26)]
+    assert search_text("page 25").data and len(opened) == 4  # once to count the pages, then three groups of ten
+
+
+def test_a_changed_file_is_read_again(uploads):
+    make_pdf(uploads / "report.pdf", ["Old words"])
+    assert get_page("report.pdf", 1).data == "Old words"
+    make_pdf(uploads / "report.pdf", ["New words", "More"])
+    os.utime(uploads / "report.pdf", ns=(1, 1))
+    assert [get_page("report.pdf", n).data for n in (1, 2)] == ["New words", "More"]
+
+
+def test_every_text_is_the_names_and_then_all_pages(uploads):
+    long = " ".join(["ab"] * 25)
+    make_pdf(uploads / "a.pdf", ["One", "Two", "Three", long, ""])
+    (uploads / "b.pdf").write_bytes(b"not a pdf")
+    (uploads / "c.txt").write_text("Notes")
+    for quick in (True, False):
+        texts = [text.strip() for text in every_text(quick)]
+        assert texts == ["a.pdf", "b.pdf", "c.txt", "One", "Two", "Three", long, "", "Notes"]
 
 
 def test_returns_the_right_page_with_a_matching_citation(uploads):
@@ -499,6 +526,11 @@ def test_figures_on_a_scan_are_right_or_marked_unclear(scan):
     for row in get_table("scan.pdf", 1).data.rows:
         wrong = [cell for cell in row[1:] if re.search(r"\d", cell) and cell not in printed and "[unclear]" not in cell]
         assert wrong == [], f"in the row {row}"
+
+
+@needs_tesseract
+def test_a_quick_look_reads_a_scan_too(scan):
+    assert "Inventories" in every_text(quick=True)[1]
 
 
 def test_scan_without_tesseract_says_what_to_install(scan, monkeypatch):
