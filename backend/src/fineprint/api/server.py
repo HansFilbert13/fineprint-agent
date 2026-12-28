@@ -23,11 +23,14 @@ from pydantic import BaseModel, Field, field_validator
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from fineprint import config
-from fineprint.agent.followup import Answered
+from fineprint.agent.actions import Card
+from fineprint.agent.assistant import Situation, assist
+from fineprint.agent.llm import LLM, ChatLLM
+from fineprint.agent.notes import Note, review_notes
 from fineprint.agent.run import CreditReview, read_everything, ready_tools
 from fineprint.agent.state import Decision
 from fineprint.api.activity import Part, Step, describe
-from fineprint.api.store import WORKING, Agent, OutputFile, OutputKind, Record, Research, Store, Summary
+from fineprint.api.store import WORKING, Agent, Message, OutputFile, OutputKind, Record, Research, Store, Summary
 from fineprint.outputs.case import Case
 from fineprint.outputs.designs import DEFAULT_DESIGN, DESIGNS
 from fineprint.outputs.edited import CannotSave, can_edit, edited_path, save_edited
@@ -109,16 +112,35 @@ class Decisions(BaseModel):
     decisions: dict[str, Decision]
 
 
-class Question(BaseModel):
-    question: str = Field(min_length=1, max_length=500)
+class NewMessage(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+    may_send_names: bool = Field(default=False, description="Needed once if the model is online: it sees the chat and the names in it")
+
+    @field_validator("text")
+    @classmethod
+    def not_blank(cls, text: str) -> str:
+        if not text.strip():
+            raise ValueError("write something first")
+        return text.strip()
+
+
+class Approval(BaseModel):
+    may_send_names: bool = Field(default=False, description="Only for a card with asks_names")
+
+
+class Chat(BaseModel):
+    messages: list[Message]
+    research: OpenResearch = Field(description="As it is now, because an approved card can change it")
 
 
 class NewFile(BaseModel):
     kind: OutputKind
 
 
-def create_app(practice: bool = False, make_review: Callable[..., CreditReview] | None = None) -> FastAPI:
-    """practice: use prepared answers instead of a model. make_review is for tests."""
+def create_app(
+    practice: bool = False, make_review: Callable[..., CreditReview] | None = None, make_llm: Callable[[], LLM] = ChatLLM,
+) -> FastAPI:
+    """practice: use prepared answers instead of a model. make_review and make_llm (for the chat) are for tests."""
     app = FastAPI(title="Fine Print")
     # Only this computer may use it. Without this, a web page could reach it through its own name.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"])
@@ -413,7 +435,8 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
         record = store.change(
             record.id, status="running", error=None, claims=[], decisions={},
             passed={}, not_checked={}, measures={}, ratios=[], findings=[], files=[], paths=[],
-            without_report=without_report, names_allowed=may_send, new_files=[], earlier=earlier, rerun_error=None,
+            without_report=without_report, names_allowed=may_send,
+            chat_allowed=record.chat_allowed or may_send, new_files=[], earlier=earlier, rerun_error=None,
         )
 
         def first_part() -> None:
@@ -484,18 +507,6 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
 
         in_background(record, last_part)
         return show(record)
-
-    @app.post("/api/researches/{research_id}/questions")
-    def ask(research_id: str, asked: Question) -> Answered:
-        record = find(research_id)
-        if record.status != "done":
-            raise HTTPException(409, "You can ask questions when the review is done.")
-        if practice:
-            raise HTTPException(409, "Practice mode has no model, so it cannot answer questions.")
-        try:
-            return saved_review(record).ask(asked.question)
-        except Exception as error:
-            raise HTTPException(502, f"The model did not answer: {error}") from error
 
     # What it makes --------------------------------------------------------------
 
@@ -590,6 +601,119 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
             raise HTTPException(404, "There is no such file.")
         return FileResponse(paths[number], filename=paths[number].name)
 
+    # The chat -------------------------------------------------------------------
+
+    def show_chat(research_id: str) -> Chat:
+        return Chat(messages=store.messages(research_id), research=show(find(research_id)))
+
+    def find_message(research_id: str, number: int) -> Message:
+        found = next((m for m in store.messages(research_id) if m.number == number and m.card), None)
+        if found is None:
+            raise HTTPException(404, "There is nothing to approve in that message.")
+        return found
+
+    def situation(record: Record) -> Situation:
+        unanswered = sum(c.handling in ("ask", None) and c.claim_id not in record.decisions for c in record.claims)
+        return Situation(
+            name=record.name, status=record.status, status_words=_say_where_it_stands(record, unanswered), unanswered=unanswered,
+            files={d.doc_id: record.titles.get(d.doc_id, d.doc_id) for d in record.documents}, new_files=record.new_files,
+            borrower=record.borrower, design=record.design, made=[file.kind for file in record.files],
+            links={r.url: r.title for r in record.reports or [] if r.is_file and r.url not in record.web_files.values()},
+        )
+
+    def notes_of(record: Record) -> list[Note]:
+        """The work of all the agents. Read from the saved result, so it is the same as on the screen."""
+        steps = store.steps(record.id)
+        return review_notes(
+            record.claims, record.decisions, record.findings, record.ratios, record.measures, record.passed, record.not_checked,
+            record.ignored, [s.text for s in steps], sum(sum(s.tokens.values()) for s in steps if s.tokens), settings().model,
+        )
+
+    def reply(record: Record, text: str) -> Message:
+        """The agent's answer. It is always saved, also if it is a problem, so the user sees what happened."""
+        if practice:
+            return Message(role="agent", text="Practice mode has no model, so it cannot answer questions.", is_problem=True)
+        if record.status in WORKING:
+            return Message(role="agent", text="I am still working on the review. Ask me again when it is ready.", is_problem=True)
+        earlier = [(m.role, m.text + _say_card(m.card)) for m in store.messages(record.id)[:-1]]
+        try:
+            review = saved_review(record) if record.status in REVIEWED else None  # before that, no page has been read
+            said = assist(
+                text, make_llm(), situation(record), earlier, review.sources if review else [], notes_of(record),
+            )
+            if review:
+                review.trace.add("question", question=text, answer=said)
+        except Exception as error:
+            return Message(role="agent", text=f"The model did not answer: {error}", is_problem=True)
+        return Message(role="agent", **said.model_dump())
+
+    @app.get("/api/researches/{research_id}/chat")
+    def open_chat(research_id: str) -> Chat:
+        return show_chat(research_id)
+
+    @app.post("/api/researches/{research_id}/chat")
+    def send_message(research_id: str, new: NewMessage) -> Chat:
+        record = find(research_id)
+        if settings().sends_to and not record.is_example and not record.chat_allowed:
+            if not new.may_send_names:
+                raise HTTPException(400, "The model will see your messages and the names in them. Confirm that you are allowed to send them.")
+            record = store.change(research_id, chat_allowed=True)
+        store.add_message(research_id, Message(role="user", text=new.text))
+        answer = reply(record, new.text)
+        find(research_id)  # it can have been deleted while the model was thinking
+        store.add_message(research_id, answer)
+        return show_chat(research_id)
+
+    # How each action of agent/actions.py is done: the same functions as the buttons, so the same checks count.
+    DO: dict[str, Callable[[str, dict[str, Any], bool], Any]] = {
+        "start_review": lambda i, _, names: start(i, Start(may_send_names=names)),
+        "start_without_report": lambda i, _, names: start(i, Start(may_send_names=names, without_report=True)),
+        "check_again": lambda i, _, names: start(i, Start(may_send_names=names)),
+        "find_report": lambda i, given, _: search_reports(i, Company(**given)),
+        "add_report": lambda i, given, _: add_report(i, Chosen(**given)),
+        "remove_file": lambda i, given, _: remove_document(i, given["name"]),
+        "write_report": lambda i, *_: decide(i, Decisions(decisions=find(i).decisions)),
+        "make_file": lambda i, given, _: make_file(i, NewFile(**given)),
+        "change_design": lambda i, given, _: choose_design(i, DesignChoice(**given)),
+        "rename": lambda i, given, _: rename_research(i, Name(**given)),
+    }
+    app.state.actions = tuple(DO)  # for the test that every action can be done
+
+    @app.post("/api/researches/{research_id}/chat/{number}/approve")
+    def approve(research_id: str, number: int, approval: Approval) -> Chat:
+        """Only the user's click comes here. The model has no way to call it."""
+        find(research_id)
+        find_message(research_id, number)
+        card = store.move_card(research_id, number, "waiting", status="working", problem="")
+        if card is None:
+            raise HTTPException(409, "This was already approved or cancelled.")
+        store.move_card(research_id, number, "working", **do(research_id, card, approval.may_send_names))
+        return show_chat(research_id)
+
+    def do(research_id: str, card: Card, may_send_names: bool) -> dict[str, Any]:
+        """Do what a card says. Gives back what changes on the card."""
+        starts = card.action in ("start_review", "start_without_report", "check_again")
+        now = find(research_id)
+        before = {"change_design": DESIGNS.get(now.design, now.design), "rename": now.name}.get(card.action, "")
+        try:
+            DO[card.action](research_id, card.arguments, may_send_names)
+        except HTTPException as error:
+            if starts and error.status_code == 400 and find(research_id).documents and not may_send_names:
+                # The only thing that is missing is the user's word that the names may be sent.
+                return {"status": "waiting", "asks_names": True}
+            return {"status": "failed", "problem": str(error.detail)}
+        except Exception as error:
+            return {"status": "failed", "problem": str(error) or type(error).__name__}
+        return {"status": "approved", "before": before}
+
+    @app.post("/api/researches/{research_id}/chat/{number}/cancel")
+    def cancel(research_id: str, number: int) -> Chat:
+        find(research_id)
+        find_message(research_id, number)
+        if store.move_card(research_id, number, "waiting", status="cancelled") is None:
+            raise HTTPException(409, "This was already approved or cancelled.")
+        return show_chat(research_id)
+
     return app
 
 
@@ -601,6 +725,33 @@ def _safe_name(given: str | None) -> str:
     if Path(name).suffix.lower() not in KINDS:
         raise HTTPException(400, f"{name} cannot be read. Send a PDF, Word (.docx), Excel (.xlsx), .csv or .txt file.")
     return name
+
+
+def _say_where_it_stands(record: Record, unanswered: int) -> str:
+    """For the chat, so the agent can say what comes next."""
+    match record.status:
+        case "waiting_for_accounts":
+            return "The files hold no audited annual report. The user can add it, search for it on the web, or go on without it."
+        case "waiting_for_review" if unanswered:
+            return f"The files are read. {unanswered} questions wait for the user's answer in the Review tab. Then the report can be written."
+        case "waiting_for_review":
+            return "The files are read and every question is answered. The report can be written."
+        case "done" if record.new_files:
+            return "The report is written, but there are new files that it does not know. They can be checked."
+        case "done":
+            return "The report is written. The user can ask about it, and open the memo and slides in the Studio."
+        case "failed" | "stopped":
+            return f"The review stopped: {record.error}. It can be started again."
+    if record.documents:
+        return "Not started. The files are here, so the review can start."
+    return "Not started. The user must first add the loan application under Sources on the left."
+
+
+def _say_card(card: Card | None) -> str:
+    if card is None:
+        return ""
+    before = f". Before: {card.before}" if card.before else ""
+    return f" [You suggested: {card.title}. {card.problem or card.status}{before}]"
 
 
 def _say_where_from(web_files: dict[str, str]) -> dict[str, str]:

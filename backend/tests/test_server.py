@@ -4,7 +4,7 @@ import threading
 import time
 
 import pytest
-from fakes import FAKE_TOOLS
+from fakes import FAKE_TOOLS, FakeLLM
 from test_run import make_llm
 
 pytest.importorskip("fastapi")
@@ -12,7 +12,7 @@ pytest.importorskip("pptx")
 from fastapi.testclient import TestClient
 
 from fineprint import config
-from fineprint.agent.followup import Answered
+from fineprint.agent.assistant import Choice
 from fineprint.agent.run import CreditReview
 from fineprint.api import server, store
 from fineprint.api.server import create_app
@@ -206,23 +206,20 @@ def test_a_research_from_before_the_designs_still_opens():
 # After a restart --------------------------------------------------------------------
 
 
-def test_a_finished_research_opens_after_a_restart(monkeypatch):
+def test_a_finished_research_opens_after_a_restart():
     client = TestClient(create_app(make_review=fake_review))
     research = example(client)
     start(client, research)
     answer(client, research, wait_for(client, research, "waiting_for_review", "failed"))
     before = wait_for(client, research, "done", "failed")
 
-    asked = []
-    monkeypatch.setattr(
-        CreditReview, "ask", lambda self, question: asked.append(self.sources) or Answered(answer=question)
-    )
-    again = TestClient(create_app(make_review=fake_review))
+    llm = FakeLLM({"assistant": [Choice(kind="ask", text="Which loan?")]})
+    again = TestClient(create_app(make_review=fake_review, make_llm=lambda: llm))
     assert again.get(f"/api/researches/{research}").json() == before
     assert again.get(f"/api/researches/{research}/steps/1").json()
     assert again.get(before["files"][0]["url"]).status_code == 200
-    assert again.post(f"/api/researches/{research}/questions", json={"question": "When?"}).json()["answer"] == "When?"
-    assert asked[0] and asked[0][0].text  # the pages it had read are still there
+    assert again.post(f"/api/researches/{research}/chat", json={"text": "When?"}).json()["messages"][-1]["text"] == "Which loan?"
+    assert "[Source 1]" in llm.prompts[0][1]  # the pages it had read are still there
 
 
 def test_only_the_questions_need_an_answer():
@@ -333,6 +330,7 @@ def test_deleting_leaves_nothing_behind():
     start(client, research, may_send_names=True)
     answer(client, research, wait_for(client, research, "waiting_for_review", "failed"))
     wait_for(client, research, "done", "failed")
+    client.post(f"/api/researches/{research}/chat", json={"text": "Is Secret Borrower safe?"})
     assert list(config.RUN_DIR.iterdir())
 
     assert client.delete(f"/api/researches/{research}").status_code == 204
@@ -340,7 +338,7 @@ def test_deleting_leaves_nothing_behind():
     assert [p.name for p in config.UPLOAD_DIR.rglob("*.pdf")] == ["keep.pdf"]
     assert list(config.RUN_DIR.iterdir()) == []
     with sqlite3.connect(config.DB_PATH) as db:
-        for table in ("checkpoints", "writes", "steps"):
+        for table in ("checkpoints", "writes", "steps", "messages"):
             assert db.execute(f"SELECT COUNT(*) FROM {table}").fetchone() == (0,)
     for path in config.DB_PATH.parent.iterdir():
         assert b"Secret Borrower" not in path.read_bytes() and b"secret-file" not in path.read_bytes()
@@ -628,17 +626,20 @@ def test_only_one_review_works_at_a_time():
     assert upload(client, empty).status_code == 200  # waiting for a person does not block others
 
 
-def test_questions_are_answered_when_the_review_is_done(monkeypatch):
-    monkeypatch.setattr(CreditReview, "ask", lambda self, question: Answered(answer=f"About: {question}"))
-    client = TestClient(create_app(make_review=fake_review))
-    research = example(client)
-    start(client, research)
-    shown = wait_for(client, research, "waiting_for_review", "failed")
-    url, question = f"/api/researches/{research}/questions", {"question": "When are the loans due?"}
-    assert client.post(url, json=question).status_code == 409
-    answer(client, research, shown)
-    assert wait_for(client, research, "done", "failed")["files"]
-    assert client.post(url, json=question).json()["answer"] == "About: When are the loans due?"
+def test_the_chat_is_kept():
+    llm = FakeLLM({"assistant": [Choice(kind="ask", text="Which loan?"), Choice(kind="app", text="Add the files first.")]})
+    client = TestClient(create_app(make_review=no_model, make_llm=lambda: llm))
+    research = create(client)
+    url = f"/api/researches/{research}/chat"
+    client.post(url, json={"text": " When are the loans due? ", "may_send_names": True})
+    said = client.post(url, json={"text": "What now?"}).json()["messages"]
+    assert [(m["number"], m["role"]) for m in said] == [(1, "user"), (2, "agent"), (3, "user"), (4, "agent")]
+    assert said[0]["text"] == "When are the loans due?" and said[3]["text"] == "Add the files first."
+    assert "agent: Which loan?" in llm.prompts[1][1]  # it knows what was said before
+    assert client.post(url, json={"text": "  "}).status_code == 422
+
+    again = TestClient(create_app(make_review=no_model))  # after a restart
+    assert again.get(url).json()["messages"] == said
 
 
 def test_an_unknown_research_and_a_strange_host_are_refused():

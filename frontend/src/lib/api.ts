@@ -1,6 +1,6 @@
 // The only file that knows where the data comes from. The panels just call `api`.
 import { sampleApi } from './sampleApi'
-import type { Answer, Decisions, NewResearch, OutputKind, Research, Settings, StepPart, Summary } from './types'
+import type { Chat, Decisions, NewResearch, OutputKind, Research, Settings, StepPart, Summary } from './types'
 
 export type Api = {
   getSettings(): Promise<Settings>
@@ -22,7 +22,10 @@ export type Api = {
   saveEdit(id: string, number: number, fileName: string, content: Blob): Promise<Research> // number: its place in files
   undoEdit(id: string, number: number, fileName: string): Promise<Research> // back to the file that code made
   chooseDesign(id: string, design: string): Promise<Research> // makes the files again, which takes some seconds
-  ask(id: string, question: string): Promise<Answer>
+  getChat(id: string): Promise<Chat>
+  sendMessage(id: string, text: string): Promise<Chat> // comes back with the answer
+  approveCard(id: string, number: number, maySendNames: boolean): Promise<Chat> // the card of that message
+  cancelCard(id: string, number: number): Promise<Chat>
   documentUrl(id: string, docId: string): string
 }
 
@@ -97,7 +100,11 @@ const liveApi: Api = {
     request(`/researches/${id}/files/${number}/edit?name=${encodeURIComponent(fileName)}`, { method: 'DELETE' }),
 
   chooseDesign: (id, design) => send('POST', `/researches/${id}/design`, { design }),
-  ask: (id, question) => send('POST', `/researches/${id}/questions`, { question }),
+  getChat: (id) => request(`/researches/${id}/chat`),
+  sendMessage: (id, text) => send('POST', `/researches/${id}/chat`, { text }),
+  approveCard: (id, number, maySendNames) =>
+    send('POST', `/researches/${id}/chat/${number}/approve`, { may_send_names: maySendNames }),
+  cancelCard: (id, number) => send('POST', `/researches/${id}/chat/${number}/cancel`, {}),
   documentUrl: (id, docId) => `/api/researches/${id}/documents/${encodeURIComponent(docId)}`,
 }
 
