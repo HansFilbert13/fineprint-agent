@@ -37,7 +37,12 @@ NEWS = "Announcement: the largest customer has left"
     ({"a.pdf": [APPLICATION]}, ["evidence"]),
     ({"a.pdf": [APPLICATION], "n.pdf": [NEWS]}, ["report"]),
     ({"n.pdf": [NEWS]}, ["application", "report"]),
-    ({"loan_application-2026.pdf": [""], "n.pdf": [NEWS]}, ["report"]),  # a scan that could not be read
+    ({"loan_application.pdf": [NEWS], "annual_report.pdf": [NEWS]}, ["application", "report"]),  # only the names are right
+    ({"loan_application.pdf": ["Annual report", OPINION, BALANCE]}, ["application"]),
+    ({"annual_report.pdf": [APPLICATION]}, ["evidence"]),
+    ({"loan_application.pdf": [""]}, ["application", "report"]),  # a scan that could not be read
+    ({"a.pdf": ["Dear Sir", APPLICATION], "n.pdf": [NEWS]}, ["report"]),  # after a letter
+    ({"a.pdf": ["Form 7\nApplicant: Demo\nAmount requested: HK$5,000"], "n.pdf": [NEWS]}, ["report"]),  # no title
     ({"a.pdf": ["貸款申請表"], "n.pdf": [NEWS]}, ["report"]),
     ({"a.pdf": [APPLICATION, OPINION, BALANCE]}, []),  # everything in one file
 ])

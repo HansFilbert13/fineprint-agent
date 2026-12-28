@@ -48,7 +48,15 @@ _APPLICATION = re.compile(
     r"|(?:貸款|贷款|融資|融资|信貸|信贷|授信).{0,6}申[請请]|申[請请].{0,6}(?:貸款|贷款|融資|融资|信貸|信贷|授信)",
     re.IGNORECASE,
 )
-TITLE_CHARS = 400  # the title of an application is near the top of its first page
+# What a loan form asks for. One alone can be in any document, two on one page are a form.
+_FORM_FIELDS = (
+    re.compile(r"\bapplicants?\b|\bname of (?:the )?borrower\b|申請人|申请人", re.IGNORECASE),
+    re.compile(rf"\b(?:{_MONEY}|amount)s? (?:requested|required|applied for)\b|\brequested (?:{_MONEY}|amount)\b|(?:貸款|贷款|申請|申请)(?:金額|金额)", re.IGNORECASE),
+    re.compile(rf"\bpurpose of (?:the )?{_MONEY}\b|(?:貸款|贷款)用途", re.IGNORECASE),
+    re.compile(r"\bdate of application\b|申請日期|申请日期", re.IGNORECASE),
+)
+FIRST_PAGES = 3  # an application can start with a cover or a letter
+TITLE_CHARS = 400  # a title is near the top of its page
 _CODE = re.compile(r"^[0-9a-f]{16,}_")  # some site builders put it before the name of a file
 _WORD = r"(?:[A-Z][\w&'’-]*\.?|\d+[A-Z]\w*|&|\([A-Z][\w .-]*\))"
 _COMPANY = re.compile(
@@ -90,22 +98,23 @@ def has_audited_report(pages: list[str]) -> bool:
     )
 
 
-def _is_application(document: DocumentInfo, first_page: str) -> bool:
-    name = re.sub(r"[\W_]+", " ", document.name)
-    title = " ".join(first_page.split())[:TITLE_CHARS]
-    return bool(_APPLICATION.search(name) or _APPLICATION.search(title))
+def _is_application(pages: list[str]) -> bool:
+    """Judged by the text inside. A file name can be wrong, so it does not count."""
+    return any(
+        _APPLICATION.search(" ".join(text.split())[:TITLE_CHARS]) or sum(bool(f.search(text)) for f in _FORM_FIELDS) >= 2
+        for text in pages[:FIRST_PAGES]
+    )
 
 
 def missing_files(documents: list[DocumentInfo], texts: list[str]) -> list[Missing]:
     """What the user still has to add. texts is what read_everything gives: the file names, then every page in order."""
-    applications = 0
-    start = len(documents)
+    pages = texts[len(documents) :]  # without the names
+    applications = start = 0
     for document in documents:
-        applications += _is_application(document, "".join(texts[start : start + 1]) if document.pages else "")
+        applications += _is_application(pages[start : start + document.pages])
         start += document.pages
-    has_report = has_audited_report(texts)
     missing: list[Missing] = [] if applications else ["application"]
-    if not has_report:
+    if not has_audited_report(pages):
         # With only an application there is nothing at all to check it against.
         missing.append("evidence" if applications == len(documents) else "report")
     return missing

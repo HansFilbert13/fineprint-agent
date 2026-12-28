@@ -508,6 +508,16 @@ def test_a_missing_application_is_named_and_is_no_red_flag():
     assert shown["status"] == "waiting_for_review" and "missing-report" not in [c["claim_id"] for c in shown["claims"]]
 
 
+def test_a_wrong_file_name_does_not_fool_the_check():
+    client = TestClient(create_app(make_review=no_model))
+    research = create(client)
+    upload(client, research, "loan_application.pdf", PDF)
+    upload(client, research, "annual_report.pdf", APPLICATION)
+    start(client, research, may_send_names=True, without_report=False)
+    shown = wait_for(client, research, "waiting_for_accounts", "waiting_for_review", "failed")
+    assert shown["status"] == "waiting_for_accounts" and shown["missing"] == ["report"]
+
+
 def test_with_the_report_nothing_is_asked():
     client = TestClient(create_app(practice=True))
     research = example(client)
