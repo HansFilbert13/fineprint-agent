@@ -264,7 +264,7 @@ button:disabled {
 .workspace {
   display: grid;
   flex: 1;
-  grid-template-columns: 250px minmax(0, 1fr) 310px;
+  grid-template-columns: 290px minmax(0, 1fr) 310px;
   gap: 12px;
   min-height: 0;
   padding: 0 12px 12px;
@@ -276,6 +276,10 @@ button:disabled {
 
 .workspace.viewing {
   grid-template-columns: 230px minmax(0, 1fr) minmax(0, 1.2fr);
+}
+
+.workspace.searching {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 250px;
 }
 
 .panel {
@@ -2146,7 +2150,8 @@ progress::-moz-progress-bar {
 
   .workspace,
   .workspace.reading,
-  .workspace.viewing {
+  .workspace.viewing,
+  .workspace.searching {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -2188,35 +2193,161 @@ progress::-moz-progress-bar {
   overflow-wrap: anywhere;
 }
 
+.upload .button {
+  width: 100%;
+  margin-top: 14px;
+  color: white;
+  background: var(--button);
+  border-color: var(--button);
+  border-radius: 20px;
+}
+
 .finder {
-  margin: 18px 0;
-}
-
-.finder .ask-row {
-  align-items: stretch;
-}
-
-.finder .ask-row .field {
-  min-width: 0;
-}
-
-.finder .ask-row .main {
-  flex-shrink: 0;
-  margin: 0;
-}
-
-.found {
-  display: grid;
-  gap: 8px;
   margin-top: 10px;
 }
 
-.found li {
-  display: grid;
-  gap: 6px;
-  justify-items: start;
+.search,
+.results {
   padding: 12px;
-  overflow-wrap: anywhere;
-  border: 1px solid var(--line);
+  background: var(--raised);
+  border-radius: 20px;
+}
+
+.search:focus-within {
+  outline: 2px solid var(--accent);
+}
+
+.search input {
+  width: 100%;
+  padding: 0 4px;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  outline: 0; /* the whole block has one */
+}
+
+.search div {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+  padding-left: 4px;
+}
+
+.search button {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  background: var(--ground);
+  border: 0;
+  border-radius: 50%;
+}
+
+.line-icon {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.results {
+  margin-top: 8px;
+}
+
+.results header,
+.results footer {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.results h3,
+.results footer small {
+  flex: 1;
+}
+
+.results h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.results > .plain {
+  display: block;
+  width: fit-content;
+  margin-left: 31px; /* under the titles */
+}
+
+.results .plain {
+  padding: 6px 8px;
+  background: none;
+  border: 0;
   border-radius: 6px;
+}
+
+.results .plain:hover {
+  background: var(--ground);
+}
+
+.results .main {
+  margin: 0;
+  padding: 7px 16px;
+  border-radius: 18px;
+}
+
+.results li {
+  padding: 8px 0;
+}
+
+.results label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  cursor: pointer;
+}
+
+.results label span {
+  display: -webkit-box;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4; /* so the year at the end of a long name shows */
+}
+
+.searching .results label span {
+  -webkit-line-clamp: none;
+}
+
+.results input {
+  flex-shrink: 0;
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.results li > :not(label) {
+  display: block;
+  margin-left: 39px; /* under the title */
+  overflow-wrap: anywhere;
+}
+
+.upload .button:hover {
+  background: var(--ink);
+}
+
+.welcome .actions {
+  margin-top: 20px;
+}
+
+.welcome .actions .main {
+  margin: 0;
 }
