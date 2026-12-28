@@ -107,7 +107,7 @@ def _is_application(pages: list[str]) -> bool:
 
 
 def missing_files(documents: list[DocumentInfo], texts: list[str]) -> list[Missing]:
-    """What the user still has to add. texts is what read_everything gives: the file names, then every page in order."""
+    """What the user still has to add. texts is what every_text gives: the file names, then every page in order."""
     pages = texts[len(documents) :]  # without the names
     applications = start = 0
     for document in documents:

@@ -27,7 +27,7 @@ from fineprint.agent.actions import Card
 from fineprint.agent.assistant import Situation, assist
 from fineprint.agent.llm import LLM, ChatLLM
 from fineprint.agent.notes import Note, review_notes
-from fineprint.agent.run import CreditReview, read_everything, ready_tools
+from fineprint.agent.run import CreditReview, ready_tools
 from fineprint.agent.state import Decision
 from fineprint.api.activity import Part, Step, describe
 from fineprint.api.store import WORKING, Agent, Message, OutputFile, OutputKind, Record, Research, Store, Summary
@@ -37,7 +37,7 @@ from fineprint.outputs.edited import CannotSave, can_edit, edited_path, save_edi
 from fineprint.outputs.files import make_files, save_files
 from fineprint.outputs.memo import to_pdf
 from fineprint.outputs.sample import PACKAGE, PreparedReplies
-from fineprint.tools.documents import KINDS, ignored_files, list_documents
+from fineprint.tools.documents import KINDS, every_text, ignored_files, list_documents
 from fineprint.tools.reports import CannotAdd, download_report, find_reports, likely_borrower, missing_files
 from fineprint.tools.titles import find_titles
 
@@ -440,9 +440,12 @@ def create_app(
         )
 
         def first_part() -> None:
-            pages = texts.get(record.id) or read_everything(ready_tools())
-            texts[record.id] = pages
+            pages = texts.get(record.id) or every_text(quick=True)
             missing = missing_files(record.documents, pages)
+            if set(missing) & {"evidence", "report"} and record.id not in texts:
+                pages = every_text()  # read with care before we say that there is no audited report
+                missing = missing_files(record.documents, pages)
+            texts[record.id] = pages
             is_missing = bool({"evidence", "report"} & set(missing))  # no audited report, which is a red flag
             if missing and is_first and not without_report:
                 # Ask before the model is used, so the user does not pay for a review that must be done again.

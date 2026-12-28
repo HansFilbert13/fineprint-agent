@@ -39,7 +39,7 @@ from fineprint.contract import (
     failure,
     success,
 )
-from fineprint.tools.pdf_pages import SCAN_NOTE, SPACING, UNREAD_NOTE, can_read_scans, open_page, read_page
+from fineprint.tools.pdf_pages import LITTLE_TEXT, SCAN_NOTE, SPACING, UNREAD_NOTE, can_read_scans, open_page, read_page
 from fineprint.tools.wording import other_wordings
 
 KINDS = {
@@ -53,6 +53,8 @@ SMALL_FILE = 500  # bytes. Smaller files are not compared, because reading one t
 QUOTE_LIMIT = 400  # same cap as Citation.quote
 QUERY_LIMIT = 200
 MAX_HITS = 50
+GROUP = 10  # pages of a PDF read with one opening
+CAREFUL_PAGES = 3  # the start of a file says what it is, so a quick look reads it with care
 CONTEXT = 120  # characters shown on each side of a match
 LOOKALIKES = ("'\u2018\u2019", '"\u201c\u201d', "-\u2010\u2011\u2013\u2014\u2212")  # straight and curly marks
 
@@ -393,6 +395,12 @@ def _page_count(path: Path) -> int:
         return len(_sheets(path, path.stat().st_mtime_ns))
     if path.suffix.lower() != ".pdf":
         return len(_parts(path, path.stat().st_mtime_ns))
+    return _pdf_page_count(path, path.stat().st_mtime_ns)
+
+
+@lru_cache(maxsize=256)
+def _pdf_page_count(path: Path, modified: int) -> int:
+    """Kept, because get_page asks for every page and counting a long PDF takes half a second."""
     import pdfplumber
 
     with pdfplumber.open(path) as pdf:
@@ -407,10 +415,35 @@ def _page_text(path: Path, page: int) -> str:
         return "\n".join([sheet.title, *map(_row_text, sheet.rows), *sheet.notes])
     if suffix != ".pdf":
         return "\n".join(block.text for block in _parts(path, modified)[page - 1])
+    text = _printed(path, modified, page).text
+    if text.strip() and UNREAD_NOTE not in text:
+        return text
     import pdfplumber
 
-    with pdfplumber.open(path) as pdf:
+    with pdfplumber.open(path) as pdf:  # maybe a scan, which takes long to read, so only this page
         return read_page(path, modified, pdf.pages[page - 1])
+
+
+class _Printed(NamedTuple):
+    text: str  # as read_page gives it without reading scans
+    has_images: bool
+
+
+def _printed(path: Path, modified: int, page: int) -> _Printed:
+    return _printed_group(path, modified, (page - 1) // GROUP)[(page - 1) % GROUP]
+
+
+@lru_cache(maxsize=512)
+def _printed_group(path: Path, modified: int, group: int) -> list[_Printed]:
+    """A few pages at once. Opening a long PDF takes longer than reading a page, and most callers want them all."""
+    import pdfplumber
+
+    found = []
+    with pdfplumber.open(path) as pdf:
+        for page in pdf.pages[group * GROUP : (group + 1) * GROUP]:
+            found.append(_Printed(read_page(path, modified, page, read_scans=False), bool(page.images)))
+            page.close()
+    return found
 
 
 def _locator(page: int, is_scan: bool) -> str:
@@ -493,20 +526,57 @@ def _all_pages(path: Path, modified: int) -> _Pages:
     """
     if KINDS.get(path.suffix.lower()) != "pdf":
         return _Pages([_page_text(path, n) for n in range(1, _page_count(path) + 1)], set(), [])
-    import pdfplumber
-
     pages = _Pages([], set(), [])
-    with pdfplumber.open(path) as pdf:
-        for number, page in enumerate(pdf.pages, 1):
-            text = read_page(path, modified, page, read_scans=len(pages.scans) < MAX_SCANS)
-            if text.startswith(SCAN_NOTE):
-                pages.scans.add(number)
-            elif UNREAD_NOTE in text or (not text.strip() and page.images):
-                pages.unread.append(number)
-            # Our own notes must not be found by a search.
-            pages.texts.append(text.removeprefix(SCAN_NOTE).replace(UNREAD_NOTE, "").strip())
-            page.close()
+    for number in range(1, _page_count(path) + 1):
+        text, has_images = _printed(path, modified, number)
+        if (UNREAD_NOTE in text or not text.strip()) and len(pages.scans) < MAX_SCANS:
+            text = _page_text(path, number)
+        if text.startswith(SCAN_NOTE):
+            pages.scans.add(number)
+        elif UNREAD_NOTE in text or (not text.strip() and has_images):
+            pages.unread.append(number)
+        # Our own notes must not be found by a search.
+        pages.texts.append(text.removeprefix(SCAN_NOTE).replace(UNREAD_NOTE, "").strip())
     return pages
+
+
+def every_text(quick: bool = False) -> list[str]:
+    """The names of the files, then the text of every page in order. Not a tool of the LLM.
+
+    quick reads a 175-page PDF in seconds instead of minutes, but it does not know columns
+    or hidden text. So use it only to look for words, and never to quote a page.
+    """
+    documents = list_documents().data
+    files = _files()
+    texts = [document.name for document in documents]
+    for document in documents:
+        if document.pages:
+            texts += _file_texts(document, files[document.doc_id], quick)
+    return texts
+
+
+def _file_texts(document: DocumentInfo, path: Path, quick: bool) -> list[str]:
+    texts = [""] * document.pages
+    with_care = list(range(1, document.pages + 1))
+    if quick and document.kind == "pdf":
+        try:
+            texts = _quick_texts(path)
+            with_care = [n for n in with_care if n <= CAREFUL_PAGES or len(texts[n - 1].split()) < LITTLE_TEXT]
+        except ImportError:
+            raise
+        except Exception:  # the quick program cannot open it, so use the other one
+            texts = [""] * document.pages
+    for number in with_care:
+        page = get_page(document.doc_id, number)
+        texts[number - 1] = page.data if page.ok else ""
+    return texts
+
+
+def _quick_texts(path: Path) -> list[str]:
+    import pymupdf
+
+    with pymupdf.open(path) as pdf:
+        return [page.get_text() for page in pdf]
 
 
 def _query_pattern(query: str) -> re.Pattern[str]:

@@ -518,6 +518,23 @@ def test_a_wrong_file_name_does_not_fool_the_check():
     assert shown["status"] == "waiting_for_accounts" and shown["missing"] == ["report"]
 
 
+def test_a_report_is_only_called_missing_after_reading_with_care(monkeypatch):
+    real, asked = server.every_text, []
+
+    def blind_at_first(quick=False):
+        asked.append(quick)
+        return [text if not quick else "" for text in real()]
+
+    monkeypatch.setattr(server, "every_text", blind_at_first)
+    client = TestClient(create_app(make_review=fake_review))
+    research = create(client)
+    upload(client, research, "a.pdf", APPLICATION)
+    upload(client, research, "b.pdf", REPORT)
+    start(client, research, may_send_names=True, without_report=False)
+    shown = wait_for(client, research, "waiting_for_accounts", "waiting_for_review", "failed")
+    assert shown["status"] == "waiting_for_review" and asked == [True, False]
+
+
 def test_with_the_report_nothing_is_asked():
     client = TestClient(create_app(practice=True))
     research = example(client)

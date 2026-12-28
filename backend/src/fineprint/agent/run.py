@@ -25,19 +25,6 @@ from fineprint.tools import TOOLS
 WEB_TOOLS = ("web_search", "fetch_url")
 
 
-def read_everything(tools: dict) -> list[str]:
-    """The text of every uploaded page, after the names of the files."""
-    if not {"list_documents", "get_page"} <= tools.keys():
-        return []
-    documents = tools["list_documents"]()
-    texts = [document.name for document in documents.data or []]
-    for document in documents.data or []:
-        for number in range(1, document.pages + 1):
-            page = tools["get_page"](doc_id=document.doc_id, page=number)
-            texts.append(page.data if page.ok else "")
-    return texts
-
-
 def ready_tools() -> dict:
     """The tools the LLM may see. Leaves out tools that cannot work yet."""
     hidden = set()
