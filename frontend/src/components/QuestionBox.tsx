@@ -70,9 +70,14 @@ export default function QuestionBox({ researchId, citation, onOpen }: Props) {
             <p className="question">{question}</p>
             {!answer && !problem && <Working>Looking in the pages that were read…</Working>}
             {(answer || problem) && <p className={problem ? 'problem' : ''}>{answer?.answer ?? problem}</p>}
-            {answer?.citations.map((quoted, number) => (
-              <Quote key={number} citation={quoted} isOpen={citation === quoted} onOpen={onOpen} />
-            ))}
+            {answer && answer.citations.length > 0 && (
+              <details className="references">
+                <summary>References ({answer.citations.length})</summary>
+                {answer.citations.map((quoted, number) => (
+                  <Quote key={number} citation={quoted} isOpen={citation === quoted} onOpen={onOpen} />
+                ))}
+              </details>
+            )}
           </div>
         ))}
         <div ref={end} />
