@@ -3,8 +3,9 @@ import httpx
 import pytest
 
 from fineprint import config
+from fineprint.contract import DocumentInfo
 from fineprint.tools import reports, web
-from fineprint.tools.reports import CannotAdd, download_report, find_reports, has_audited_report, likely_borrower
+from fineprint.tools.reports import CannotAdd, download_report, find_reports, has_audited_report, likely_borrower, missing_files
 
 OPINION = "INDEPENDENT AUDITOR'S REPORT\nIn our opinion, the statements give a true and fair view."
 BALANCE = "Consolidated statement of financial position\n" + "\n".join(f"Item {n} 1{n},500 2{n},300" for n in range(6))
@@ -17,10 +18,32 @@ BALANCE = "Consolidated statement of financial position\n" + "\n".join(f"Item {n
     ([OPINION], False),
     (["Contents: Independent auditor's report 12, Statement of financial position 15", BALANCE], False),
     (["獨立核數師報告 我們認為", "綜合財務狀況表 " + "1,234 5,678 " * 5], True),
+    ([OPINION.replace("INDEPENDENT AUDITOR'S REPORT", "Report of Independent Registered Public Accounting Firm"), BALANCE], True),  # US
     ([], False),
 ])
 def test_what_counts_as_an_audited_report(pages, found):
     assert has_audited_report(pages) is found
+
+
+APPLICATION = "Business Loan Application\nApplicant\nDemo Trading Limited"
+NEWS = "Announcement: the largest customer has left"
+
+
+@pytest.mark.parametrize("files, missing", [
+    ({"a.pdf": [APPLICATION], "b.pdf": ["Annual report", OPINION, BALANCE]}, []),
+    ({"b.pdf": ["Annual report", OPINION, BALANCE], "a.pdf": [APPLICATION]}, []),  # the order does not matter
+    ({"b.pdf": ["Annual report", OPINION, BALANCE]}, ["application"]),
+    ({"b.pdf": ["Annual report", OPINION, BALANCE, "We review each loan application."]}, ["application"]),  # only a mention
+    ({"a.pdf": [APPLICATION]}, ["evidence"]),
+    ({"a.pdf": [APPLICATION], "n.pdf": [NEWS]}, ["report"]),
+    ({"n.pdf": [NEWS]}, ["application", "report"]),
+    ({"loan_application-2026.pdf": [""], "n.pdf": [NEWS]}, ["report"]),  # a scan that could not be read
+    ({"a.pdf": ["貸款申請表"], "n.pdf": [NEWS]}, ["report"]),
+    ({"a.pdf": [APPLICATION, OPINION, BALANCE]}, []),  # everything in one file
+])
+def test_what_is_missing(files, missing):
+    documents = [DocumentInfo(doc_id=name, name=name, pages=len(pages), kind="pdf") for name, pages in files.items()]
+    assert missing_files(documents, [*files, *(page for pages in files.values() for page in pages)]) == missing
 
 
 def search_gives(monkeypatch, *hits):

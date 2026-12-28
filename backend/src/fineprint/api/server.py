@@ -38,7 +38,7 @@ from fineprint.outputs.files import make_files, save_files
 from fineprint.outputs.memo import to_pdf
 from fineprint.outputs.sample import PACKAGE, PreparedReplies
 from fineprint.tools.documents import KINDS, ignored_files, list_documents
-from fineprint.tools.reports import CannotAdd, download_report, find_reports, has_audited_report, likely_borrower
+from fineprint.tools.reports import CannotAdd, download_report, find_reports, likely_borrower, missing_files
 from fineprint.tools.titles import find_titles
 
 REQUEST = "Check this loan application before we lend."
@@ -442,10 +442,13 @@ def create_app(
         def first_part() -> None:
             pages = texts.get(record.id) or read_everything(ready_tools())
             texts[record.id] = pages
-            is_missing = not has_audited_report(pages)
-            if is_missing and is_first and not without_report:
+            missing = missing_files(record.documents, pages)
+            is_missing = bool({"evidence", "report"} & set(missing))  # no audited report, which is a red flag
+            if missing and is_first and not without_report:
                 # Ask before the model is used, so the user does not pay for a review that must be done again.
-                store.change(record.id, status="waiting_for_accounts", borrower=record.borrower or likely_borrower(pages))
+                store.change(
+                    record.id, status="waiting_for_accounts", missing=missing, borrower=record.borrower or likely_borrower(pages)
+                )
                 return
             review = new_review(record)
             store.change(record.id, run_ids=[*record.run_ids, review.run_id], log=review.trace.path)

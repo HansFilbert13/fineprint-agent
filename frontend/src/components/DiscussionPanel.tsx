@@ -45,7 +45,7 @@ function Content({ research, settings, citation, onStart, onDecide, onOpen, onAd
     case 'writing':
       return <Progress latest={research.activity.at(-1)} isWriting={research.status === 'writing'} />
     case 'waiting_for_accounts':
-      return <ReportNeeded settings={settings} onAddSources={onAddSources} onSkip={() => onStart(false, true)} />
+      return <ReportNeeded missing={research.missing} settings={settings} onAddSources={onAddSources} onSkip={() => onStart(false, true)} />
     case 'waiting_for_review':
       return <ClaimReview research={research} citation={citation} onDecide={onDecide} onOpen={onOpen} />
     case 'done':

@@ -17,6 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from html import unescape
 from pathlib import Path
+from typing import Literal
 from urllib.parse import unquote, urljoin, urlparse
 
 import httpx
@@ -24,6 +25,7 @@ from pydantic import BaseModel, Field
 
 from fineprint import config
 from fineprint.agent.uploads import STATEMENTS, _name_words
+from fineprint.contract import DocumentInfo
 from fineprint.tools import web
 from fineprint.verify import AUDIT_HEADING, OPINION
 
@@ -37,6 +39,16 @@ HAS_FIGURES = 8  # numbers on a page. A page that only names the statements has 
 HEADERS = {"User-Agent": "FinePrint/0.1"}
 BY_HAND = "Open the link, save the PDF and upload it here."
 _ANNUAL = re.compile(r"annual.{0,3}report|年報|年报", re.IGNORECASE)
+# The title in a US annual report. verify.py does not know it, so a quote from there is not yet labelled as audited.
+_US_AUDIT_HEADING = re.compile(r"report\s+of\s+independent\s+registered\s+public\s+accounting\s+firm", re.IGNORECASE)
+_MONEY = r"(?:loan|credit|facility|facilities|financing|mortgage|overdraft)"
+_ASKS = r"(?:application|request)"
+_APPLICATION = re.compile(
+    rf"\b{_MONEY}\b.{{0,30}}\b{_ASKS}\b|\b{_ASKS}\b.{{0,30}}\b{_MONEY}\b"
+    r"|(?:貸款|贷款|融資|融资|信貸|信贷|授信).{0,6}申[請请]|申[請请].{0,6}(?:貸款|贷款|融資|融资|信貸|信贷|授信)",
+    re.IGNORECASE,
+)
+TITLE_CHARS = 400  # the title of an application is near the top of its first page
 _CODE = re.compile(r"^[0-9a-f]{16,}_")  # some site builders put it before the name of a file
 _WORD = r"(?:[A-Z][\w&'’-]*\.?|\d+[A-Z]\w*|&|\([A-Z][\w .-]*\))"
 _COMPANY = re.compile(
@@ -60,17 +72,43 @@ class FoundReport(BaseModel):
     is_file: bool = Field(description="A PDF that can be added. If not, it is a page the user can open")
 
 
+Missing = Literal["application", "evidence", "report"]
+
+
 class CannotAdd(Exception):
     """The message is for the user, and says what to do next."""
 
 
 def has_audited_report(pages: list[str]) -> bool:
     """True if the files hold an auditor's opinion and a statement with figures."""
-    opinion = any(AUDIT_HEADING.search(text) and OPINION.search(text) for text in pages)
+    opinion = any(
+        (AUDIT_HEADING.search(text) or _US_AUDIT_HEADING.search(text)) and OPINION.search(text) for text in pages
+    )
     return opinion and any(
         any(name in " ".join(text.lower().split()) for name in STATEMENTS) and len(re.findall(r"\d[\d,]{2,}", text)) >= HAS_FIGURES
         for text in pages
     )
+
+
+def _is_application(document: DocumentInfo, first_page: str) -> bool:
+    name = re.sub(r"[\W_]+", " ", document.name)
+    title = " ".join(first_page.split())[:TITLE_CHARS]
+    return bool(_APPLICATION.search(name) or _APPLICATION.search(title))
+
+
+def missing_files(documents: list[DocumentInfo], texts: list[str]) -> list[Missing]:
+    """What the user still has to add. texts is what read_everything gives: the file names, then every page in order."""
+    applications = 0
+    start = len(documents)
+    for document in documents:
+        applications += _is_application(document, "".join(texts[start : start + 1]) if document.pages else "")
+        start += document.pages
+    has_report = has_audited_report(texts)
+    missing: list[Missing] = [] if applications else ["application"]
+    if not has_report:
+        # With only an application there is nothing at all to check it against.
+        missing.append("evidence" if applications == len(documents) else "report")
+    return missing
 
 
 def likely_borrower(pages: list[str]) -> str:

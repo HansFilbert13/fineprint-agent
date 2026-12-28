@@ -491,9 +491,21 @@ def only_an_application(client):
 def test_the_user_is_asked_for_the_annual_report_before_the_model_is_used():
     client = TestClient(create_app(make_review=no_model))
     research, shown = only_an_application(client)
-    assert shown["status"] == "waiting_for_accounts" and shown["borrower"]
+    assert shown["status"] == "waiting_for_accounts" and shown["borrower"] and shown["missing"] == ["evidence"]
     added = upload(client, research, "annual_report.pdf", REPORT).json()
     assert added["status"] == "not_started" and len(added["documents"]) == 2
+
+
+def test_a_missing_application_is_named_and_is_no_red_flag():
+    client = TestClient(create_app(make_review=fake_review))
+    research = create(client)
+    upload(client, research, "annual_report.pdf", REPORT)
+    start(client, research, may_send_names=True, without_report=False)
+    shown = wait_for(client, research, "waiting_for_accounts", "waiting_for_review", "failed")
+    assert shown["status"] == "waiting_for_accounts" and shown["missing"] == ["application"]
+    start(client, research)
+    shown = wait_for(client, research, "waiting_for_review", "failed")
+    assert shown["status"] == "waiting_for_review" and "missing-report" not in [c["claim_id"] for c in shown["claims"]]
 
 
 def test_with_the_report_nothing_is_asked():

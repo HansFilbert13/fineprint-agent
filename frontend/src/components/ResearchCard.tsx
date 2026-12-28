@@ -7,7 +7,7 @@ import { count, shortDate } from '@/lib/words'
 const STATUS: Record<ResearchStatus, string> = {
   not_started: 'Not started',
   running: 'Working',
-  waiting_for_accounts: 'Needs the annual report',
+  waiting_for_accounts: 'Needs a file',
   waiting_for_review: 'Needs your review',
   writing: 'Working',
   done: 'Done',

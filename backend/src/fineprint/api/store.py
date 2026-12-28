@@ -27,7 +27,7 @@ from fineprint.agent.state import Claim, Decision, Ratio
 from fineprint.api.activity import Part, Step
 from fineprint.contract import Citation, DocumentInfo, Finding
 from fineprint.outputs.designs import DEFAULT_DESIGN
-from fineprint.tools.reports import FoundReport
+from fineprint.tools.reports import FoundReport, Missing
 
 Agent = Literal["credit"]  # add the next agent here, and to frontend/src/lib/agents.ts
 OutputKind = Literal["memo", "slides"]
@@ -97,6 +97,7 @@ class Research(BaseModel):
     files: list[OutputFile] = Field(default_factory=list)
     error: str | None = None
     borrower: str = Field(default="", description="The company's name as code found it, to search for its report")
+    missing: list[Missing] = Field(default_factory=list, description="What code did not find in the files, while waiting for them")
     without_report: bool = Field(default=False, description="The user chose to go on without an audited annual report")
     reports: list[FoundReport] | None = Field(default=None, description="What the last web search found. None: not searched")
     web_files: dict[str, str] = Field(default_factory=dict, description="Files that came from the web, and their address")
