@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 from fineprint.outputs.case import shorten
-from fineprint.outputs.designs.common import FramedDeck, Letter
+from fineprint.outputs.designs.common import AnnualReport, FramedDeck
 from fineprint.outputs.photos import drawing, photo
+from fineprint.outputs.story import signed
 from fineprint.outputs.widths import fit_size
 
 YELLOW, BLACK, GREY = "FFD21F", "111111", "555555"
@@ -98,7 +99,7 @@ class SlideDeck(FramedDeck):
         self.foot(self.shown_of(len(shown), "Bars show how far each result is past its warning level."))
 
 
-class PageMemo(Letter):
+class PageMemo(AnnualReport):
     text_style = {"font": FONT, "size": 11, "color": BLACK}
     high, grey, accent, body = BLACK, GREY, BLACK, "333333"
     small_style = {"size": 9}
@@ -111,15 +112,17 @@ class PageMemo(Letter):
     quote_look = {"left": (YELLOW, 30), "pad": (0.08, 0.25, 0.08, 0.15)}
     other_look = {"left": (BLACK, 30), "pad": (0.08, 0.25, 0.08, 0.15)}
 
+    light, middle = FONT, "8A8A8A"
+    heading, group_style, title_look = {"bold": True}, {"size": 15, "bold": True}, {"size": 13}
+    section_size, shade, first_indent, head_gap = 27.0, "F0F0F0", 3.87, 26
+    versus, chart, colors, track, bar_height = "bars", "bars", (YELLOW, BLACK), "ECECEC", 0.28
+
     def red(self, words):
         """Yellow letters cannot be read on white, so what stands out gets a yellow ground."""
         return words, {"bold": True, "mark": YELLOW}
 
     def severity(self, word):
         return self.red(word) if word == "high" else word
-
-    def setup(self):
-        self.first_footer(3.87)
 
     def first_page(self):
         doc, story = self.doc, self.story
@@ -148,3 +151,24 @@ class PageMemo(Letter):
             self.small(page, more)
         self.key_figures(page, wide, (5.52, 2.61, 2.7, 2.7), before=6, size=10)
         self.not_covered(page, size=9.5, color=BLACK)
+
+    def head(self, header):
+        """The tower goes on as a thin side, with its yellow edge."""
+        self.head_picture(header, (photo("monolith-3", 0.85, 29.75), 0, 0, 0.85, 29.75), (drawing(0.12, 29.75, YELLOW), 0.85, 0, 0.12, 29.75))
+        self.gap(header, 22)
+        self.head_line(header, {"bold": True, "size": 10, "color": BLACK}, {"color": GREY}, under=BLACK, line_width=8)
+
+    def compare(self, into, width, quotes, values):
+        """The figure of the application stands on yellow, the other one on black."""
+        half = width / 2
+        looks = [{"fill": YELLOW, "pad": (0.2, 0.35, 0.22, 0.3)}, {"fill": BLACK, "pad": (0.2, 0.35, 0.22, 0.3)}]
+        for cell, cited, value, color in zip(self.row(self.grid(into, [half, half]), *looks), quotes, values, (BLACK, "FFFFFF")):
+            self.source(cell, cited, color=color)
+            self.text(cell, value, size=fit_size(value, (half - 0.8) / 2.54, 1, 30, 11, FONT, True), bold=True, color=color, line=0.9)
+            self.small(cell, f"“{cited.quote}”", color=color)
+        self.gap(into, 3)
+
+    def _percent(self, cell, g, sign=False, align="r", size=15):
+        """Yellow letters cannot be read on white."""
+        words = signed(abs(g.past)).removeprefix("+")
+        self.text(cell, self.red(words) if g.severity == "high" else words, align=align, keep=True, size=size, bold=True)

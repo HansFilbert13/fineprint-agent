@@ -4,7 +4,7 @@ from __future__ import annotations
 from math import sqrt
 
 from fineprint.outputs.case import shorten, to_number
-from fineprint.outputs.designs.common import FramedDeck, Letter, difference
+from fineprint.outputs.designs.common import AnnualReport, FramedDeck, difference
 from fineprint.outputs.photos import circle, drawing
 from fineprint.outputs.story import capital, count_word, place
 from fineprint.outputs.widths import fit_size
@@ -137,7 +137,7 @@ class SlideDeck(FramedDeck):
             x += slot
 
 
-class PageMemo(Letter):
+class PageMemo(AnnualReport):
     text_style = {"font": FONT, "size": 11, "color": INK}
     high, grey, accent, body = WINE, GREY, WINE, BODY
     title_style = {}
@@ -149,6 +149,13 @@ class PageMemo(Letter):
     section_size, finding_size = 20, 14.5
     quote_style = {"size": 11.5, "italic": True}
     quote_look = {"pad": (0.08, 0.1, 0.08, 0.25)}
+
+    light, middle = FONT, "B08A4A"
+    group_style, title_look = {"size": 16, "italic": True}, {"size": 14, "bold": False}
+    section_size, rule, shade, head_gap = 29.0, "BFC6CB", "EEF0F2", 34
+    quote_look, quote_style = {}, {"size": 13, "italic": True}
+    letters = (WINE, GREY)
+    versus, chart, colors = "circles", "circles", (WINE, "9BA4AB")
 
     def first_page(self):
         doc, story = self.doc, self.story
@@ -166,3 +173,9 @@ class PageMemo(Letter):
         self.flags_in_twos(doc, 17.4, {"top": (INK, 6), "pad": (0.2, 0, 0.15, 0)}, 0.85, 5, size=15, body={"size": 11.5})
         self.key_figures(doc, 17.4, (7.37, 3.54, 3.24, 3.25), before=8, size=10.5)
         self.not_covered(doc, size=10)
+
+    def head(self, header):
+        """A wine circle that leaves the page in the corner."""
+        self.head_picture(header, (drawing(2.6, 2.6, "FFFFFF", (WINE, circle(2.6, 0, 1.9))), 18.4, 0, 2.6, 2.6))
+        self.gap(header, 24)
+        self.head_line(header, {"italic": True, "size": 11, "color": GREY}, {"italic": True, "color": GREY}, 15.8)

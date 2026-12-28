@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from fineprint.outputs.case import shorten, to_number
-from fineprint.outputs.designs.common import FramedDeck, Letter, difference, gap_title, in_money, loan_line
+from fineprint.outputs.designs.common import AnnualReport, FramedDeck, difference, gap_title, in_money, loan_line
 from fineprint.outputs.photos import drawing
 from fineprint.outputs.story import LIMITS, count, last_sentence, places
 from fineprint.outputs.widths import count_lines, fit_size
@@ -125,7 +125,7 @@ def capital_limit(limit: str) -> str:
     return limit[:1].upper() + limit[1:]
 
 
-class PageMemo(Letter):
+class PageMemo(AnnualReport):
     text_style = {"font": FONT, "size": 9.5, "color": INK}
     high, grey, accent, body = BLUE, GREY, BLUE, BODY
     small_style = {"size": 7.5}
@@ -137,6 +137,11 @@ class PageMemo(Letter):
     quote_style = {"size": 9}
     quote_look = {"fill": "F1F3FF", "pad": (0.18, 0.25, 0.18, 0.2)}
     other_look = {"fill": PALE, "pad": (0.18, 0.25, 0.18, 0.2)}
+
+    light, middle = FONT, SKY
+    heading, group_style, title_look = {"bold": True, "track": -0.3}, {"size": 12, "bold": True}, {"size": 10.5}
+    section_size, shade = 23.0, "F1F3FF"
+    versus, chart, colors, track = "bars", "bars", (BLUE, INK), "D5DAF8"
 
     def first_page(self):
         doc, story = self.doc, self.story
@@ -161,3 +166,20 @@ class PageMemo(Letter):
             self.small(doc, more)
         self.key_figures(doc, 17.4, (7.41, 3.45, 3.24, 3.3), before=6, size=8.5)
         self.not_covered(doc, size=8)
+
+    def head(self, header):
+        """A blue band, with the words in white."""
+        self.head_picture(header, (drawing(21, 1.45, BLUE), 0, 0, 21, 1.45))
+        self.gap(header, 16)
+        self.head_line(header, {"bold": True, "color": "FFFFFF"}, {"color": MIST})
+
+    def signs_chart(self, into, width):
+        """One sentence about the most serious ratio, as on the slide."""
+        if worst := next(iter(self.ranked()), None):
+            (cell,) = self.row(self.grid(into, [width]), {"fill": PALE, "pad": (0.5, 0.6, 0.5, 0.6)})
+            words = f"{worst.title}: {worst.result}. It is flagged {worst.limit}."
+            start, _, end = words.partition(worst.result)
+            size = fit_size(words, (width - 1.4) / 2.54, 1, 18, 10, FONT, True)
+            self.text(cell, start, (worst.result, {"color": BLUE}), end, size=size, bold=True, line=1.05)
+            self.gap(into, 12)
+        super().signs_chart(into, width)

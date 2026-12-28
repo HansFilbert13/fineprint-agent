@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from fineprint.outputs.case import shorten
-from fineprint.outputs.designs.common import FramedDeck, Letter
+from fineprint.outputs.designs.common import AnnualReport, FramedDeck
 from fineprint.outputs.photos import drawing
 from fineprint.outputs.widths import fit_size
 
@@ -109,7 +109,7 @@ class SlideDeck(FramedDeck):
             self.text(11.9, y + 0.07, 0.98, 0.35, self.past(g), size=18, font=DEMI, color=DARK_GOLD if high else INK, align="r", anchor="ctr")
 
 
-class PageMemo(Letter):
+class PageMemo(AnnualReport):
     text_style = {"font": SANS, "size": 10, "color": INK}
     high, grey, accent, body = DARK_GOLD, GREY, "A67F2E", BODY
     title_style = {"font": SERIF}
@@ -121,8 +121,12 @@ class PageMemo(Letter):
     quote_look = {"left": (GOLD, 18), "pad": (0.05, 0.25, 0.05, 0.1)}
     other_look = {"left": (GREEN, 18), "pad": (0.05, 0.25, 0.05, 0.1)}
 
-    def setup(self):
-        self.first_footer(5.6)
+    light, strong, middle = SERIF, {"font": DEMI}, GOLD
+    group_style, title_look = {"size": 13, "color": GREEN}, {"size": 11.5}
+    section_size, section_color, first_indent = 23.0, GREEN, 5.6
+    shade, quote_style = "EDF1EE", {"size": 10.5, "font": SERIF}
+    letters = (DARK_GOLD, GREEN)
+    versus, chart, colors, track = "columns", "bars", (GOLD, GREEN), TRACK
 
     def first_page(self):
         story, doc = self.story, self.doc
@@ -151,3 +155,9 @@ class PageMemo(Letter):
             self.small(right, more)
         self.key_figures(right, 11.8, (4.67, 2.44, 2.44, 2.4), before=12)
         self.not_covered(right)
+
+    def head(self, header):
+        """The green side goes on as a thin edge."""
+        self.head_picture(header, (drawing(0.75, 29.75, GREEN, (GOLD, ((0.67, 0), (0.75, 0), (0.75, 29.75), (0.67, 29.75)))), 0, 0, 0.75, 29.75))
+        self.gap(header, 24)
+        self.head_line(header, {"font": DEMI, "color": DARK_GOLD}, {"color": GREY}, under=LINE, line_width=6)

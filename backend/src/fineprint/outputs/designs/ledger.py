@@ -1,8 +1,8 @@
 """K. Ledger: set like a page of accounts, with ruled lines and an amber column for problems. AREA 5."""
 from __future__ import annotations
 
-from fineprint.outputs.case import shorten, split_result
-from fineprint.outputs.designs.common import FramedDeck, Letter, difference
+from fineprint.outputs.case import shorten, split_result, to_number
+from fineprint.outputs.designs.common import AnnualReport, FramedDeck, difference
 from fineprint.outputs.memo_kit import READABLE
 from fineprint.outputs.story import LIMITS, page, short_name, signed, year_change
 from fineprint.outputs.widths import fit_size
@@ -150,7 +150,7 @@ class SlideDeck(FramedDeck):
             self.across(y + step - 0.02)
 
 
-class PageMemo(Letter):
+class PageMemo(AnnualReport):
     text_style = {"font": FONT, "size": 10, "color": INK}
     high, grey, accent, body = BROWN, GREY, INK, BODY
     subheading_style = {"bold": True, "size": 11.5}
@@ -161,15 +161,15 @@ class PageMemo(Letter):
     quote_look = {"top": (LINE, 6), "bottom": (LINE, 6), "pad": (0.12, 0, 0.12, 0)}
     other_look = {"fill": AMBER, "left": (EDGE, 6), "pad": (0.14, 0.2, 0.14, 0.15)}
 
+    light, middle = FONT, EDGE
+    heading, group_style, title_look = {"bold": True}, {"size": 12.5, "bold": True}, {"size": 11.5}
+    section_size, shade, badges = 21.0, AMBER, True
+    chart, colors = "none", (BROWN, INK)
+    result_look = {"fill": AMBER}
+
     def double_rule(self) -> None:
         self.row(self.grid(self.doc, [17.4]), {"top": (INK, 14), "bottom": (INK, 6)}, height=0.13, exact=True)
         self.gap(self.doc, 3)
-
-    def section(self, title, new_page=False):
-        if new_page:
-            self.new_page()
-            self.double_rule()
-        return super().section(title)
 
     def first_page(self):
         doc, story = self.doc, self.story
@@ -224,3 +224,30 @@ class PageMemo(Letter):
                     side = {"align": "r"} if k else {}
                     self.text(cell, words, size=size, bold=not n or (k == 3 and differs), color=color, keep=n < len(rows) - 1, **side)
         self.small(self.doc, self.figures_note(unit=True), size=7.5, before=3)
+
+    def head(self, header):
+        self.gap(header, 22)
+        self.row(self.grid(header, [self.width]), {"top": (INK, 14), "bottom": (INK, 6)}, height=0.13, exact=True)
+        self.head_line(header, {"bold": True, "color": INK}, {"color": GREY}, before=5)
+
+    def badge(self, cell, number, finding):
+        self.text(cell, f"{number}.", size=15, bold=True, color=BROWN if finding.severity == "high" else INK)
+
+    def compare(self, into, width, quotes, values):
+        """An entry in the accounts: both figures, and the difference in the amber column."""
+        one, other = (to_number(v) for v in values)
+        table = self.grid(into, [width - 6.4, 3.2, 3.2])
+        amber = {"fill": AMBER, "left": (EDGE, 6), "pad": (0.1, 0.2, 0.1, 0)}
+        pad = {"pad": (0.1, 0, 0.1, 0.1)}
+        for n, (cited, value) in enumerate(zip(quotes, values)):
+            line = {"top": (INK if not n else LINE, 6)}
+            cells = self.row(table, {**pad, **line}, {**pad, **line}, {**amber, **line})
+            self.text(cells[0], f"“{cited.quote}”", keep=True)
+            self.source(cells[0], cited, keep=True)
+            self.text(cells[1], value, size=15, bold=True, align="r")
+            self.text(cells[2], "")
+        off = (one or 0) - (other or 0)
+        end = {"top": (INK, 6), "bottom": (INK, 14)}
+        cells = self.row(table, {**pad, **end}, {**pad, **end}, {**amber, **end})
+        self.text(cells[0], "Difference", bold=True)
+        self.text(cells[2], f"{abs(off):,.10g} {'over' if off > 0 else 'under'}", size=12.5, bold=True, color=BROWN, align="r")

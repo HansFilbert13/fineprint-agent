@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from fineprint.outputs.case import shorten
-from fineprint.outputs.designs.common import FramedDeck, Letter
+from fineprint.outputs.designs.common import AnnualReport, FramedDeck
 from fineprint.outputs.photos import photo
 from fineprint.outputs.widths import fit_size
 
@@ -92,24 +92,24 @@ class SlideDeck(FramedDeck):
         self.foot()
 
 
-class PageMemo(Letter):
-    text_style = {"font": "Aptos", "size": 10, "color": INK}
-    high, grey, accent, body = RUST, "666D82", RUST, BODY
-    subheading_style = {"font": SEMI, "size": 11.5}
+class PageMemo(AnnualReport):
+    text_style = {"font": "Aptos", "size": 10.5, "color": INK}
+    high, grey, accent, body = RUST, "5F667C", RUST, BODY
+    light, strong = LIGHT, {"font": SEMI}
+    small_style = {"size": 8.5}
+    subheading_style = {"font": LIGHT, "size": 14, "color": RUST, "over": "D5D8E2", "line_width": 6, "line_space": 7}
+    table_style = {"size": 9.5}
+    section_size, lead_size = 22.0, 18.0
     table_lines = (INK, "D5D8E2")
-    rule = "AEB4C8"
-    quote_look = {"fill": "F2F3F8", "left": (PEACH, 24), "pad": (0.15, 0.25, 0.15, 0.15)}
-    other_look = {"fill": "F2F3F8", "left": (NAVY, 24), "pad": (0.15, 0.25, 0.15, 0.15)}
+    quote_style = {"size": 10.5}
+
+    versus, chart, colors, track = "bars", "bars", (RUST, NAVY), "E8EAF0"
 
     def first_page(self):
-        doc = self.doc
         shade = (("down", NAVY, ((0, 0.42), (0.5, 0.42), (0.85, 0.8), (1, 0.97))),)
         top = self.on_photo(photo("harbour-dusk-memo", 21, 7.9, shades=shade), 7.9)
         sample = "SAMPLE" if self.case.is_sample else ""
         self.text(top, ("Credit memo", {"bold": True}), f"  {self.story.date}\t{sample}", size=10.5, color="FFFFFF", tab=17.4, after=54)
         self.name(top, 17.2, 31, font=LIGHT, bold=False, color="FFFFFF", line=1.0)
-        self.gap(doc, 9)
-        self.asks(doc, size=11.5, after=9)
-        self.flags_in_twos(doc, 17.4, {"top": ("AEB4C8", 6), "pad": (0.18, 0, 0.2, 0)}, 0.7, 3, size=11.5, body={"size": 9.5})
-        self.key_figures(doc, 17.4, (7.12, 3.45, 3.37, 3.41), before=6)
-        self.not_covered(doc)
+        self.gap(self.doc, 12)
+        self.opening()

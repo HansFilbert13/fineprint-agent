@@ -9,11 +9,13 @@ from math import floor, log10
 from typing import Any
 
 from fineprint.contract import Citation, Finding
-from fineprint.outputs.case import shorten, split_result, to_number
-from fineprint.outputs.memo_kit import Memo
+from fineprint.outputs.case import STATUS_WORDS, TYPE_WORDS, shorten, split_result, to_number
+from fineprint.outputs.designs.visuals import Visuals
+from fineprint.outputs.memo_kit import LIMITS_NOTE, Memo, assumptions
 from fineprint.outputs.slide_kit import Deck, Run
-from fineprint.outputs.story import NO_FINDINGS, NO_LOAN, Gauge, Mismatch, Pair, Story, capital, count_word, place, short_name, signed
+from fineprint.outputs.story import NO_FINDINGS, NO_LOAN, Gauge, Mismatch, Pair, Story, capital, count_word, place, short_name, signed, split_marked, year_change
 from fineprint.outputs.widths import count_lines, fit_size
+from fineprint.tools.finance import load_rules
 
 SHORT = 45  # letters. A quote up to this long is shown large
 
@@ -297,7 +299,7 @@ class Letter(Memo):
         self.text(into, words, **{"size": 9, "color": self.body, "line": 1.08, **(body or {})})
 
     def key_figures(self, into, width: float, shares=(3.7, 1.7, 1.65, 1.65), before: float = 10, **style: Any) -> None:
-        self.text(into, "Key figures", before=before, after=3, keep=True, size=self.section_size - 1,
+        self.text(into, "Key figures", before=before, after=3, keep=True, size=min(self.section_size - 1, 15.5),
                   **{**self.title_style, **({"color": self.section_color} if self.section_color else {})})
         if self.case.key_figures:
             self.figures_table(into, width, shares, **{"size": 9, **style})
@@ -305,3 +307,451 @@ class Letter(Memo):
 
     def not_covered(self, into, **style: Any) -> None:
         self.text(into, ("Not covered  ", {"bold": True}), " ".join(self.story.open_points()), **{"size": 8.5, "color": self.body, "before": 6, **style})
+
+
+class Dossier(Letter):
+    """A memo that reads as one argued document, not as a stack of cards. The design draws the top of page 1.
+
+    Every page shares one grid: numbers hang in the margin column, words start next to it. Findings are
+    grouped by severity, so no finding repeats a line of labels. Who checked what is one table at the end.
+    """
+
+    margin_column = 1.35  # cm
+    light = "Arial"  # the font of large words and of numbers in the margin
+    strong: dict[str, Any] = {"bold": True}  # titles inside the text, and the words that carry a quote
+    number_size = 17.0
+    section_size, finding_size = 21.0, 12.0
+    lead_size = 17.0
+
+    def setup(self) -> None:
+        """From page 2 on, the borrower and the date are at the top."""
+        self.first_footer(0)
+        header = self.doc.sections[0].header.paragraphs[0]
+        header.style = self.doc.styles["Normal"]
+        self.write(header, f"{shorten(self.case.borrower, 70)}\tCredit memo, {self.story.date}", tab=self.width, after=12,
+                   under=self.table_lines[1], line_width=4, line_space=5, **{**self.small_style, "color": self.grey})
+
+    def hanging(self, into, number: int, *runs: Run, heading: int = 0, **style: Any):
+        """A line whose number hangs in the margin column."""
+        from docx.shared import Cm
+
+        paragraph = self.text(into, (f"{number} ", {"font": self.light, "size": self.number_size, "color": self.number_color or self.accent, "bold": False}),
+                              "\t", *runs, heading=heading, **style)
+        layout = paragraph.paragraph_format
+        layout.left_indent, layout.first_line_indent = Cm(self.margin_column), Cm(-self.margin_column)
+        layout.tab_stops.add_tab_stop(Cm(self.margin_column))
+        return paragraph
+
+    def section(self, title, new_page=False):
+        if new_page:
+            self.new_page()
+        self.text(self.doc, title, heading=1, before=0 if new_page else 26, after=8, keep=True, size=self.section_size, font=self.light,
+                  **({"color": self.section_color} if self.section_color else {}))
+        return self.doc, self.width
+
+    # Page 1, under the photo
+
+    def opening(self) -> None:
+        """The answer first, then the reasons, then the figures."""
+        doc, story = self.doc, self.story
+        self.text(doc, f"{story.headline()}.", size=self.lead_size, font=self.light, line=1.0, after=5)
+        words = f"{story.loan()}. {' '.join(story.score())}."
+        normal = self.text_style["size"]
+        self.asks(doc, size=fit_size(words, self.width / 2.54 * 0.96, 1, normal, normal - 1, self.text_style["font"], True), after=7)
+        flags = self.flags()
+        table = self.grid(doc, [self.width])
+        for number, finding, words in flags:
+            (cell,) = self.row(table, {"top": (self.table_lines[1], 4), "pad": (0.02, 0, 0.1, 0)})
+            self.hanging(cell, number, (f"{shorten(finding.title, 110)}. ", self.strong), (words, {"color": self.body}), size=self.text_style["size"] - 0.5)
+        if more := self.more_flags():
+            self.small(doc, more, before=2)
+        self.text(doc, story.trend_title() if self.case.key_figures else "Key figures", before=9, after=4, keep=True, size=self.lead_size - 2, font=self.light)
+        if self.case.key_figures:
+            self.figures_table(doc, self.width, (7.2, 3.4, 3.4, 3.4))
+        self.small(doc, self.figures_note(), before=3)
+        self.not_covered(doc, size=self.text_style["size"] - 1, before=4)
+
+    def figures_note(self, unit: bool = False) -> str:
+        if not self.case.key_figures:
+            return super().figures_note(unit)
+        start = f"{self.story.unit}, from" if self.story.unit else "From"
+        applied = " Applied: in the application." if any(f.claimed for f in self.case.key_figures) else ""
+        return f"{start} {self.story.figure_places()}.{applied}{self.story.red_note}"
+
+    # Findings
+
+    def finding(self, into, width, number, finding, quotes, notes, is_first):
+        self.group(finding.severity, is_first)
+        inner = width - self.margin_column
+        table = self.grid(into, [self.margin_column, inner])
+        long = sum(len(c.quote) for c in quotes) + len(finding.explanation) > 900  # longer than a page can hold
+        (cell,) = self.row(table, {"top": (self.table_lines[1], 4), "pad": (0.12, 0, 0.05, 0)}, span=2, split=long)
+        self.hanging(cell, number, (finding.title, {**self.strong, "size": self.finding_size}), keep=True)
+        _, cell = self.row(table, {}, {"pad": (0, 0, 0.16, 0)}, split=long)
+        self.text(cell, finding.explanation, color=self.body, line=1.1, keep=bool(quotes or notes))
+        if quotes:
+            self.exhibit(self.row(table, {}, {"pad": (0, 0, 0.12, 0)}, split=long)[1], inner, finding, quotes, long)
+        if notes:
+            _, cell = self.row(table, {}, {"pad": (0.02, 0, 0.1, 0)})
+            self.small(cell, notes, line=1.08)
+        self.gap(into, 9)
+
+    def group(self, severity: str, is_first: bool) -> None:
+        """'High severity' once above its findings."""
+        if is_first:
+            self.severity_now = ""
+        if severity != self.severity_now:
+            self.severity_now = severity
+            many = sum(f.severity == severity for _, f in self.case.numbered(calculated=False))
+            self.text(self.doc, f"{severity.capitalize()} severity", (f"   {many}", {"color": self.grey}), heading=2, before=4 if is_first else 12, after=5, keep=True,
+                      **{**self.subheading_style, "color": self.high if severity == "high" else self.text_style["color"]})
+
+    def exhibit(self, into, width: float, finding: Finding, quotes: list[Citation], long: bool) -> None:
+        """The quotes under the place where they are printed. Two that disagree are next to each other."""
+        gap = 0.45
+        for one, other in self.in_twos(quotes):
+            widths = [width / 2 - gap, width / 2 + gap] if other else [width]
+            table = self.grid(into, widths)
+            looks = [{"pad": (0, 0, 0.05, gap if other else 0)}]
+            if other:
+                looks.append({"left": (self.accent, 6), "pad": (0, gap, 0.05, 0)})
+            for cell, cited in zip(self.row(table, *looks, split=long), (one, other)):
+                self.source(cell, cited, after=2, keep=True)
+                before, telling, after = split_marked(cited.quote, finding)
+                if money := re.search(r"(?:HK\$|US\$|[$€£¥])\s?$", before):  # never half of an amount
+                    before, telling = before[: money.start()], money[0] + telling
+                self.text(cell, f"“{before}", (telling, self.strong), f"{after}”", line=1.1, **self.quote_style)
+            self.gap(into, 3)
+
+    # Warning signs, in the order of their severity
+
+    def warning_signs(self) -> None:
+        found = self.story.calculated
+        if not found:
+            return
+        into, width = self.section(self.story.warnings_title())
+        self.text(into, f"Code worked these out from the accounts. {LIMITS_NOTE} The appendix has the figures and the quotes.", color=self.body, line=1.1, after=8, keep=True)
+        table = self.table(into, width, [self.margin_column, width - self.margin_column - 5.8, 3.2, 2.6], ["", "Sign", "Result", "Flagged when"], right=(2, 3))
+        rules, now = load_rules(), ""
+        for number, finding in found:
+            if finding.severity != now:
+                now = finding.severity
+                (cell, *_) = self.row(table, {"bottom": table.line, "pad": (0.28, 0, 0.1, 0)}, span=4)
+                self.text(cell, f"{now.capitalize()} severity", keep=True, **{**table.look, **self.strong, "color": self.high if now == "high" else self.text_style["color"]})
+            result, no = split_result(finding.explanation), (str(number), {"color": self.accent})
+            if result is None:  # a new kind of sentence is shown whole, never dropped
+                self.add(table, no, finding.explanation, "", "")
+                continue
+            cells = self.add(table, no, (result.title, self.strong), self.red(result.result) if now == "high" else (result.result, self.strong), result.limit)
+            rule = rules.get(finding.check_id or "")
+            if rule and rule.rule_id != "significant_change":
+                assumed = " The appendix says what was assumed." if assumptions(result, rule, self.story.unit) else ""
+                self.text(cells[1], rule.description + assumed, **{**table.look, "color": self.body, "line": 1.05})
+
+    # Who checked what
+
+    def coverage(self) -> None:
+        super().coverage()
+        found = self.case.numbered(calculated=False)
+        if not found:
+            return
+        self.subheading(self.doc, "How each finding was checked")
+        table = self.table(self.doc, self.width, [self.margin_column, 6.65, 2.4, 3.0, 4.0], ["", "Finding", "Type", "Evidence", "Check"])
+        for number, finding in found:
+            self.add(table, (str(number), {"color": self.accent}), shorten(finding.title, 90), TYPE_WORDS[finding.type], STATUS_WORDS[finding.status], self.case.checked(finding))
+
+
+MARKS = {"high": "▲", "medium": "●", "low": "○"}  # shapes, so they also work without colour
+
+
+class AnnualReport(Visuals, Dossier):
+    """A memo set like the annual report of a bank. The design draws the top of page 1.
+
+    A heading is in the left column and what it says is next to it. The figures that matter are large, with
+    what to compare them to in grey. A tab at the top of every page has the name of the section.
+    Every design that uses it draws its own head(), and picks how it draws figures, see visuals.py.
+    """
+
+    heading: dict[str, Any] = {}  # how a title looks, apart from its size and font
+    group_style: dict[str, Any] = {}  # the line "High severity"
+    title_look: dict[str, Any] = {}  # the title of a finding
+    first_indent = 0.0  # cm, for a first page with a coloured side
+    head_gap = 24  # points between the head of a page and its text
+    badges = False  # True: the number stands in a badge, and the title is above the words
+    result_look: dict[str, Any] = {}  # of the column with the results
+
+    side, between = 4.7, 0.5  # cm: the left column, and the space next to it
+    shade = "F0F1F5"  # behind the latest year
+    middle = "D98E04"  # the mark of medium severity
+    figure_size = 30.0
+
+    def setup(self) -> None:
+        from docx.shared import Cm
+
+        self.first_footer(self.first_indent)
+        page = self.doc.sections[0]
+        page.header_distance = Cm(0)
+        first = page.header.paragraphs[0]._p  # the empty line that every header starts with
+        self.head(page.header)
+        self.gap(page.header, self.head_gap)
+        first.getparent().remove(first)
+
+    def head(self, header) -> None:
+        """The top of every page after the first one."""
+        table = self.grid(header, [3.2, self.width - 3.2])
+        self.gap(self.row(table, {"fill": self.accent}, height=0.55, exact=True)[0], 1)
+        look = {**self.small_style, "color": self.text_style["color"]}
+        left, right = self.row(table, {"pad": (0.12, 0, 0.1, 0), "bottom": (self.table_lines[1], 4)}, {"pad": (0.12, 0, 0.1, 0)})
+        self.text(left, "Credit memo", **{**look, **self.strong})
+        self.text(right, f"{shorten(self.case.borrower, 70)}, {self.story.date}", align="r", **{**look, "color": self.grey})
+        (left,) = self.row(table, {"pad": (0.1, 0, 0, 0)}, span=2)
+        self._field(self.text(left, "", **look), 'STYLEREF "Heading 1"', look)
+
+    def head_line(self, into, section: dict[str, Any], rest: dict[str, Any], width: float = 0, date: bool = True, **style: Any):
+        """The section on the left, the borrower and the date on the right. date=False if they do not fit."""
+        paragraph = self.text(into, "", tab=width or self.width, **{**self.small_style, **style})
+        self._field(paragraph, 'STYLEREF "Heading 1"', {**self.small_style, **section})
+        self.write_more(paragraph, f"\t{shorten(self.case.borrower, 45)}{f', {self.story.date}' if date else ''}", {**self.small_style, **rest})
+        return paragraph
+
+    def head_picture(self, header, *pictures: tuple[bytes, float, float, float, float]) -> None:
+        """Pictures behind the head: (picture, x, y, width, height). x and y are from the corner of the page."""
+        paragraph = self.text(header, "", size=1)
+        for picture, x, y, width, height in pictures:
+            self.backdrop(paragraph, picture, x - self.margins[0], y, width, height)
+
+    def section(self, title, new_page=False):
+        """A title that is a little too long for one line gets slightly smaller letters."""
+        normal = type(self).section_size
+        look = {"font": self.light, **({"color": self.section_color} if self.section_color else {}), **self.heading}
+        self.section_size = fit_size(title, self.width / 2.54 * 0.93, 1, normal, normal * 0.65, look["font"], look.get("bold", False))
+        if new_page:
+            self.new_page()
+        self.text(self.doc, title, heading=1, **{"before": 0 if new_page else 24, "after": 8, "keep": True, **look, "size": self.section_size})
+        return self.doc, self.width
+
+    def beside(self, into, title: str, after: float = 0.25):
+        """A line, a heading in the left column, and the cell next to it."""
+        line = {"top": (self.table_lines[1], 6)}
+        table = self.grid(into, [self.side, self.between, self.width - self.side - self.between])
+        left, _, right = self.row(table, {**line, "pad": (0.2, 0, after, 0)}, {**line}, {**line, "pad": (0.24, 0, after, 0)})
+        self.text(left, title, size=14, font=self.light, color=self.accent)
+        return right
+
+    # Page 1
+
+    def opening(self) -> None:
+        doc, story = self.doc, self.story
+        self.text(doc, f"{story.headline()}.", size=self.lead_size, font=self.light, line=1.02, after=7)
+        words = f"{story.loan()}. {' '.join(story.score())}."
+        normal = self.text_style["size"]
+        self.asks(doc, size=fit_size(words, self.width / 2.54 * 0.96, 1, normal, normal - 1, self.text_style["font"], True), after=16)
+        right = self.beside(doc, "In numbers", 0.5)
+        self.big_figures(right, self.width - self.side - self.between)
+        right = self.beside(doc, "Read these first")
+        table = self.grid(right, [0.95, self.width - self.side - self.between - 0.95])
+        for number, finding, words in self.flags():
+            left, cell = self.row(table, {}, {"pad": (0, 0, 0.24, 0)})
+            self.text(left, str(number), color=self.accent, **self.strong)
+            self.text(cell, (f"{shorten(finding.title, 110)}. ", self.strong), (words, {"color": self.body}), line=1.04)
+        if more := self.more_flags():
+            self.small(right, more)
+        self.text(self.beside(doc, "Not covered"), " ".join(story.open_points()), color=self.body, line=1.04)
+        self.figures_later = bool(self.case.key_figures)
+        if not self.figures_later:
+            self.small(doc, self.figures_note(), before=4)
+
+    def big_figures(self, into, width: float) -> None:
+        """What the application says against the accounts, and how many findings are serious."""
+        story = self.story
+        shown = [(m.label, m.claimed, f"in the application, {m.actual} in the accounts") for m in story.mismatches[:2]]
+        number, of, what = story.score()
+        shown.append(("High severity", number, of))
+        if len(shown) < 3:
+            shown += [(g.title, g.result, f"flagged {g.limit}") for g in story.shown_gauges(3 - len(shown))]
+        each = width / len(shown)
+        room = (each - 0.4) / 2.54
+        size = min(fit_size(value, room, 1, self.figure_size, 11, self.light) for _, value, _ in shown)
+        cells = self.row(self.grid(into, [each] * len(shown)), *[{"pad": (0, 0, 0, 0.4)}] * len(shown))
+        for cell, (label, value, words) in zip(cells, shown):
+            self.text(cell, label, **self.strong)
+            self.text(cell, value, size=size, font=self.light, line=0.95)
+            self.small(cell, words, line=1.05)
+
+    # Page 2: the key figures
+
+    def figures_page(self) -> None:
+        into, width = self.section(self.story.trend_title(), new_page=True)
+        figures = self.case.key_figures
+        now, before = self.story.years()
+        changes = [year_change(f) for f in figures]
+        columns = [("Applied", [f.claimed.text if f.claimed else "" for f in figures])] if any(f.claimed for f in figures) else []
+        columns.append((now, [f.current for f in figures]))
+        if any(f.prior for f in figures):
+            columns.append((before, [f.prior or "not read" for f in figures]))
+            columns.append(("Change", ["" if c is None else signed(c) for c in changes]))
+        each = min(2.9, 11.6 / len(columns))
+        look = {**self.text_style, **self.table_style}
+        size = min(fit_size(p, (each - 0.25) / 2.54, 1, look["size"], 5, look["font"], True) for _, printed in columns for p in printed)
+        table = self.table(into, width, [width - each * len(columns), *[each] * len(columns)], size=size)
+        table.right = range(1, len(columns) + 1)
+        latest = [head for head, _ in columns].index(now) + 1
+        rows: list[list[Run]] = [["", *[(head, {"bold": n == latest}) for n, (head, _) in enumerate(columns, 1)]]]
+        for n, figure in enumerate(figures):
+            values: list[Run] = [figure.label]
+            for k, (head, printed) in enumerate(columns, 1):
+                differs = head == "Applied" and figure.claimed and figure.claimed.differs
+                values.append(self.red(printed[n]) if differs else (printed[n], {"bold": k == latest}))
+            rows.append(values)
+        for n, values in enumerate(rows):
+            line = (self.table_lines[0], 8) if n == 0 else table.line
+            looks = [{"bottom": line, "pad": (0.1, 0.12, 0.1, 0), **({"fill": self.shade} if k == latest else {})} for k in range(len(values))]
+            for k, (cell, value) in enumerate(zip(self.row(table, *looks), values)):
+                self.text(cell, value, **table.look, **({"align": "r"} if k else {}))
+        self.keep_together(table)
+        self.small(into, self.figures_note(), before=5)
+
+    # Findings: the title on the left, what was found on the right
+
+    def finding(self, into, width, number, finding, quotes, notes, is_first):
+        self.group(finding.severity, is_first)
+        long = sum(len(c.quote) for c in quotes) + len(finding.explanation) > 900  # longer than a page can hold
+        side = 1.5 if self.badges else self.side
+        inner = width - side - self.between
+        line = {"top": (self.rule or self.table_lines[1], 4)}
+        table = self.grid(into, [side, self.between, inner])
+        pad = {"pad": (0.22, 0, 0.3, 0)}
+        left, _, right = self.row(table, {**line, **pad}, line, {**line, **pad}, split=long)
+        look = {**self.strong, "size": 11, "line": 1.02, **self.title_look}
+        if self.badges:
+            self.badge(left, number, finding)
+            self.text(right, finding.title, **{**look, "size": look["size"] + 1}, after=2, keep=True)
+        else:
+            title = self.text(left, (f"{number} ", {"color": self.number_color or self.accent}), "\t", finding.title, **look)
+            self.hang(title, 0.8)
+        self.text(right, finding.explanation, color=self.body, line=1.1, after=5 if quotes or notes else 0)
+        if quotes and not self.two_figures(right, inner, finding, quotes):
+            self.exhibit(right, inner, finding, quotes, long)
+        if notes:
+            self.small(right, notes, line=1.08, before=3)
+
+    def badge(self, cell, number: int, finding: Finding) -> None:
+        """The number of a finding, for a design with badges."""
+        self.text(cell, str(number), size=26, line=0.9, **{**self.heading, "font": self.light, "color": self.accent})
+
+    def exhibit(self, into, width: float, finding: Finding, quotes: list[Citation], long: bool) -> None:
+        if not self.quote_look:
+            super().exhibit(into, width, finding, quotes, long)
+            return
+        gap = 0.3
+        for one, other in self.in_twos(quotes):
+            table = self.grid(into, [(width - gap) / 2, gap, (width - gap) / 2] if other else [width])
+            looks = [self.quote_look, {}, self.other_look or self.quote_look] if other else [self.quote_look]
+            for cell, cited, style in zip(self.row(table, *looks, split=long)[::2], (one, other), ({}, self.other_style)):
+                self.source(cell, cited, after=2, keep=True, **({"color": style["color"]} if style else {}))
+                self.text(cell, *self.quoted(cited, finding), **{"line": 1.1, **self.quote_style, **style})
+            self.gap(into, 4)
+
+    def quoted(self, cited: Citation, finding: Finding, **look: Any) -> list[Run]:
+        """A quote with its telling words in bold, or in the look that is given."""
+        before, telling, after = split_marked(cited.quote, finding)
+        if money := re.search(r"(?:HK\$|US\$|[$€£¥])\s?$", before):  # never half of an amount
+            before, telling = before[: money.start()], money[0] + telling
+        return [f"“{before}", (telling, look or self.strong), f"{after}”"]
+
+    @staticmethod
+    def hang(paragraph, by: float) -> None:
+        from docx.shared import Cm
+
+        layout = paragraph.paragraph_format
+        layout.left_indent, layout.first_line_indent = Cm(by), Cm(-by)
+        layout.tab_stops.add_tab_stop(Cm(by))
+
+    def group(self, severity: str, is_first: bool) -> bool:
+        """'High severity' once above its findings. True if this finding is the first below it."""
+        if is_first:
+            self.severity_now = ""
+        if severity == self.severity_now:
+            return False
+        self.severity_now = severity
+        many = sum(f.severity == severity for _, f in self.case.numbered(calculated=False))
+        self.text(self.doc, self.mark(severity), f"  {severity.capitalize()} severity", (f"   {many}", {"color": self.grey}), heading=2,
+                  **{"before": 2 if is_first else 14, "after": 6, "keep": True, "size": 14, "font": self.light, "color": self.accent, **self.group_style})
+        return True
+
+    def mark(self, severity: str) -> Run:
+        color = {"high": self.high, "medium": self.middle}.get(severity, self.grey)
+        return MARKS[severity], {"font": "Arial", "size": 9 if severity == "high" else 12, "color": color, "bold": False}
+
+    @staticmethod
+    def is_figure(finding: Finding, quotes: list[Citation]) -> bool:
+        """Two short quotes that disagree about one number."""
+        if len(quotes) != 2 or finding.type != "contradiction" or any(len(c.quote) > SHORT for c in quotes):
+            return False
+        return all(to_number(split_marked(c.quote, finding)[1]) is not None for c in quotes)
+
+    def two_figures(self, into, width: float, finding: Finding, quotes: list[Citation]) -> bool:
+        """Two short quotes that disagree about one number: the numbers are large. False if they are other words."""
+        if not self.is_figure(finding, quotes):
+            return False
+        values = [split_marked(c.quote, finding)[1] for c in quotes]
+        if self.versus != "none" or self.quote_look:
+            self.compare(into, width, quotes, values)
+            return True
+        room = (width / 2 - 0.4) / 2.54
+        size = min(fit_size(v, room, 1, self.figure_size - 8, 11, self.light) for v in values)
+        for cell, cited, value in zip(self.row(self.grid(into, [width / 2] * 2), *[{"pad": (0, 0, 0.05, 0.4)}] * 2), quotes, values):
+            self.source(cell, cited)
+            self.text(cell, value, size=size, font=self.light, line=0.95)
+            self.small(cell, f"“{cited.quote}”")
+        return True
+
+    # Warning signs: the name, a mark, what it means, the result
+
+    def warning_signs(self) -> None:
+        found = self.story.calculated
+        if not found:
+            return
+        into, width = self.section(self.story.warnings_title())
+        self.text(into, f"Code worked these out from the accounts. {LIMITS_NOTE} The appendix has the figures and the quotes.", color=self.body, line=1.1, after=10, keep=True)
+        self.signs_chart(into, width)
+        table = self.table(into, width, [0.9, 4.1, 0.8, 6.4, 2.6, 2.6], ["", "Sign", "", "What it means", "Result", "Flagged when"], right=(4, 5))
+        rules = load_rules()
+        for number, finding in found:
+            result, no = split_result(finding.explanation), (str(number), {"color": self.accent})
+            if result is None:  # a new kind of sentence is shown whole, never dropped
+                self.add(table, no, finding.title, self.mark(finding.severity), finding.explanation, "", "")
+                continue
+            rule, words = rules.get(finding.check_id or ""), ""
+            if rule and rule.rule_id != "significant_change":
+                words = rule.description + (" The appendix says what was assumed." if assumptions(result, rule, self.story.unit) else "")
+            elif rule:  # a yearly change needs its two figures, not an explanation
+                words = f"{capital(result.figures).rstrip('.')}."
+            value = self.red(result.result) if finding.severity == "high" else (result.result, self.strong)
+            looks = [{"bottom": table.line, "pad": table.pad, **(self.result_look if n == 4 else {})} for n in range(6)]
+            values: list[Run] = [no, (result.title, self.strong), self.mark(finding.severity), (words, {"color": self.body}), value, result.limit]
+            for n, (cell, words_in) in enumerate(zip(self.row(table, *looks), values)):
+                self.text(cell, words_in, **table.look, **({"align": "r"} if n in table.right else {}))
+        used = [s for s in MARKS if any(f.severity == s for _, f in found)]
+        self.small(into, *[run for s in used for run in (self.mark(s), f"  {s.capitalize()} severity      ")], before=6)
+
+    # Who checked what is at the very end, with the other details
+
+    def coverage(self) -> None:
+        Memo.coverage(self)
+
+    def appendix(self) -> None:
+        super().appendix()
+        found = self.case.numbered(calculated=False)
+        if not found:
+            return
+        title = "How each finding was checked"
+        if self.story.calculated:
+            self.subheading(self.doc, title)
+        else:
+            self.section(title, new_page=True)
+        table = self.table(self.doc, self.width, [0.9, 6.5, 2.7, 3.3, 4.0], ["", "Finding", "Type", "Evidence", "Check"])
+        for number, finding in found:
+            self.add(table, (str(number), {"color": self.accent}), shorten(finding.title, 90), TYPE_WORDS[finding.type], STATUS_WORDS[finding.status], self.case.checked(finding))
+        if len(found) < 16:
+            self.keep_together(table)

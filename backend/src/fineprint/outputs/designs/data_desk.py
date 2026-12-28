@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 from fineprint.outputs.case import KeyFigure, shorten, to_number
-from fineprint.outputs.memo_kit import Memo
+from fineprint.outputs.designs.common import AnnualReport
 from fineprint.outputs.slide_kit import WIDE, Deck
-from fineprint.outputs.story import NO_LOAN, count_word, place, short_name, places, signed, year_change
+from fineprint.outputs.story import NO_LOAN, count_word, place, short_name, places, signed, split_marked, year_change
 from fineprint.outputs.widths import fit_size
 
 BLUE, RED, INK, GREY = "1D4E89", "C1272D", "14202E", "5A6673"
@@ -196,19 +196,18 @@ class SlideDeck(Deck):
         self.text(9.3, 5.62 if changes else 2.75, 3.2, 1.0, words + self.limits_note, size=11, color=GREY, line=1.08)
 
 
-class PageMemo(Memo):
+class PageMemo(AnnualReport):
     text_style = {"font": "Arial", "size": 10, "color": INK}
     high, grey = RED, GREY
     subheading_style = {"bold": True, "size": 12, "font": SERIF}
     table_lines = (INK, LINE)
     footer_line = LINE
 
-    def section(self, title, new_page=False):
-        if new_page:
-            self.new_page()
-        before = 0 if new_page else 14
-        self.text(self.doc, title, heading=1, size=17, bold=True, font=SERIF, before=before, after=7, under=INK, line_width=10, keep=True)
-        return self.doc, self.width
+    accent, body, light, middle = BLUE, "34414F", SERIF, "C98A1B"
+    heading, strong = {"bold": True, "under": INK, "line_width": 10}, {"bold": True}
+    group_style = {"size": 12.5, "bold": True}
+    section_size, shade = 20.0, PANEL
+    versus, chart, colors, track = "bars", "middle", (RED, BLUE), PALE
 
     def first_page(self):
         story, case, doc = self.story, self.case, self.doc
@@ -261,19 +260,26 @@ class PageMemo(Memo):
 
     def finding(self, into, width, number, finding, quotes, notes, is_first):
         widths = [7.2, 0.4, 4.7, 0.4, 4.7]
-        if is_first:
+        if self.group(finding.severity, is_first):
             self.pairs = self.grid(into, widths)
             for cell, words, color in zip(self.row(self.pairs, *[{"pad": (0, 0, 0.1, 0)}] * 5),
                                           ("", "", "One document says", "", "Another says"), (INK, INK, RED, INK, BLUE)):
                 self.text(cell, words, size=8.5, bold=True, color=color, keep=True)
         cells = self.row(self.pairs, *[{"top": (LINE, 6), "pad": (0.2, 0, 0.28, 0)}] * 5)
         self.text(cells[0], (f"{number}  ", {"color": RED}), finding.title, size=11.5, bold=True, font=SERIF, after=2)
-        self.small(cells[0], self.facts(finding), size=7.5, after=2)
         self.text(cells[0], finding.explanation, size=9.5, line=1.1)
         if notes:
             self.small(cells[0], notes, before=3)
         disagree = finding.type == "contradiction"
         for n, cited in enumerate(quotes):
             cell = cells[4] if disagree and n % 2 else cells[2]
-            self.text(cell, f"“{cited.quote}”", size=9, font=SERIF, italic=cell is cells[2], after=2, line=1.05, before=5 if n > 1 or (n and not disagree) else 0)
+            if self.is_figure(finding, quotes):
+                self.text(cell, split_marked(cited.quote, finding)[1], size=20, bold=True, font=SERIF, color=BLUE if n else RED, line=0.95)
+            self.text(cell, *self.quoted(cited, finding, color=BLUE if cell is cells[4] else RED), size=9.5, font=SERIF, after=2, line=1.05, before=5 if n > 1 or (n and not disagree) else 0)
             self.source(cell, cited)
+
+    def head(self, header):
+        """The blue mark of the newspaper, and a line under the words."""
+        self.gap(header, 22)
+        self.bar(header, 1, 1.4, 0.2, BLUE)
+        self.head_line(header, {"bold": True, "color": BLUE}, {"color": GREY}, before=5, under=LINE, line_width=6)
