@@ -10,16 +10,17 @@ from pydantic import BaseModel, Field
 from pydantic_core import to_jsonable_python
 
 from fineprint.agent.llm import LLM
+from fineprint.agent.reader import read_all, show_notes
 from fineprint.agent.state import Claim, Evidence, RunState, Source
 from fineprint.agent.checks import CHECKS
 from fineprint.contract import Table
 from fineprint.agent.uploads import (
     KEY_PAGES_NOTE,
+    choose_pages,
     compare_companies,
     missed_statements,
     names_borrower,
     names_to_check,
-    pick_pages,
 )
 from fineprint.tools.documents import ignored_files
 from fineprint.tools.pdf_pages import HIDDEN_NOTE, SCAN_NOTE
@@ -29,7 +30,7 @@ from fineprint.verify import label_claim, lower_label, quote_in_text, unproven_n
 
 MAX_TOOL_CALLS = 25
 NO_CLAIMS = "reading of the documents"  # under "Not checked", if the LLM never gave its claims
-MAX_PAGES = 30  # above this, the LLM chooses which pages to read
+MAX_PAGES = 30  # above this, every page is read in groups first, see reader.py
 SNIPPET_LIMIT = 300  # a search preview only has to show which page to open
 WEB_PAGE_LIMIT = 12000  # characters of one web page. The snapshot keeps all of it
 
@@ -175,8 +176,8 @@ def run_tool(call: ToolCall, tools: dict, sources: list[Source]) -> str:
         )
     return "\n".join(parts)
 
-def read_uploads(tools: dict, sources: list[Source], problems: dict[str, str]) -> str:
-    """Read the uploaded pages once. A long package is cut to its most useful pages.
+def read_uploads(tools: dict, sources: list[Source], problems: dict[str, str], llm: LLM, checks: str) -> str:
+    """Read every uploaded page once. The Researcher gets all of them, or the ones that matter if there are too many.
 
     Whatever could not be read goes into problems, so the user is told.
     """
@@ -195,45 +196,59 @@ def read_uploads(tools: dict, sources: list[Source], problems: dict[str, str]) -
                 "it could not be opened. It may be damaged, locked with a password or an old Excel file"
             )
 
-    total = sum(d.pages for d in documents.data)
-    wanted = {d.doc_id: range(1, d.pages + 1) for d in documents.data}
-    if total > MAX_PAGES:
-        wanted = pick_pages(tools, documents.data, MAX_PAGES)
-        if not wanted:
-            return ""
-    pages, unreadable, scanned, hidden = [], {}, {}, {}
+    reading = None
+    wanted = {d.doc_id: list(range(1, d.pages + 1)) for d in documents.data}
+    if sum(d.pages for d in documents.data) > MAX_PAGES:
+        reading = read_all(tools, documents.data, llm, checks)
+        wanted = choose_pages(tools, documents.data, reading, MAX_PAGES)
+    pages, given = [], {}
     for doc_id, numbers in wanted.items():
         for n in numbers:
             text = run_tool(ToolCall(tool="get_page", arguments={"doc_id": doc_id, "page": n}), tools, sources)
             pages.append(text)
+            given.setdefault(doc_id, {})[n] = text
+    report_unclear_pages(reading.texts if reading else given, problems)
+    pages += [f"{d.doc_id} could not be opened." for d in documents.data if not d.pages]
+    if reading:
+        for doc_id, numbers in reading.unread.items():
+            if missed := [n for n in numbers if n not in wanted.get(doc_id, [])]:
+                problems[f"pages of {doc_id}"] = f"the model did not answer for page {spans(missed)}, so nobody read them"
+        pages = [KEY_PAGES_NOTE, *filter(None, [show_notes(reading.notes)]), *pages]
+    return "\n\n".join(pages)
+
+
+def report_unclear_pages(texts: dict[str, dict[int, str]], problems: dict[str, str]) -> None:
+    """Tell the user about pages without text, scans and hidden text."""
+    unreadable, scanned, hidden = {}, {}, {}
+    for doc_id, pages in texts.items():
+        for n, text in pages.items():
             if "no readable text" in text and not text.startswith("[Source"):
-                unreadable.setdefault(doc_id, []).append(str(n))
+                unreadable.setdefault(doc_id, []).append(n)
             for note, found in ((SCAN_NOTE, scanned), (HIDDEN_NOTE, hidden)):
                 if note in text:
-                    found.setdefault(doc_id, []).append(str(n))
+                    found.setdefault(doc_id, []).append(n)
     for doc_id, numbers in unreadable.items():
         problems[f"file {doc_id}"] = (
-            f"no text on page {', '.join(numbers)}, which may be a scan or a photo. Send a version with real text"
+            f"no text on page {spans(numbers)}, which may be a scan or a photo. Send a version with real text"
         )
     for doc_id, numbers in scanned.items():
         problems[f"scan {doc_id}"] = (
-            f"page {', '.join(numbers)} is a picture that a program turned into text. "
+            f"page {spans(numbers)} is a picture that a program turned into text. "
             "Check every figure from it against the original"
         )
     for doc_id, numbers in hidden.items():
-        problems[f"hidden text {doc_id}"] = f"page {', '.join(numbers)} holds text that a reader cannot see. Ask why"
-    pages += [f"{d.doc_id} could not be opened." for d in documents.data if not d.pages]
-    if total > MAX_PAGES:
-        for d in documents.data:
-            read = list(wanted.get(d.doc_id, []))
-            if len(read) < d.pages:
-                listed = ", ".join(map(str, read)) or "none"
-                problems[f"pages of {d.doc_id}"] = (
-                    f"the file has {d.pages} pages. Pages read at the start: {listed}. "
-                    "The agent may have opened more, but not every page was read"
-                )
-        pages.insert(0, KEY_PAGES_NOTE)
-    return "\n\n".join(pages)
+        problems[f"hidden text {doc_id}"] = f"page {spans(numbers)} holds text that a reader cannot see. Ask why"
+
+
+def spans(numbers: list[int]) -> str:
+    """1, 2, 3, 7 as "1 to 3, 7"."""
+    parts: list[list[int]] = []
+    for n in sorted(numbers):
+        if parts and n == parts[-1][-1] + 1:
+            parts[-1].append(n)
+        else:
+            parts.append([n])
+    return ", ".join(", ".join(map(str, p)) if len(p) < 3 else f"{p[0]} to {p[-1]}" for p in parts)
 
 
 def already_read(call: ToolCall, sources: list[Source]) -> str:
@@ -290,15 +305,16 @@ def research(state: RunState, llm: LLM, tools: dict) -> dict:
     flags = "\n".join(
         f"- {r.rule_id}: {r.description}" for r in load_rules().values() if not r.formula and r.rule_id != "different_companies"
     )
+    looking_for = (
+        f"Checks to cover:\n{checks}\n\nRed flags to look for. Make a claim only if a source shows one:\n{flags}"
+    )
     task = (
-        f"Request: {state.request}\n\n{RULES}\n\n"
-        f"Checks to cover:\n{checks}\n\n"
-        f"Red flags to look for. Make a claim only if a source shows one:\n{flags}\n\n"
+        f"Request: {state.request}\n\n{RULES}\n\n{looking_for}\n\n"
         f"Tools:\n{describe_tools(tools)}"
     )
     sources: list[Source] = []
     problems = dict(state.not_checked)
-    pages = read_uploads(tools, sources, problems)
+    pages = read_uploads(tools, sources, problems, llm, looking_for)
     if pages:
         heading = "" if pages.startswith(KEY_PAGES_NOTE) else "Every page of every uploaded document is below.\n\n"
         task += f"\n\n{heading}{pages}"

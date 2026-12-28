@@ -125,8 +125,10 @@ def test_a_long_report_is_cut_to_its_key_pages(monkeypatch):
     }
     assert pick_pages(tools, tools["list_documents"]().data, 6) == {"loan.pdf": [1], "report.pdf": [80, 88, 89, 140]}
     result, llm = run(Plan(checks=["x"]), NextStep(), tools=tools)
-    assert KEY_PAGES_NOTE in llm.prompts[0][1] and "report.pdf page 88" in llm.prompts[0][1]
-    assert "has 200 pages" in result["not_checked"]["pages of report.pdf"]
+    # Here the model does not answer the first reading, so the key phrases are all there is. More in test_reader.py.
+    prompt = next(text for role, text in llm.prompts if role == "researcher")
+    assert KEY_PAGES_NOTE in prompt and "report.pdf page 88" in prompt
+    assert "did not answer for page 1 to 79, 81 to 87" in result["not_checked"]["pages of report.pdf"]
 
 
 def evidence(kind, tier, origin, supports):
