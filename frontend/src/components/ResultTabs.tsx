@@ -1,11 +1,12 @@
 import type { KeyboardEvent } from 'react'
 import { useRef, useState } from 'react'
-import type { Citation, Research } from '@/lib/types'
+import type { Citation, Research, Settings } from '@/lib/types'
 import QuestionBox from './QuestionBox'
 import Results from './Results'
 
 type Props = {
   research: Research
+  settings: Settings | null
   citation: Citation | null
   onOpen: (citation: Citation) => void
   onResearch: (research: Research) => void
@@ -14,7 +15,7 @@ type Props = {
 type Tab = 'claims' | 'chat'
 
 /** A finished review: its claims or the chat, each with the whole panel. Both stay loaded, so nothing is lost by switching. */
-export default function ResultTabs({ research, citation, onOpen, onResearch }: Props) {
+export default function ResultTabs({ research, settings, citation, onOpen, onResearch }: Props) {
   const [tab, setTab] = useState<Tab>('claims')
   const buttons = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({})
   const tabs: { id: Tab; name: string }[] = [
@@ -53,7 +54,7 @@ export default function ResultTabs({ research, citation, onOpen, onResearch }: P
         <Results research={research} citation={citation} onOpen={onOpen} />
       </div>
       <div id="show-chat" className="tab-content" role="tabpanel" aria-labelledby="tab-chat" hidden={tab !== 'chat'}>
-        <QuestionBox researchId={research.id} citation={citation} onOpen={onOpen} onResearch={onResearch} />
+        <QuestionBox research={research} settings={settings} citation={citation} onOpen={onOpen} onResearch={onResearch} />
       </div>
     </>
   )

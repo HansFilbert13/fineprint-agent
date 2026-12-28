@@ -23,7 +23,7 @@ export type Api = {
   undoEdit(id: string, number: number, fileName: string): Promise<Research> // back to the file that code made
   chooseDesign(id: string, design: string): Promise<Research> // makes the files again, which takes some seconds
   getChat(id: string): Promise<Chat>
-  sendMessage(id: string, text: string): Promise<Chat> // comes back with the answer
+  sendMessage(id: string, text: string, maySendNames: boolean): Promise<Chat> // comes back with the answer
   approveCard(id: string, number: number, maySendNames: boolean): Promise<Chat> // the card of that message
   cancelCard(id: string, number: number): Promise<Chat>
   documentUrl(id: string, docId: string): string
@@ -101,7 +101,7 @@ const liveApi: Api = {
 
   chooseDesign: (id, design) => send('POST', `/researches/${id}/design`, { design }),
   getChat: (id) => request(`/researches/${id}/chat`),
-  sendMessage: (id, text) => send('POST', `/researches/${id}/chat`, { text }),
+  sendMessage: (id, text, maySendNames) => send('POST', `/researches/${id}/chat`, { text, may_send_names: maySendNames }),
   approveCard: (id, number, maySendNames) =>
     send('POST', `/researches/${id}/chat/${number}/approve`, { may_send_names: maySendNames }),
   cancelCard: (id, number) => send('POST', `/researches/${id}/chat/${number}/cancel`, {}),

@@ -49,7 +49,7 @@ function Content({ research, settings, citation, onStart, onDecide, onOpen, onAd
     case 'waiting_for_review':
       return <ClaimReview research={research} citation={citation} onDecide={onDecide} onOpen={onOpen} />
     case 'done':
-      return <ResultTabs research={research} citation={citation} onOpen={onOpen} onResearch={onResearch} />
+      return <ResultTabs research={research} settings={settings} citation={citation} onOpen={onOpen} onResearch={onResearch} />
     default: // not started, or stopped by a problem
       return <Welcome research={research} settings={settings} onStart={onStart} />
   }
