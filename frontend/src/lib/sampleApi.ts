@@ -81,6 +81,11 @@ function show(saved: Saved): Research {
     ratios: [],
     files: [],
     error: null,
+    borrower: '',
+    reports: null,
+    web_files: {},
+    new_files: [],
+    rerun_error: null,
   }
   if (!saved.startedAt) return research
   if (!saved.decidedAt) {
@@ -167,6 +172,14 @@ export const sampleApi: Api = {
   choosePrivacy: async () => ({ found: [], also_hide: [], hide_names: true }),
 
   start: async (id) => change(id, { startedAt: Date.now() }),
+
+  async searchReports() {
+    throw new Error('A web search needs the agent server.')
+  },
+
+  async addReport() {
+    throw new Error('A web search needs the agent server.')
+  },
 
   // Its own file, because the requests are long and few people open them.
   async getStep(_id, number) {

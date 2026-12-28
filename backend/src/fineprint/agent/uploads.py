@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from itertools import zip_longest
 
-from fineprint.agent.state import Claim, Evidence, Source
+from fineprint.agent.state import Claim, Evidence, RunState, Source
 from fineprint.contract import DocumentInfo
 from fineprint.verify import normalize, quote_in_text
 
@@ -114,6 +114,20 @@ def compare_companies(named: list, sources: list[Source]) -> list[Claim]:
             status="single_source",
         )
     ]
+
+
+def flag_missing_report(state: RunState) -> RunState:
+    """Add a red flag if there is no audited annual report. After the Skeptic, because there is no quote to judge."""
+    rule = "accounts_old_or_unaudited"
+    if not state.missing_report or any(rule in (c.check_id, c.rule_id) for c in state.claims):
+        return state
+    claim = Claim(
+        claim_id="missing-report",
+        rule_id=rule,
+        text="No audited annual report: the files hold no auditor's report with financial statements, "
+        "so the borrower's figures could not be checked against audited accounts.",
+    )
+    return state.model_copy(update={"claims": [*state.claims, claim]})
 
 
 def missed_statements(statements: list[str], claims: list[Claim], sources: list[Source]) -> list[str]:

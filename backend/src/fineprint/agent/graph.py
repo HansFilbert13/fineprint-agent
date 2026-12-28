@@ -11,6 +11,7 @@ from fineprint.agent.ratios import check_ratios
 from fineprint.agent.researcher import research
 from fineprint.agent.review import human_review
 from fineprint.agent.skeptic import challenge
+from fineprint.agent.uploads import flag_missing_report
 from fineprint.agent.state import Claim, Evidence, Ratio, RunState, Source
 from fineprint.agent.writer import write
 
@@ -31,7 +32,7 @@ def build_graph(llm: LLM, tools: dict, saver: BaseCheckpointSaver | None = None)
     graph = StateGraph(RunState)
     graph.add_node("researcher", lambda state: research(state, llm, tools))
     graph.add_node("skeptic", lambda state: challenge(state, llm))
-    graph.add_node("ratios", lambda state: check_ratios(state, llm))
+    graph.add_node("ratios", lambda state: check_ratios(flag_missing_report(state), llm))
     graph.add_node("human_review", human_review)
     graph.add_node("writer", lambda state: write(state, llm))
 

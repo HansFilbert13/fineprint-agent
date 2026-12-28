@@ -1,6 +1,6 @@
 import pytest
 from fineprint.verify import quote_in_text
-from fineprint.agent.state import Evidence
+from fineprint.agent.state import Evidence, Source
 from fineprint.contract import Citation
 from fineprint.verify import label_claim, quote_in_text
 
@@ -49,3 +49,13 @@ def ev(origin, supports=True, tier=1):
 )
 def test_label_claim(evidence, expected):
     assert label_claim(evidence) == expected
+
+def test_an_auditors_report_with_its_title_over_two_lines_is_audited():
+    from fineprint.verify import is_audited
+
+    def page(number, text):
+        citation = Citation(source_id="ar.pdf", kind="upload", locator=f"p.{number}", quote="")
+        return Source(citation=citation, text=text, is_page=True)
+
+    pages = [page(1, "Chairman"), page(2, "INDEPENDENT\nAUDITOR’S REPORT\nIn our opinion, true and fair"), page(3, "Revenue 1,000")]
+    assert [is_audited(p, pages) for p in pages] == [False, True, True]

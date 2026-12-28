@@ -277,12 +277,16 @@ def upright(path: Path, page):
 # ---------------------------------- hidden text ----------------------------------
 
 
-def _is_white(color) -> bool:
+def _may_be_white(char: dict) -> bool:
+    color = char.get("non_stroking_color")
     if color is None:
         return False
     values = tuple(color) if isinstance(color, (list, tuple)) else (color,)
     if not values or not all(isinstance(v, (int, float)) for v in values):
         return False
+    if char.get("ncs") in ("Separation", "DeviceN"):
+        # The number is an amount of ink, and the ink can have any color. The picture decides.
+        return max(values) < 0.05 or min(values) > 0.95
     return max(values) < 0.05 if len(values) == 4 else min(values) > 0.95
 
 
@@ -293,18 +297,22 @@ def _hidden_letters(path: Path, page) -> set[tuple]:
     """
     letters = [c for c in page.chars if c["text"].strip()]
     hidden = {_place(c) for c in letters if c["size"] < 2}
-    white = [c for c in letters if _is_white(c.get("non_stroking_color")) and _place(c) not in hidden]
+    white = [c for c in letters if _may_be_white(c) and _place(c) not in hidden]
     if not white or page.rotation:
         return hidden
     import pymupdf
 
     zoom = 2
     with pymupdf.open(path) as pdf:
-        drawn = pdf[page.page_number - 1].get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), colorspace=pymupdf.csGRAY)
+        sheet = pdf[page.page_number - 1]
+        # Letters are measured from the edge of the paper, so draw the print margin too.
+        sheet.set_cropbox(sheet.mediabox)
+        drawn = sheet.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), colorspace=pymupdf.csGRAY)
+    samples, stride = drawn.samples, drawn.stride  # each read copies the whole picture
     for c in white:
         x0, x1 = max(0, int(c["x0"] * zoom)), min(drawn.width, int(c["x1"] * zoom) + 1)
         y0, y1 = max(0, int(c["top"] * zoom)), min(drawn.height, int(c["bottom"] * zoom) + 1)
-        shades = [v for y in range(y0, y1) for v in drawn.samples[y * drawn.stride + x0 : y * drawn.stride + x1]]
+        shades = [v for y in range(y0, y1) for v in samples[y * stride + x0 : y * stride + x1]]
         if shades and min(shades) > 235:
             hidden.add(_place(c))
     return hidden

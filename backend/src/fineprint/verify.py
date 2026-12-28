@@ -29,7 +29,7 @@ def quote_in_text(quote: str, page_text: str) -> bool:
 
 # Who said it ------------------------------------------------------------------
 
-AUDIT_HEADING = re.compile(r"independent auditors?['’]?s?['’]? report|(?:獨立|独立)(?:核數師|核数师|審計師|审计师)(?:報告|报告)", re.I)
+AUDIT_HEADING = re.compile(r"independent\s+auditors?['’]?s?['’]?\s+report|(?:獨立|独立)(?:核數師|核数师|審計師|审计师)(?:報告|报告)", re.I)
 OPINION = re.compile(r"in our opinion|basis for \w*\s?opinion|do not express an opinion|我們認為|我们认为|意見的基礎|意见的基础", re.I)
 AFTER_AUDIT = re.compile(r"(?:five|5)[- ]year|financial summary|particulars of (?:the )?(?:major )?propert|五年|財務概要|财务概要", re.I)
 TOP_LINES = 8  # a heading is near the top of its page

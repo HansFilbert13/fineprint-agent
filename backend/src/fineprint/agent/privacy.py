@@ -451,14 +451,22 @@ class Mask:
         squeezed = re.sub(r"[\W_]+", "", f"{text} | {plain}").lower()
         known = [w for w in self._words.values() if len(k := _key(w).replace(" ", "")) >= 8 and k in squeezed]
         # One word can also be an ordinary word, so it only counts if it is written like the name.
-        known = [w for w in known if " " in w or not w.isascii() or w in text]
+        known = [w for w in known if " " in w or not w.isascii() or _is_written(w, text)]
         details = [i.text for i in find_private(text, one_page=False) if i.kind in ("EMAIL", "ID", "PHONE", "ACCOUNT")]
         return list(dict.fromkeys(known + details))
+
+
+def _is_written(name: str, text: str) -> bool:
+    """True if the name is there, also joined to other letters. Not if it is only the start of a word, as in Impairment."""
+    around = re.finditer(rf"[A-Za-z0-9]*{re.escape(name)}[A-Za-z0-9]*", text)
+    return any(found[0] == name or not _is_ordinary(found[0]) for found in around)
 
 
 def _loose(key: str) -> str:
     """Finds a name with other spaces, line breaks or signs between its words."""
     words = [re.escape(word) for word in key.split()]
+    if re.search(r"[\u4e00-\u9fff]", key):  # a cover can print a space between all letters
+        words = [re.sub(r"(?<=[\u4e00-\u9fff])(?=[\u4e00-\u9fff])", r"\\s{0,3}", word) for word in words]
     body = r"[^A-Za-z0-9|:;]{0,3}".join(words)  # "|" stands between two cells of a table
     if re.search(r"[\u4e00-\u9fff]", key):
         return body
@@ -508,7 +516,7 @@ class PrivateLLM:
     def ask(self, role: str, prompt: str, reply_type: type[Reply]) -> Reply:
         sent = self.sent(prompt)
         if left := self.mask.leaks(sent):
-            raise PrivacyError(f"Nothing was sent, because {len(left)} private name or number could not be hidden.")
+            raise PrivacyError(f"Nothing was sent to the model, because these could not be hidden: {', '.join(left)}.")
         reply = self.llm.ask(role, sent, reply_type)
         return reply_type.model_validate(_show_all(reply.model_dump(), self.mask))
 

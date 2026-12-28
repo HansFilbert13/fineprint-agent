@@ -401,6 +401,7 @@ button:disabled {
   margin-top: 14px;
 }
 
+.tag.waiting_for_accounts,
 .tag.waiting_for_review {
   color: var(--ink);
   background: var(--accent-soft);
@@ -2261,4 +2262,52 @@ progress::-moz-progress-bar {
   .welcome {
     margin-top: 0;
   }
+}
+/* Adding files later, and finding an annual report on the web */
+.again {
+  margin-bottom: 20px;
+  padding: 14px;
+  background: var(--warn-soft);
+  border-radius: 6px;
+}
+
+.again .main {
+  margin-top: 12px;
+}
+
+.again p {
+  overflow-wrap: anywhere;
+}
+
+.finder {
+  margin: 18px 0;
+}
+
+.finder .ask-row {
+  align-items: stretch;
+}
+
+.finder .ask-row .field {
+  min-width: 0;
+}
+
+.finder .ask-row .main {
+  flex-shrink: 0;
+  margin: 0;
+}
+
+.found {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.found li {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  padding: 12px;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  border-radius: 6px;
 }

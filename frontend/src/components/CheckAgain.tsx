@@ -1,0 +1,31 @@
+import type { Research, Settings } from '@/lib/types'
+import { count } from '@/lib/words'
+import StartBox from './StartBox'
+
+type Props = {
+  research: Research
+  settings: Settings | null
+  onStart: (maySendNames: boolean) => Promise<void>
+}
+
+/** Above a result that does not know the newest files yet. */
+export default function CheckAgain({ research, settings, onStart }: Props) {
+  const { new_files: files, rerun_error: problem, status } = research
+  return (
+    <section className="again" aria-label="New files">
+      {problem && (
+        <p className="unproven" role="alert">
+          Checking again did not work: {problem} The result below is still the older one.
+        </p>
+      )}
+      <h2>{count(files.length, 'new file')} not checked yet</h2>
+      <p>{files.join(', ')}</p>
+      <p className="hint">
+        Checking again reads every file from the start and replaces {status === 'done' ? 'this report' : 'your answers so far'}.
+      </p>
+      <StartBox research={research} settings={settings} onStart={onStart}>
+        Check again with the new files
+      </StartBox>
+    </section>
+  )
+}

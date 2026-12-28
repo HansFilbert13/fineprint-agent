@@ -13,7 +13,7 @@ dependencies = ["pydantic>=2", "pyyaml>=6", "python-dotenv>=1"]
 [project.optional-dependencies]
 dev = ["pytest>=8", "httpx>=0.27"]
 documents = ["pymupdf", "pdfplumber", "python-docx", "openpyxl>=3.1", "numpy"]    # area 2
-web = ["firecrawl-py>=4.63", "tavily-python>=0.8.5"]    # area 3
+web = ["httpx>=0.27", "firecrawl-py>=4.63", "tavily-python>=0.8.5"]    # area 3
 agent = ["langgraph", "openai"]                         # area 1
 observe = ["langfuse>=5"]                               # area 1, optional
 outputs = ["python-docx", "python-pptx", "pillow"]  # area 5

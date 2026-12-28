@@ -63,6 +63,11 @@ export default function Workspace({ id }: { id: string }) {
     }
   }
 
+  // The left panel and the middle one can both add files.
+  const upload = (files: File[]) => attempt(() => api.uploadDocuments(id, files))
+  const search = (company: string) => attempt(() => api.searchReports(id, company))
+  const addReport = (url: string) => attempt(() => api.addReport(id, url))
+
   // Only one side is open at a time, or the middle would get too narrow to read.
   function openSource(source: Citation | null) {
     smoothly(() => {
@@ -117,7 +122,10 @@ export default function Workspace({ id }: { id: string }) {
           <SourcePanel
             research={research}
             citation={citation}
-            onUpload={(files) => attempt(() => api.uploadDocuments(id, files))}
+            settings={settings}
+            onUpload={upload}
+            onSearch={search}
+            onAddReport={addReport}
             onRemove={(docId) => attempt(() => api.removeDocument(id, docId))}
             onExample={() => attempt(() => api.useExample(id))}
             onOpen={openSource}
@@ -126,7 +134,10 @@ export default function Workspace({ id }: { id: string }) {
             research={research}
             settings={settings}
             citation={citation}
-            onStart={(maySendNames) => attempt(() => api.start(id, maySendNames))}
+            onStart={(maySendNames, withoutReport = false) => attempt(() => api.start(id, maySendNames, withoutReport))}
+            onUpload={upload}
+            onSearch={search}
+            onAddReport={addReport}
             onDecide={(decisions: Decisions) => attempt(() => api.sendDecisions(id, decisions))}
             onOpen={openSource}
           />
