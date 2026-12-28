@@ -17,8 +17,11 @@ from fineprint.agent.run import CreditReview
 from fineprint.api import store
 from fineprint.api.server import create_app
 from fineprint.outputs import files, sample
+from fineprint.tools.reports import CannotAdd, FoundReport
 
 PDF = (sample.PACKAGE / "announcement.pdf").read_bytes()
+APPLICATION = (sample.PACKAGE / "loan_application.pdf").read_bytes()
+REPORT = (sample.PACKAGE / "annual_report.pdf").read_bytes()
 
 
 @pytest.fixture(autouse=True)
@@ -48,7 +51,7 @@ def example(client):
 
 
 def start(client, research, **asked):
-    return client.post(f"/api/researches/{research}/start", json=asked)
+    return client.post(f"/api/researches/{research}/start", json={"without_report": True} | asked)
 
 
 def wait_for(client, research, *statuses):
@@ -420,15 +423,137 @@ def test_a_file_in_use_and_the_example_cannot_be_removed():
     assert client.get(url).content == PDF
 
 
-def test_files_cannot_change_after_the_start():
+def test_files_can_be_added_after_the_review_and_checked_again():
     client = TestClient(create_app(make_review=fake_review))
     research = create(client)
+    url = f"/api/researches/{research}"
     assert start(client, research, may_send_names=True).status_code == 400  # no files yet
     upload(client, research)
     start(client, research, may_send_names=True)
-    wait_for(client, research, "waiting_for_review")
-    assert upload(client, research, "late.pdf").status_code == 409
-    assert start(client, research, may_send_names=True).status_code == 409
+    answer(client, research, wait_for(client, research, "waiting_for_review"))
+    done = wait_for(client, research, "done", "failed")
+    assert done["new_files"] == [] and start(client, research, may_send_names=True).status_code == 409  # nothing is new
+    assert upload(client, research, "loan.pdf", REPORT).status_code == 409  # the findings quote it
+
+    added = upload(client, research, "late.pdf", REPORT).json()
+    assert added["new_files"] == ["late.pdf"] and added["status"] == "done" and added["findings"] == done["findings"]
+    assert client.delete(f"{url}/documents/late.pdf").json()["new_files"] == []
+    upload(client, research, "late.pdf", REPORT)
+    assert start(client, research).status_code == 400  # the names in the new file need a yes too
+    assert start(client, research, may_send_names=True).json()["findings"] == []
+    again = wait_for(client, research, "waiting_for_review", "failed")
+    assert again["new_files"] == [] and again["claims"]
+    assert client.delete(f"{url}/documents/late.pdf").status_code == 409
+    answer(client, research, again)
+    assert wait_for(client, research, "done", "failed")["error"] is None
+
+
+@pytest.mark.parametrize("stop", ["problem", "power"])
+def test_the_older_result_stays_if_checking_again_fails(stop):
+    broken = []
+
+    def review(**saved):
+        if broken and not saved["run_id"]:
+            raise RuntimeError("no credit left")
+        return fake_review(**saved)
+
+    client = TestClient(create_app(make_review=review))
+    research = create(client)
+    upload(client, research)
+    start(client, research, may_send_names=True)
+    answer(client, research, wait_for(client, research, "waiting_for_review"))
+    done = wait_for(client, research, "done")
+    upload(client, research, "late.pdf", REPORT)
+    broken.append(True)
+    start(client, research, may_send_names=True)
+    shown = wait_for(client, research, "done", "failed")
+    problem = "no credit left"
+    if stop == "power":
+        saved = store.Store(config.DB_PATH)
+        record = saved.get(research)
+        earlier = record.model_dump(mode="json", include={"status", "findings", "new_files", "run_ids"})
+        saved.change(research, status="running", findings=[], new_files=[], earlier=earlier, run_ids=[*record.run_ids, "new"])
+        client = TestClient(create_app(make_review=review))
+        shown, problem = client.get(f"/api/researches/{research}").json(), store.STOPPED
+        assert store.Store(config.DB_PATH).get(research).run_ids == ["new", *record.run_ids]
+    assert shown["status"] == "done" and shown["rerun_error"] == problem and shown["new_files"] == ["late.pdf"]
+    assert shown["findings"] == done["findings"] and client.get(shown["files"][0]["url"]).status_code == 200
+
+
+# An application without an annual report ------------------------------------------------
+
+
+def only_an_application(client):
+    research = create(client)
+    upload(client, research, "loan_application.pdf", APPLICATION)
+    start(client, research, may_send_names=True, without_report=False)
+    return research, wait_for(client, research, "waiting_for_accounts", "waiting_for_review", "failed")
+
+
+def test_the_user_is_asked_for_the_annual_report_before_the_model_is_used():
+    client = TestClient(create_app(make_review=no_model))
+    research, shown = only_an_application(client)
+    assert shown["status"] == "waiting_for_accounts" and shown["borrower"]
+    added = upload(client, research, "annual_report.pdf", REPORT).json()
+    assert added["status"] == "not_started" and len(added["documents"]) == 2
+
+
+def test_with_the_report_nothing_is_asked():
+    client = TestClient(create_app(practice=True))
+    research = example(client)
+    start(client, research, without_report=False)
+    shown = wait_for(client, research, "waiting_for_accounts", "waiting_for_review", "failed")
+    assert shown["status"] == "waiting_for_review" and "missing-report" not in [c["claim_id"] for c in shown["claims"]]
+
+
+def test_going_on_without_the_report_is_a_red_flag_in_the_result():
+    client = TestClient(create_app(make_review=fake_review))
+    research, _ = only_an_application(client)
+    assert client.post(f"/api/researches/{research}/start", json={"without_report": True}).status_code == 200  # asked once
+    shown = wait_for(client, research, "waiting_for_review", "failed")
+    (flag,) = [c for c in shown["claims"] if c["claim_id"] == "missing-report"]
+    assert flag["rule_id"] == "accounts_old_or_unaudited" and flag["severity"] == "medium"
+    answer(client, research, shown)
+    done = wait_for(client, research, "done", "failed")
+    assert "No audited annual report" in [f["title"] for f in done["findings"]] and len(done["files"]) == 2
+
+
+def test_a_report_from_the_web_is_chosen_by_the_user(monkeypatch):
+    found = [
+        FoundReport(url="https://ir.demo.com/ar.pdf", title="Annual report", site="ir.demo.com", is_file=True),
+        FoundReport(url="https://demo.com/investors", title="Investors", site="demo.com", is_file=False),
+    ]
+    monkeypatch.setattr("fineprint.api.server.find_reports", lambda company: found)
+    monkeypatch.setattr("fineprint.api.server.download_report", lambda url, limit: ("ar.pdf", REPORT))
+    client = TestClient(create_app(make_review=fake_review))
+    research, _ = only_an_application(client)
+    url = f"/api/researches/{research}/reports"
+    shown = client.post(f"{url}/search", json={"company": " Demo  Trading "}).json()
+    assert shown["borrower"] == "Demo Trading" and len(shown["reports"]) == 2 and len(shown["documents"]) == 1
+    for other in ("https://evil.example/ar.pdf", found[1].url):
+        assert client.post(f"{url}/add", json={"url": other}).status_code == 400
+    added = client.post(f"{url}/add", json={"url": found[0].url}).json()
+    assert added["web_files"] == {"ar.pdf": found[0].url} and added["status"] == "not_started"
+    assert client.post(f"{url}/add", json={"url": found[0].url}).status_code == 409
+
+    start(client, research, may_send_names=True, without_report=False)
+    shown = wait_for(client, research, "waiting_for_accounts", "waiting_for_review", "failed")
+    assert shown["status"] == "waiting_for_review" and found[0].url in shown["not_checked"]["source of ar.pdf"]
+
+
+def test_a_refused_download_says_what_to_do(monkeypatch):
+    def refuse(url, limit):
+        raise CannotAdd("error 429. Open the link")
+
+    report = FoundReport(url="https://ir.demo.com/ar.pdf", title="", site="ir.demo.com", is_file=True)
+    monkeypatch.setattr("fineprint.api.server.find_reports", lambda company: [report])
+    monkeypatch.setattr("fineprint.api.server.download_report", refuse)
+    client = TestClient(create_app(make_review=no_model))
+    research, _ = only_an_application(client)
+    client.post(f"/api/researches/{research}/reports/search", json={"company": "Demo"})
+    answered = client.post(f"/api/researches/{research}/reports/add", json={"url": report.url})
+    assert answered.status_code == 502 and "Open the link" in answered.json()["detail"]
+    assert client.get(f"/api/researches/{research}").json()["status"] == "waiting_for_accounts"
 
 
 def test_a_quick_lookup_waits_for_another_one(monkeypatch):

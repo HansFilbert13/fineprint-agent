@@ -11,10 +11,12 @@ export type Api = {
   getResearch(id: string): Promise<Research>
   useExample(id: string): Promise<Research>
   uploadDocuments(id: string, files: File[]): Promise<Research>
-  removeDocument(id: string, docId: string): Promise<Research> // only before the review starts
+  removeDocument(id: string, docId: string): Promise<Research> // only one that no review has used
   getPrivacy(id: string): Promise<Privacy>
   choosePrivacy(id: string, hideNames: boolean, words: string[]): Promise<Privacy> // all of the user's words
-  start(id: string, maySendNames: boolean): Promise<Research> // needed if names are not hidden
+  start(id: string, maySendNames: boolean, withoutReport: boolean): Promise<Research> // yes to names is needed if they are not hidden
+  searchReports(id: string, company: string): Promise<Research>
+  addReport(id: string, url: string): Promise<Research> // one that the search found
   getStep(id: string, number: number): Promise<StepPart[]> // the first step is 1
   saveDecisions(id: string, decisions: Decisions): Promise<void> // the answers so far
   sendDecisions(id: string, decisions: Decisions): Promise<Research> // all of them, to write the report
@@ -78,7 +80,10 @@ const liveApi: Api = {
   getPrivacy: (id) => request(`/researches/${id}/privacy`),
   choosePrivacy: (id, hideNames, words) =>
     send('PUT', `/researches/${id}/privacy`, { hide_names: hideNames, also_hide: words }),
-  start: (id, maySendNames) => send('POST', `/researches/${id}/start`, { may_send_names: maySendNames }),
+  start: (id, maySendNames, withoutReport) =>
+    send('POST', `/researches/${id}/start`, { may_send_names: maySendNames, without_report: withoutReport }),
+  searchReports: (id, company) => send('POST', `/researches/${id}/reports/search`, { company }),
+  addReport: (id, url) => send('POST', `/researches/${id}/reports/add`, { url }),
   getStep: (id, number) => request(`/researches/${id}/steps/${number}`),
   saveDecisions: (id, decisions) => send('PUT', `/researches/${id}/decisions`, { decisions }),
   sendDecisions: (id, decisions) => send('POST', `/researches/${id}/decisions`, { decisions }),

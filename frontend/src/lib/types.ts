@@ -4,7 +4,7 @@
 export type Severity = 'high' | 'medium' | 'low'
 export type Status = 'verified' | 'single_source' | 'contradicted' | 'unverifiable'
 export type FindingType = 'contradiction' | 'missing' | 'red_flag' | 'question'
-export type ResearchStatus = 'not_started' | 'running' | 'waiting_for_review' | 'writing' | 'done' | 'failed' | 'stopped'
+export type ResearchStatus = 'not_started' | 'running' | 'waiting_for_accounts' | 'waiting_for_review' | 'writing' | 'done' | 'failed' | 'stopped'
 export type Agent = 'credit'
 export type OutputKind = 'memo' | 'slides'
 
@@ -155,6 +155,19 @@ export type Research = {
   ratios?: Ratio[] // empty for a review from before there was a panel
   files: OutputFile[]
   error: string | null
+  borrower: string // the name that code found, for the search below
+  reports: FoundReport[] | null // what the last web search found. null: not searched
+  web_files: Record<string, string> // files that came from the web, and their address
+  new_files: string[] // added after the review, so it does not know them yet
+  rerun_error: string | null // why checking again failed. The older result is still here
+}
+
+/** An annual report that a web search found. The user decides if it is the right one. */
+export type FoundReport = {
+  url: string
+  title: string
+  site: string
+  is_file: boolean // a PDF that can be added. If not, it is a page to open
 }
 
 export type Answer = {

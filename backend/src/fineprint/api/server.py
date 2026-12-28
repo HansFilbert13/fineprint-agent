@@ -12,6 +12,7 @@ import shutil
 import threading
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
+from io import BytesIO
 from pathlib import Path
 from typing import Annotated, Any, Literal
 from uuid import uuid4
@@ -33,10 +34,17 @@ from fineprint.outputs.designs import DEFAULT_DESIGN, DESIGNS
 from fineprint.outputs.files import make_files, save_files
 from fineprint.outputs.sample import PACKAGE, PreparedReplies
 from fineprint.tools.documents import KINDS, ignored_files, list_documents
+from fineprint.tools.reports import CannotAdd, download_report, find_reports, has_audited_report
 
 REQUEST = "Check this loan application before we lend."
 UNTITLED = "Untitled research"
-CAN_START = ("not_started", "failed", "stopped")
+CAN_START = ("not_started", "waiting_for_accounts", "failed", "stopped")
+REVIEWED = ("waiting_for_review", "done")  # there is a result, so new files need a new check
+# What checking again replaces. It comes back if the new check fails.
+RESULT = (
+    "status", "claims", "decisions", "findings", "passed", "not_checked", "measures", "ratios", "files", "paths",
+    "log", "run_ids", "names_hidden", "error", "new_files",
+)
 MAX_FILES = 20
 MAX_BYTES = 50 * 1024 * 1024  # for one file
 PROVIDER_NAMES = {"scnet": "SCNet.AI"}
@@ -100,6 +108,15 @@ class NewResearch(Name, DesignChoice):
 
 class Start(BaseModel):
     may_send_names: bool = Field(default=False, description="Needed if names are not hidden: the user may send them")
+    without_report: bool = Field(default=False, description="Go on, although there is no audited annual report")
+
+
+class Company(BaseModel):
+    company: str = Field(min_length=2, max_length=100)
+
+
+class Chosen(BaseModel):
+    url: str
 
 
 class Decisions(BaseModel):
@@ -155,6 +172,9 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
                 try:
                     step()
                 except Exception as error:
+                    if find(record.id).status == "running" and store.restore(record.id, str(error) or type(error).__name__):
+                        reviews.pop(record.id, None)
+                        return
                     # The answers are saved, so after a problem with writing only that part is done again.
                     status = "waiting_for_review" if find(record.id).status == "writing" else "failed"
                     store.change(record.id, status=status, error=str(error) or type(error).__name__)
@@ -171,12 +191,22 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
         shown = record.model_dump(include=set(Research.model_fields))
         return OpenResearch(**shown, activity=store.steps(record.id))
 
-    def save_documents(record: Record, folder: Path, is_example: bool = False) -> Record:
+    def save_documents(record: Record, folder: Path, is_example: bool = False, web: dict[str, str] | None = None) -> Record:
         texts.pop(record.id, None)
         take_turn()
         with files_of(folder):
             documents, ignored = list_documents().data, ignored_files()
-        return store.change(record.id, folder=folder, documents=documents, ignored=ignored, is_example=is_example)
+        record = find(record.id)
+        names = {path.name for path in folder.iterdir()}
+        changes: dict[str, Any] = {"web_files": {n: url for n, url in (record.web_files | (web or {})).items() if n in names}}
+        if record.status in REVIEWED:
+            known = {d.doc_id for d in record.documents} - set(record.new_files)
+            changes["new_files"] = [d.doc_id for d in documents if d.doc_id not in known]
+        elif record.status == "waiting_for_accounts":
+            changes["status"] = "not_started"  # the user checks the names in the new file before the start
+        return store.change(
+            record.id, folder=folder, documents=documents, ignored=ignored, is_example=is_example, **changes
+        )
 
     def find_document(record: Record, name: str) -> Path:
         # Compare with the real names, so "../" can never leave the folder.
@@ -186,9 +216,45 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
             raise HTTPException(404, "There is no such file.")
         return path
 
-    def refuse_if_started(record: Record) -> None:
-        if record.status != "not_started":
-            raise HTTPException(409, "These files cannot be changed any more. Create a new research to use other files.")
+    def can_start(record: Record) -> bool:
+        """The first time, after a problem, or again because there are new files."""
+        return record.status in CAN_START or (record.status in REVIEWED and bool(record.new_files))
+
+    def refuse_if_working(record: Record) -> None:
+        if record.status in WORKING:
+            raise HTTPException(409, "The agent is still reading the files. Add or remove files when it is done.")
+
+    def refuse_if_used(record: Record, name: str) -> None:
+        """The findings quote the files of a review, so those must stay as they are."""
+        refuse_if_working(record)
+        if record.status not in CAN_START and name not in record.new_files:
+            raise HTTPException(409, f"{name} is used in this review, so it cannot be removed or replaced.")
+
+    def add_files(record: Record, new: dict[str, Any], web: dict[str, str] | None = None) -> OpenResearch:
+        """Save files, by name. new: something to read each one from."""
+        if practice:
+            raise HTTPException(409, "Practice mode has prepared answers for the example company only.")
+        refuse_if_working(record)
+        if record.is_example:
+            raise HTTPException(409, "The example company has its own files. Create a new research to use yours.")
+        folder = record.folder or uploads / uuid4().hex
+        kept = {p.name for p in folder.iterdir()} if folder.is_dir() else set()
+        if len(kept | set(new)) > MAX_FILES:
+            raise HTTPException(400, f"Add at most {MAX_FILES} files.")
+        take_turn()  # so nothing is saved while another review works
+        try:
+            record = find(record.id)
+            for name in kept & set(new):
+                refuse_if_used(record, name)
+            refuse_if_working(record)
+            store.change(record.id, folder=folder)  # first, so deleting the research always finds the files
+            folder.mkdir(parents=True, exist_ok=True)
+            for name, file in new.items():
+                with (folder / name).open("wb") as target:
+                    shutil.copyfileobj(file, target)
+        finally:
+            reading.release()
+        return show(save_documents(record, folder, web=web))
 
     # The home page --------------------------------------------------------------
 
@@ -239,36 +305,50 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
     @app.post("/api/researches/{research_id}/example")
     def use_example(research_id: str) -> OpenResearch:
         record = find(research_id)
-        refuse_if_started(record)
+        refuse_if_working(record)
         if record.documents:
             raise HTTPException(409, "This research already has files.")
         return show(save_documents(record, PACKAGE, is_example=True))
 
     @app.post("/api/researches/{research_id}/documents")
     def upload(research_id: str, files: list[UploadFile]) -> OpenResearch:
+        """Also after a review. It is only used once the user checks the application again."""
         record = find(research_id)
-        if practice:
-            raise HTTPException(409, "Practice mode has prepared answers for the example company only.")
-        refuse_if_started(record)
-        if record.is_example:
-            raise HTTPException(409, "The example company has its own files. Create a new research to use yours.")
-        folder = record.folder or uploads / uuid4().hex
         names = [_safe_name(file.filename) for file in files]
-        kept = {p.name for p in folder.iterdir()} if folder.is_dir() else set()
-        if len(kept | set(names)) > MAX_FILES:
-            raise HTTPException(400, f"Add at most {MAX_FILES} files.")
         for file, name in zip(files, names):
             if file.size and file.size > MAX_BYTES:
                 raise HTTPException(413, f"{name} is too large. The limit is {MAX_BYTES // 1024 // 1024} MB.")
+        return add_files(record, {name: file.file for file, name in zip(files, names)})
 
-        take_turn()  # so nothing is saved while another review works
-        reading.release()
-        store.change(record.id, folder=folder)  # first, so deleting the research always finds the files
-        folder.mkdir(parents=True, exist_ok=True)
-        for file, name in zip(files, names):
-            with (folder / name).open("wb") as target:
-                shutil.copyfileobj(file.file, target)
-        return show(save_documents(record, folder))
+    # An annual report from the web. The user asks for the search and picks the file ---
+
+    @app.post("/api/researches/{research_id}/reports/search")
+    def search_reports(research_id: str, asked: Company) -> OpenResearch:
+        record = find(research_id)
+        refuse_if_working(record)
+        if practice or record.is_example:
+            raise HTTPException(409, "The example company is made up, so there is nothing to find on the web.")
+        company = " ".join(asked.company.split())
+        try:
+            return show(store.change(research_id, borrower=company, reports=find_reports(company)))
+        except CannotAdd as error:
+            raise HTTPException(502, str(error)) from error
+
+    @app.post("/api/researches/{research_id}/reports/add")
+    def add_report(research_id: str, chosen: Chosen) -> OpenResearch:
+        """Download one of the results that the user was shown. Never another address."""
+        record = find(research_id)
+        refuse_if_working(record)
+        if not any(r.url == chosen.url and r.is_file for r in record.reports or []):
+            raise HTTPException(400, "Choose one of the files that the search found.")
+        try:
+            name, content = download_report(chosen.url, MAX_BYTES)
+        except CannotAdd as error:
+            raise HTTPException(502, str(error)) from error
+        name = _safe_name(name)
+        if any(d.doc_id == name for d in record.documents):
+            raise HTTPException(409, f"There is already a file with the name {name}.")
+        return add_files(record, {name: BytesIO(content)}, web={name: chosen.url})
 
     @app.get("/api/researches/{research_id}/documents/{name}")
     def open_document(research_id: str, name: str) -> FileResponse:
@@ -279,15 +359,15 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
 
     @app.delete("/api/researches/{research_id}/documents/{name}")
     def remove_document(research_id: str, name: str) -> OpenResearch:
-        """Remove one file before the review. Later the findings quote it, so it must stay."""
+        """Remove a file that no review has used. After that the findings quote it, so it must stay."""
         record = find(research_id)
-        refuse_if_started(record)
+        refuse_if_used(record, name)
         if record.is_example or record.folder is None:
             raise HTTPException(409, "The files of the example company cannot be removed.")
         path = find_document(record, name)
         take_turn()  # so a review cannot start while the file is removed
         try:
-            refuse_if_started(find(research_id))
+            refuse_if_used(find(research_id), name)
             path.unlink(missing_ok=True)
         finally:
             reading.release()
@@ -311,7 +391,7 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
     @app.put("/api/researches/{research_id}/privacy")
     def choose_privacy(research_id: str, choice: PrivacyChoice) -> Privacy:
         """Hide names or not, and words that code did not find. Fixed once the review has started."""
-        if find(research_id).status not in CAN_START:
+        if not can_start(find(research_id)):
             raise HTTPException(409, "The review has started, so this cannot be changed any more.")
         words = dict.fromkeys(" ".join(word.split()) for word in choice.also_hide)
         also_hide = [word for word in words if len(word) > 1]
@@ -360,26 +440,39 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
         take_turn()
         # Read again, because the user can have changed the privacy choice a moment ago.
         record = find(research_id)
+        may_send = asked.may_send_names or (record.status == "waiting_for_accounts" and record.names_allowed)
         shows_names = settings().sends_to is not None and not (config.HIDE_NAMES and record.hide_names)
-        if record.status not in CAN_START:
+        if not can_start(record):
             reading.release()
             raise HTTPException(409, "This review has already been started.")
-        if shows_names and not record.is_example and not asked.may_send_names:
+        if shows_names and not record.is_example and not may_send:
             reading.release()
             raise HTTPException(400, "Names are not hidden. Confirm that you are allowed to send them, or hide them.")
         store.clear_steps(record.id)
+        is_again = record.status in REVIEWED
+        earlier = record.model_dump(mode="json", include=set(RESULT)) if is_again else None
+        without_report = record.without_report or asked.without_report
+        is_first = not is_again  # a user who has a result is not asked for the report again
         names_hidden = not shows_names if settings().sends_to else None
         record = store.change(
             record.id, status="running", error=None, claims=[], decisions={}, names_hidden=names_hidden,
-            passed={}, not_checked={}, measures={}, ratios=[],
+            passed={}, not_checked={}, measures={}, ratios=[], findings=[], files=[], paths=[],
+            without_report=without_report, names_allowed=may_send, new_files=[], earlier=earlier, rerun_error=None,
         )
 
         def first_part() -> None:
+            pages = texts.get(record.id) or read_everything(ready_tools())
+            texts[record.id] = pages
+            is_missing = not has_audited_report(pages)
+            if is_missing and is_first and not without_report:
+                # Ask before the model is used, so the user does not pay for a review that must be done again.
+                store.change(record.id, status="waiting_for_accounts", borrower=record.borrower or _guess_borrower(pages))
+                return
             review = new_review(record)
             store.change(record.id, run_ids=[*record.run_ids, review.run_id], log=review.trace.path)
-            if claims := review.start(REQUEST):
+            if claims := review.start(REQUEST, is_missing, _say_where_from(record.web_files)):
                 # Everything found so far, because the user sees the whole analysis before the report is written.
-                store.change(record.id, status="waiting_for_review", claims=claims, **_describe_results(review))
+                store.change(record.id, status="waiting_for_review", claims=claims, earlier=None, **_describe_results(review))
             else:
                 save_results(record.id, review)
 
@@ -394,7 +487,7 @@ def create_app(practice: bool = False, make_review: Callable[..., CreditReview] 
         else:
             made = save_files(review, record.outputs, record.design)
         store.change(
-            research_id, status="done", **_describe_files(research_id, made, record.design),
+            research_id, status="done", earlier=None, **_describe_files(research_id, made, record.design),
             findings=review.findings, **_describe_results(review),
         )
 
@@ -507,6 +600,21 @@ def _safe_name(given: str | None) -> str:
     if Path(name).suffix.lower() not in KINDS:
         raise HTTPException(400, f"{name} cannot be read. Send a PDF, Word (.docx), Excel (.xlsx), .csv or .txt file.")
     return name
+
+
+def _guess_borrower(pages: list[str]) -> str:
+    """The company that the files name first. The user can correct it before the search."""
+    names = Mask()
+    names.read(pages)
+    return next((item.text for item in names.found if item.kind == "COMPANY"), "")
+
+
+def _say_where_from(web_files: dict[str, str]) -> dict[str, str]:
+    """Goes into the memo, so a reader knows that the borrower did not send these files."""
+    return {
+        f"source of {name}": f"downloaded from {url}, not sent by the borrower. Check that it is the right company and year"
+        for name, url in web_files.items()
+    }
 
 
 def _describe_results(review: CreditReview) -> dict[str, Any]:

@@ -85,12 +85,15 @@ class CreditReview:
         self.measures: dict[str, str] = {}
         self.ratios: list[Ratio] = []
 
-    def start(self, request: str) -> list[Claim]:
-        """Run until the human pause. Returns the claims to review."""
+    def start(self, request: str, missing_report: bool = False, notes: dict[str, str] | None = None) -> list[Claim]:
+        """Run until the human pause. Returns the claims to review.
+
+        missing_report: code found no audited annual report. notes: go under "Not checked" in the report.
+        """
         self.trace.add("start", request=request)
         if self.mask:
             self.mask.read([*read_everything(self._tools), request])
-        return self._continue(RunState(request=request))
+        return self._continue(RunState(request=request, missing_report=missing_report, not_checked=notes or {}))
 
     def decide(self, decisions: dict[str, Decision]) -> list[Claim]:
         """Send decisions such as {"c1": "confirmed"}. Returns claims still waiting."""

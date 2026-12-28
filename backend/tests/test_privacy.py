@@ -230,3 +230,17 @@ def test_only_an_online_model_needs_it(tmp_path, monkeypatch):
     assert CreditReview(tools=FAKE_TOOLS, run_dir=tmp_path).mask
     monkeypatch.setattr(config, "HIDE_NAMES", False)
     assert CreditReview(tools=FAKE_TOOLS, run_dir=tmp_path).mask is None
+
+
+def test_a_chinese_name_with_spaces_is_hidden_too():
+    mask = Mask()
+    mask.read(["示範貿易控股有限公司"])
+    hidden = mask.hide("示 範 貿 易 控 股 有 限 公 司\n(Incorporated in Hong Kong)")
+    assert "示" not in hidden and mask.leaks(hidden) == [] and mask.show(hidden).startswith("示")
+
+
+def test_the_start_of_an_ordinary_word_is_not_a_leak():
+    """A PDF can lose letters, and then half a word looks like a name."""
+    mask = Mask(["Impairme"])
+    assert mask.leaks("Impairment loss on receivables") == []
+    assert mask.leaks("Impairme") == ["Impairme"] and mask.leaks("ImpairmeXy") == ["Impairme"]

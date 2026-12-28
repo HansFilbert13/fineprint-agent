@@ -1,9 +1,12 @@
 import dynamic from 'next/dynamic'
 import { useState } from 'react'
-import type { Citation, DocumentInfo, Research } from '@/lib/types'
+import type { Citation, DocumentInfo, Research, Settings } from '@/lib/types'
 import { count } from '@/lib/words'
 import FileIcon from './FileIcon'
 import Notes from './Notes'
+import ReportFinder from './ReportFinder'
+import UploadButton from './UploadButton'
+import Window from './Window'
 import Working from './Working'
 
 // The PDF reader is large, so it is loaded only when a file is opened. It needs
@@ -15,23 +18,32 @@ const DocumentViewer = dynamic(() => import('./DocumentViewer'), {
 
 type Props = {
   research: Research
+  settings: Settings | null
   citation: Citation | null
   onUpload: (files: File[]) => Promise<void>
+  onSearch: (company: string) => Promise<void>
+  onAddReport: (url: string) => Promise<void>
   onRemove: (docId: string) => Promise<void>
   onExample: () => Promise<void>
   onOpen: (citation: Citation | null) => void
 }
 
-export default function SourcePanel({ research, citation, onUpload, onRemove, onExample, onOpen }: Props) {
+export default function SourcePanel(props: Props) {
+  const { research, settings, citation, onUpload, onSearch, onAddReport, onRemove, onExample, onOpen } = props
   const [refused, setRefused] = useState('') // the file somebody tried to remove too late
   const [removing, setRemoving] = useState('')
   const [isAdding, setIsAdding] = useState(false)
+  const [isFinding, setIsFinding] = useState(false) // the window to search the web
   const { documents, is_example: isExample } = research
-  const hasStarted = research.status !== 'not_started'
-  const canAdd = !hasStarted && !isExample
+  const isWorking = research.status === 'running' || research.status === 'writing'
+  const isReviewed = research.status === 'waiting_for_review' || research.status === 'done'
+  const canAdd = !isWorking && !isExample
+  // The findings quote these files, so they must stay.
+  const isUsed = (docId: string) => isWorking || (isReviewed && !research.new_files.includes(docId))
+  const webPages = citedPages(research)
 
   async function remove(docId: string) {
-    if (hasStarted) return setRefused(docId)
+    if (isUsed(docId)) return setRefused(docId)
     setRemoving(docId)
     await onRemove(docId)
     setRemoving('')
@@ -70,7 +82,7 @@ export default function SourcePanel({ research, citation, onUpload, onRemove, on
               <FileIcon name={doc.name} />
               <span>
                 {doc.name}
-                {doc.pages ? <small>{count(doc.pages, 'page')}</small> : <small className="unread">Could not be opened</small>}
+                {doc.pages ? <small>{about(doc, research)}</small> : <small className="unread">Could not be opened</small>}
               </span>
             </button>
             {/* The example company's files are shared, so they always stay. */}
@@ -78,7 +90,7 @@ export default function SourcePanel({ research, citation, onUpload, onRemove, on
               <button
                 className="remove-file"
                 aria-label={`Remove ${doc.name}`}
-                aria-disabled={hasStarted}
+                aria-disabled={isUsed(doc.doc_id)}
                 disabled={removing !== ''}
                 onClick={() => remove(doc.doc_id)}
               >
@@ -91,7 +103,7 @@ export default function SourcePanel({ research, citation, onUpload, onRemove, on
       <div className={refused && 'refused'}>
         <p role="status">
           {refused &&
-            `${refused} is used in this review, so it cannot be removed. Create a new research to use other files.`}
+            `${refused} is used in this review, so it cannot be removed. You can add more files and check again.`}
         </p>
         {refused && (
           <button aria-label="Close this message" onClick={() => setRefused('')}>
@@ -102,25 +114,51 @@ export default function SourcePanel({ research, citation, onUpload, onRemove, on
 
       {canAdd && !isAdding && (
         <div className="stack">
-          <label className="button">
+          <UploadButton onFiles={(files) => add(() => onUpload(files))}>
             {documents.length ? 'Add more files' : 'Upload files'}
-            <input
-              type="file"
-              multiple
-              accept=".pdf,.docx,.xlsx,.xlsm,.csv,.txt"
-              onChange={(event) => {
-                const files = [...(event.target.files ?? [])]
-                event.target.value = '' // so the same file can be chosen again
-                if (files.length) add(() => onUpload(files))
-              }}
-            />
-          </label>
+          </UploadButton>
+          {documents.length > 0 && settings?.uses_web && (
+            <button className="quiet" onClick={() => setIsFinding(true)}>
+              Find the annual report online
+            </button>
+          )}
           {documents.length === 0 && (
             <button className="quiet" onClick={() => add(onExample)}>
               Use the example company
             </button>
           )}
         </div>
+      )}
+
+      {isFinding && (
+        <Window title="Find the annual report" onClose={() => setIsFinding(false)}>
+          <ReportFinder
+            research={research}
+            onSearch={onSearch}
+            onAdd={async (url) => {
+              await onAddReport(url)
+              setIsFinding(false)
+            }}
+          />
+        </Window>
+      )}
+
+      {webPages.length > 0 && (
+        <>
+          <h3>Web pages the agent used</h3>
+          <ul className="files">
+            {webPages.map((page) => (
+              <li key={page.source_id} className="file-row">
+                <button className="file" onClick={() => onOpen(page)}>
+                  <span>
+                    {page.locator}
+                    <small>{new URL(page.source_id).hostname}</small>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
 
       {isAdding && <Working>Adding and reading the files…</Working>}
@@ -136,6 +174,19 @@ function CrossIcon() {
       <path d="M1.5 1.5l9 9M10.5 1.5l-9 9" />
     </svg>
   )
+}
+
+/** "28 pages · From the web · New" */
+function about(doc: DocumentInfo, { web_files, new_files }: Research): string {
+  return [count(doc.pages, 'page'), web_files[doc.doc_id] && 'From the web', new_files.includes(doc.doc_id) && 'Not checked yet']
+    .filter(Boolean)
+    .join(' · ')
+}
+
+/** Each web page that a claim or a finding quotes, once. */
+function citedPages({ claims, findings }: Research): Citation[] {
+  const quoted = [...claims.flatMap((claim) => claim.evidence.map(({ citation }) => citation)), ...findings.flatMap((f) => f.citations)]
+  return [...new Map(quoted.filter(({ kind }) => kind === 'web').map((page) => [page.source_id, page])).values()]
 }
 
 /** Opening a file from the list shows page 1 with nothing highlighted. */

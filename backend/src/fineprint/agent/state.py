@@ -58,6 +58,7 @@ class RunState(BaseModel):
     """Everything the agent knows during one run."""
 
     request: str
+    missing_report: bool = Field(default=False, description="Code found no audited annual report in the files")
     plan: list[str] = Field(default_factory=list)
     sources: list[Source] = Field(default_factory=list)
     claims: list[Claim] = Field(default_factory=list)

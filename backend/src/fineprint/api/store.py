@@ -25,10 +25,11 @@ from fineprint.agent.state import Claim, Decision, Ratio
 from fineprint.api.activity import Part, Step
 from fineprint.contract import DocumentInfo, Finding
 from fineprint.outputs.designs import DEFAULT_DESIGN
+from fineprint.tools.reports import FoundReport
 
 Agent = Literal["credit"]  # add the next agent here, and to frontend/src/lib/agents.ts
 OutputKind = Literal["memo", "slides"]
-Status = Literal["not_started", "running", "waiting_for_review", "writing", "done", "failed", "stopped"]
+Status = Literal["not_started", "running", "waiting_for_accounts", "waiting_for_review", "writing", "done", "failed", "stopped"]
 WORKING = ("running", "writing")
 
 STOPPED = "The server was stopped while the agent was working. Start the review again."
@@ -81,6 +82,12 @@ class Research(BaseModel):
     ratios: list[Ratio] = Field(default_factory=list, description="Empty for a review from before there was a panel")
     files: list[OutputFile] = Field(default_factory=list)
     error: str | None = None
+    borrower: str = Field(default="", description="The company's name as code found it, to search for its report")
+    without_report: bool = Field(default=False, description="The user chose to go on without an audited annual report")
+    reports: list[FoundReport] | None = Field(default=None, description="What the last web search found. None: not searched")
+    web_files: dict[str, str] = Field(default_factory=dict, description="Files that came from the web, and their address")
+    new_files: list[str] = Field(default_factory=list, description="Added after the review, so it does not know them yet")
+    rerun_error: str | None = Field(default=None, description="Why checking again failed. The older result is kept")
 
 
 class Record(Research):
@@ -89,6 +96,8 @@ class Record(Research):
     folder: Path | None = Field(default=None, description="Where its uploaded files are")
     run_ids: list[str] = Field(default_factory=list, description="Newest last. More than one if it was started again")
     log: Path | None = None
+    names_allowed: bool = Field(default=False, description="The user allowed the names just now, and was then asked for the report")
+    earlier: dict[str, Any] | None = Field(default=None, description="The older result, until checking again has worked")
     paths: list[Path] = Field(default_factory=list, description="The memo and slides, in the order of files")
 
 
@@ -125,7 +134,8 @@ class Store:
         """Nothing can be working when the server has just started."""
         for summary in self.summaries():
             if summary.status == "running":
-                self.change(summary.id, status="stopped", error=STOPPED)
+                if not self.restore(summary.id, STOPPED):
+                    self.change(summary.id, status="stopped", error=STOPPED)
             elif summary.status == "writing":  # the answers are saved, so only the writing is done again
                 self.change(summary.id, status="waiting_for_review")
 
@@ -173,6 +183,18 @@ class Store:
                     " WHERE id=?", (*self._row(record), research_id),
                 )
         return record
+
+    def restore(self, research_id: str, problem: str) -> bool:
+        """Bring back the older result after checking again did not work. False if there was none."""
+        record = self.get(research_id)
+        if record is None or record.earlier is None:
+            return False
+        older = Record.model_validate(record.model_dump(mode="json") | record.earlier)
+        # The last run in the list is the one that a question or an answer goes to.
+        run_ids = [r for r in record.run_ids if r not in older.run_ids] + older.run_ids
+        changes = {name: getattr(older, name) for name in record.earlier}
+        self.change(research_id, **changes | {"run_ids": run_ids, "earlier": None, "rerun_error": problem})
+        return True
 
     def delete(self, research_id: str) -> None:
         """Forget the research, its log and the saved state of the agent. The caller deletes the files."""
