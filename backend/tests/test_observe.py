@@ -1,4 +1,5 @@
 import json
+import sys
 
 import pytest
 from fakes import FAKE_TOOLS
@@ -59,4 +60,11 @@ def test_nothing_is_sent_unless_asked(sent, tmp_path):
 
 def test_no_keys_means_no_client(monkeypatch):
     monkeypatch.setattr(config, "LANGFUSE_PUBLIC_KEY", "")
+    assert make_client() is None
+
+
+def test_keys_without_the_package_do_not_stop_a_review(monkeypatch):
+    monkeypatch.setattr(config, "LANGFUSE_PUBLIC_KEY", "test")
+    monkeypatch.setattr(config, "LANGFUSE_SECRET_KEY", "test")
+    monkeypatch.setitem(sys.modules, "langfuse", None)  # as if it is not installed
     assert make_client() is None

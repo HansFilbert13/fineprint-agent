@@ -5,6 +5,7 @@ text from the uploaded files, so it must never be committed.
 
 researches   one row each: name, agent, status, and the rest as JSON in "details"
 steps        one row for each line of the log
+messages     one row for each message in the chat
 checkpoints, writes   made by LangGraph: the state of the agent, so a paused run can go on
 """
 from __future__ import annotations
@@ -20,10 +21,11 @@ from uuid import uuid4
 from langgraph.checkpoint.sqlite import SqliteSaver
 from pydantic import BaseModel, Field, TypeAdapter
 
+from fineprint.agent.actions import Card
 from fineprint.agent.graph import SERDE
 from fineprint.agent.state import Claim, Decision, Ratio
 from fineprint.api.activity import Part, Step
-from fineprint.contract import DocumentInfo, Finding
+from fineprint.contract import Citation, DocumentInfo, Finding
 from fineprint.outputs.designs import DEFAULT_DESIGN
 from fineprint.tools.reports import FoundReport
 
@@ -42,6 +44,19 @@ class OutputFile(BaseModel):
     is_edited: bool = Field(default=False, description="The user changed it by hand")
     file_name: str
     url: str
+
+
+class Message(BaseModel):
+    """One message in the chat about a research."""
+
+    number: int = Field(default=0, description="The first one is 1. Set when it is saved")
+    role: Literal["user", "agent"]
+    text: str
+    citations: list[Citation] = Field(default_factory=list)
+    based_on: list[str] = Field(default_factory=list, description="The parts of the review it rests on")
+    card: Card | None = Field(default=None, description="A change that the user must approve")
+    is_problem: bool = Field(default=False, description="It could not be answered, and text says why")
+    at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
 class Summary(BaseModel):
@@ -86,6 +101,7 @@ class Research(BaseModel):
     reports: list[FoundReport] | None = Field(default=None, description="What the last web search found. None: not searched")
     web_files: dict[str, str] = Field(default_factory=dict, description="Files that came from the web, and their address")
     new_files: list[str] = Field(default_factory=list, description="Added after the review, so it does not know them yet")
+    chat_allowed: bool = Field(default=False, description="The user let the online model see the chat and the names in it")
     rerun_error: str | None = Field(default=None, description="Why checking again failed. The older result is kept")
 
 
@@ -123,6 +139,10 @@ class Store:
                 "CREATE TABLE IF NOT EXISTS steps (research_id TEXT NOT NULL, number INTEGER NOT NULL,"
                 " step TEXT NOT NULL, parts TEXT NOT NULL, PRIMARY KEY (research_id, number))"
             )
+            self._db.execute(
+                "CREATE TABLE IF NOT EXISTS messages (research_id TEXT NOT NULL, number INTEGER NOT NULL,"
+                " message TEXT NOT NULL, PRIMARY KEY (research_id, number))"
+            )
         self._after_a_stop()
 
     def _connect(self) -> sqlite3.Connection:
@@ -139,6 +159,9 @@ class Store:
                     self.change(summary.id, status="stopped", error=STOPPED)
             elif summary.status == "writing":  # the answers are saved, so only the writing is done again
                 self.change(summary.id, status="waiting_for_review")
+            for message in self.messages(summary.id):
+                if message.card and message.card.status == "working":
+                    self.move_card(summary.id, message.number, "working", status="failed", problem="The server was stopped.")
 
     # Researches -------------------------------------------------------------------
 
@@ -207,6 +230,7 @@ class Store:
         with self._lock:
             with self._db:
                 self._db.execute("DELETE FROM steps WHERE research_id = ?", (research_id,))
+                self._db.execute("DELETE FROM messages WHERE research_id = ?", (research_id,))
                 self._db.execute("DELETE FROM researches WHERE id = ?", (research_id,))
             # New rows go to a second file first, so clear that one too.
             self._db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
@@ -216,6 +240,43 @@ class Store:
         details = record.model_dump_json(exclude=set(_COLUMNS))
         dates = record.created_at.isoformat(), record.updated_at.isoformat()
         return record.id, record.name, record.agent, record.status, *dates, details
+
+    # The chat ---------------------------------------------------------------------
+
+    def add_message(self, research_id: str, message: Message) -> Message:
+        with self._lock, self._db:
+            (last,) = self._db.execute(
+                "SELECT COALESCE(MAX(number), 0) FROM messages WHERE research_id = ?", (research_id,)
+            ).fetchone()
+            message = message.model_copy(update={"number": last + 1})
+            self._db.execute(
+                "INSERT INTO messages VALUES (?, ?, ?)", (research_id, message.number, message.model_dump_json())
+            )
+        return message
+
+    def messages(self, research_id: str) -> list[Message]:
+        """Oldest first."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT message FROM messages WHERE research_id = ? ORDER BY number", (research_id,)
+            ).fetchall()
+        return [Message.model_validate_json(row[0]) for row in rows]
+
+    def move_card(self, research_id: str, number: int, start: str, **changes: Any) -> Card | None:
+        """Change the card of a message if it is still in the state start. None if not, so two clicks never do it twice."""
+        with self._lock, self._db:
+            row = self._db.execute(
+                "SELECT message FROM messages WHERE research_id = ? AND number = ?", (research_id, number)
+            ).fetchone()
+            message = Message.model_validate_json(row[0]) if row else None
+            if message is None or message.card is None or message.card.status != start:
+                return None
+            card = message.card.model_copy(update=changes)
+            self._db.execute(
+                "UPDATE messages SET message = ? WHERE research_id = ? AND number = ?",
+                (message.model_copy(update={"card": card}).model_dump_json(), research_id, number),
+            )
+        return card
 
     # The log ----------------------------------------------------------------------
 

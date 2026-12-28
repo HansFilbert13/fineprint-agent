@@ -162,7 +162,31 @@ export type FoundReport = {
   is_file: boolean // a PDF that can be added. If not, it is a page to open
 }
 
-export type Answer = {
-  answer: string
+/** A change that the agent suggests. Nothing happens until the user approves it. See agent/actions.py. */
+export type Card = {
+  action: string
+  arguments: Record<string, unknown>
+  title: string
+  effect: string
+  uses_credit: boolean
+  status: 'waiting' | 'working' | 'approved' | 'cancelled' | 'failed'
+  asks_names: boolean // the user must also confirm that the names in the files may be sent
+  problem: string
+}
+
+export type Message = {
+  number: number // the first one is 1
+  role: 'user' | 'agent'
+  text: string
   citations: Citation[]
+  based_on: string[] // the parts of the review that the answer rests on
+  card: Card | null
+  is_problem: boolean // it could not be answered, and text says why
+  at: string
+}
+
+/** The whole chat, and the research as it is now, because an approved card can change it. */
+export type Chat = {
+  messages: Message[]
+  research: Research
 }

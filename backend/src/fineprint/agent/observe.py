@@ -5,18 +5,25 @@ sends whole prompts, so use it only with the synthetic test company.
 """
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from pydantic_core import to_jsonable_python
 
 from fineprint import config
 
+log = logging.getLogger(__name__)
+
 
 def make_client() -> Any | None:
-    """The Langfuse client, or None if there are no keys."""
+    """The Langfuse client, or None if there are no keys or it is not installed. A review never needs it."""
     if not (config.LANGFUSE_PUBLIC_KEY and config.LANGFUSE_SECRET_KEY):
         return None
-    from langfuse import Langfuse
+    try:
+        from langfuse import Langfuse
+    except ImportError:
+        log.warning("Langfuse has keys but is not installed, so this run is not sent to it. See 'observe' in pyproject.toml")
+        return None
 
     return Langfuse(
         public_key=config.LANGFUSE_PUBLIC_KEY,

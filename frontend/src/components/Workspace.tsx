@@ -209,6 +209,7 @@ export default function Workspace({ id }: { id: string }) {
               onAddSources={leadToSources}
               onDecide={(decisions: Decisions) => attempt(() => api.sendDecisions(id, decisions))}
               onOpen={openSource}
+              onResearch={setResearch}
             />
             <StudioPanel
               research={research}

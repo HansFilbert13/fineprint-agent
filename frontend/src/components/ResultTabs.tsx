@@ -8,12 +8,13 @@ type Props = {
   research: Research
   citation: Citation | null
   onOpen: (citation: Citation) => void
+  onResearch: (research: Research) => void
 }
 
 type Tab = 'claims' | 'chat'
 
 /** A finished review: its claims or the chat, each with the whole panel. Both stay loaded, so nothing is lost by switching. */
-export default function ResultTabs({ research, citation, onOpen }: Props) {
+export default function ResultTabs({ research, citation, onOpen, onResearch }: Props) {
   const [tab, setTab] = useState<Tab>('claims')
   const buttons = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({})
   const tabs: { id: Tab; name: string }[] = [
@@ -52,7 +53,7 @@ export default function ResultTabs({ research, citation, onOpen }: Props) {
         <Results research={research} citation={citation} onOpen={onOpen} />
       </div>
       <div id="show-chat" className="tab-content" role="tabpanel" aria-labelledby="tab-chat" hidden={tab !== 'chat'}>
-        <QuestionBox researchId={research.id} citation={citation} onOpen={onOpen} />
+        <QuestionBox researchId={research.id} citation={citation} onOpen={onOpen} onResearch={onResearch} />
       </div>
     </>
   )

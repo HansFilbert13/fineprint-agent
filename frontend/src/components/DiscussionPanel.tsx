@@ -15,6 +15,7 @@ type Props = {
   onAddSources: () => void // leads to the panel on the left
   onDecide: (decisions: Decisions) => Promise<void>
   onOpen: (citation: Citation) => void
+  onResearch: (research: Research) => void // changed by the chat
 }
 
 /** The middle panel. What it shows depends on where the research is. */
@@ -38,7 +39,7 @@ export default function DiscussionPanel(props: Props) {
   )
 }
 
-function Content({ research, settings, citation, onStart, onDecide, onOpen, onAddSources }: Props) {
+function Content({ research, settings, citation, onStart, onDecide, onOpen, onAddSources, onResearch }: Props) {
   switch (research.status) {
     case 'running':
     case 'writing':
@@ -48,7 +49,7 @@ function Content({ research, settings, citation, onStart, onDecide, onOpen, onAd
     case 'waiting_for_review':
       return <ClaimReview research={research} citation={citation} onDecide={onDecide} onOpen={onOpen} />
     case 'done':
-      return <ResultTabs research={research} citation={citation} onOpen={onOpen} />
+      return <ResultTabs research={research} citation={citation} onOpen={onOpen} onResearch={onResearch} />
     default: // not started, or stopped by a problem
       return <Welcome research={research} settings={settings} onStart={onStart} />
   }

@@ -1731,19 +1731,64 @@ progress::-moz-progress-bar {
   margin-top: 8px;
 }
 
-.exchange {
+.message {
   max-width: 720px;
   margin: 0 auto 24px;
   overflow-wrap: anywhere;
 }
 
-.question {
+.message > p {
+  white-space: pre-line;
+}
+
+.message.from-user {
+  margin-bottom: 12px;
+}
+
+.message.from-user > p {
   width: fit-content;
   max-width: 85%;
-  margin: 0 0 12px auto;
+  margin-left: auto;
   padding: 8px 14px;
   background: var(--raised);
   border-radius: 12px 12px 3px;
+}
+
+/* A change that waits for the user */
+.action-card {
+  margin-top: 12px;
+  padding: 14px 16px;
+  background: white;
+  border: 1px solid var(--line);
+  border-left: 5px solid var(--accent);
+  border-radius: 8px;
+}
+
+.action-card:is(.is-approved, .is-cancelled, .is-failed) {
+  border-left-color: var(--edge);
+}
+
+.action-card.is-approved {
+  border-left-color: var(--good);
+}
+
+.action-card h3 {
+  margin: 0 0 4px;
+}
+
+.action-card .allow {
+  display: flex;
+  gap: 10px;
+  align-items: start;
+  margin-top: 10px;
+  cursor: pointer;
+}
+
+.card-state {
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--soft);
 }
 
 .ask {

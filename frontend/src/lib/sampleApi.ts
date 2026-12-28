@@ -201,8 +201,18 @@ export const sampleApi: Api = {
 
   chooseDesign: async (id, design) => change(id, { design }),
 
-  async ask() {
-    throw new Error('Questions need the agent server.')
+  getChat: async (id) => ({ messages: [], research: show(find(id)) }),
+
+  async sendMessage() {
+    throw new Error('The chat needs the agent server.')
+  },
+
+  async approveCard() {
+    throw new Error('The chat needs the agent server.')
+  },
+
+  async cancelCard() {
+    throw new Error('The chat needs the agent server.')
   },
 
   documentUrl(_id, docId) {
