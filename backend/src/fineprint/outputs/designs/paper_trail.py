@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from fineprint.outputs.case import shorten, to_number
-from fineprint.outputs.designs.common import FramedDeck, Letter, difference
+from fineprint.outputs.designs.common import AnnualReport, FramedDeck, difference
 from fineprint.outputs.photos import circle, drawing
 from fineprint.outputs.story import capital, count, count_word, places, short_name
 from fineprint.outputs.widths import count_lines, fit_size
@@ -130,7 +130,7 @@ class SlideDeck(FramedDeck):
                 self.line(0.667, y - 0.16, 12.65, y - 0.16, LINE)
 
 
-class PageMemo(Letter):
+class PageMemo(AnnualReport):
     text_style = {"font": "Corbel", "size": 10, "color": INK}
     high, grey, accent, body = MAGENTA, GREY, MAGENTA, BODY
     subheading_style = {"bold": True, "size": 11.5, "color": TEAL}
@@ -139,6 +139,11 @@ class PageMemo(Letter):
     rule = LINE
     quote_look = {"fill": PAPER, "left": (MAGENTA, 18), "pad": (0.14, 0.25, 0.14, 0.1)}
     other_look = {"fill": PAPER, "left": (TEAL, 18), "pad": (0.14, 0.25, 0.14, 0.1)}
+
+    light, middle = "Corbel", "D98E04"
+    heading, group_style, title_look = {"bold": True}, {"size": 13, "bold": True, "color": TEAL}, {"size": 11.5}
+    section_size, shade, badges = 21.0, PAPER, True
+    versus, chart, colors = "trail", "dots", (MAGENTA, TEAL)
 
     def first_page(self):
         doc = self.doc
@@ -172,6 +177,33 @@ class PageMemo(Letter):
             self.small(doc, more, before=2)
         self.key_figures(doc, 17.4, (7.28, 3.41, 3.33, 3.38), before=5, size=9)
         self.not_covered(doc)
+
+    def head(self, header):
+        self.head_picture(header, (drawing(21, 0.27, TEAL), 0, 0, 21, 0.27))
+        self.gap(header, 22)
+        self.head_line(header, {"bold": True, "color": TEAL}, {"color": GREY}, under=LINE, line_width=6)
+
+    def badge(self, cell, number, finding):
+        self.round_badge(cell, number, MAGENTA if finding.severity == "high" else TEAL)
+
+    def compare(self, into, width, quotes, values):
+        """Follow one figure from the first paper to the second."""
+        middle, tall = 3.0, 1.5
+        side = (width - middle) / 2
+        first, between, second = self.row(self.grid(into, [side, middle, side]), {"top": (MAGENTA, 24), "pad": (0.12, 0, 0.1, 0)}, {}, {"top": (TEAL, 24), "pad": (0.12, 0, 0.1, 0)})
+        for cell, cited, value, color in ((first, quotes[0], values[0], MAGENTA), (second, quotes[1], values[1], TEAL)):
+            self.source(cell, cited)
+            self.text(cell, value, size=fit_size(value, (side - 0.3) / 2.54, 1, 25, 11, "Corbel", True), bold=True, color=color, line=0.95)
+            self.small(cell, f"“{cited.quote}”")
+        one, other = (abs(to_number(v) or 0) for v in values)
+        top = max(one, other) or 1
+        ends = curve(0, tall * (1 - one / top) / 2, middle - 0.3, tall * (1 - other / top) / 2)
+        back = [(x, tall - y) for x, y in reversed(ends)]
+        self.gap(between, 5)
+        self.picture(between, drawing(middle - 0.3, tall, "FFFFFF", (RIBBON, (*ends, *back))), middle - 0.3, tall)
+        words = next((m.words for m in self.story.mismatches if m.claimed == values[0]), "")
+        self.text(between, words, size=10, bold=True, color=TEAL, align="ctr")
+
 
 
 def _cm(size: float):

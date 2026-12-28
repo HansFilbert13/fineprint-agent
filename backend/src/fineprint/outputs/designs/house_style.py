@@ -1,8 +1,8 @@
 """F. House Style: the cream, orange, logo and quote boxes of the Fine Print website. AREA 5."""
 from __future__ import annotations
 
-from fineprint.outputs.case import TYPE_WORDS, shorten
-from fineprint.outputs.memo_kit import Memo
+from fineprint.outputs.case import TYPE_WORDS, shorten, to_number
+from fineprint.outputs.designs.common import AnnualReport
 from fineprint.outputs.slide_kit import Deck
 from fineprint.outputs.story import NO_LOAN, Story, place, short_name, signed, split_marked, year_change
 from fineprint.outputs.widths import fit_size
@@ -202,18 +202,18 @@ class SlideDeck(Deck):
         self.line(zero, 2.15, zero, 2.13 + 0.66 * len(shown), INK, 1.25)
 
 
-class PageMemo(Memo):
+class PageMemo(AnnualReport):
     text_style = {"font": "Arial", "size": 10, "color": INK}
     high, grey = ORANGE, GREY
     subheading_style = {"size": 12.5, "font": SERIF}
     table_lines = (INK, LINE)
     footer_line = LINE
 
-    def section(self, title, new_page=False):
-        if new_page:
-            self.new_page()
-        self.text(self.doc, title, heading=1, size=17, font=SERIF, before=0 if new_page else 14, after=8 if new_page else 6, keep=True)
-        return self.doc, self.width
+    accent, body, light, middle = ORANGE, "3B382F", SERIF, "D79A2B"
+    heading, group_style = {"track": -0.2}, {"size": 13}
+    section_size, shade, rule = 22.0, CREAM, LINE
+    chart, colors, track = "middle", (ORANGE, INK), RAISED
+    result_look = {"fill": CREAM}
 
     def card(self, **more) -> dict:
         line = (LINE, 6)
@@ -272,11 +272,13 @@ class PageMemo(Memo):
         self.small(into, self.figures_note(unit=not story.mismatches), size=7, before=4)
 
     def finding(self, into, width, number, finding, quotes, notes, is_first):
+        self.group(finding.severity, is_first)
         table = self.grid(into, [8.55, 0.3, 8.55])
         (cell,) = self.row(table, {"pad": (0.05, 0, 0.12, 0)}, span=3)
         self.text(cell, (f"{number}  ", {"color": ORANGE}), finding.title, size=13, font=SERIF, keep=True)
-        self.small(cell, self.facts(finding), after=2, keep=True)
-        self.text(cell, finding.explanation, line=1.08, keep=bool(quotes))
+        self.text(cell, self.tag(finding), f"  {finding.explanation}", line=1.15, before=2, keep=bool(quotes))
+        figures = [split_marked(c.quote, finding)[1] for c in quotes] if self.is_figure(finding, quotes) else []
+        top = max((abs(to_number(v) or 0) for v in figures), default=0) or 1
         disagree = finding.type == "contradiction"
         for n, (one, other) in enumerate(self.in_twos(quotes)):
             if n:
@@ -286,13 +288,29 @@ class PageMemo(Memo):
             for cell, cited, is_other in ((left, one, False), (right, other, True)):
                 if cited is None:
                     continue
-                self.text(cell, *quoted(cited.quote, finding), size=9.5, after=2, line=1.1)
+                if figures:
+                    value, color = figures[int(is_other)], INK if is_other else ORANGE
+                    self.text(cell, value, size=22, font=SERIF, color=color, line=0.95, after=3)
+                    self.bar(cell, abs(to_number(value) or 0) / top, 7.9, 0.24, color, RAISED)
+                    self.gap(cell, 4)
+                self.text(cell, *quoted(cited.quote, finding), size=10, after=2, line=1.1)
                 role = ("Disagrees. ", {"bold": True, "color": BAD}) if disagree and is_other and n == 0 else ("One document. ", {"bold": True}) if disagree and n == 0 else ""
-                self.small(cell, role, place(cited))
+                self.small(cell, role, place(cited), keep=bool(notes))
         if notes:
             (cell,) = self.row(table, {"pad": (0.12, 0, 0, 0)}, span=3)
             self.small(cell, notes)
         self.gap(into, 9)
+
+    def head(self, header):
+        """The logo and the name, as at the top of the website."""
+        from docx.shared import Cm
+
+        self.gap(header, 22)
+        center = {"valign": "center", "pad": (0, 0, 0.18, 0), "bottom": (LINE, 6)}
+        logo, words = self.row(self.grid(header, [0.8, self.width - 0.8]), center, center)
+        self.text(logo, "").add_run().add_picture(logo_picture(), width=Cm(0.55))
+        self.head_line(words, {"font": SERIF, "size": 10, "color": INK}, {"color": GREY}, self.width - 0.8, date=False)
+
 
 
 def logo_picture():

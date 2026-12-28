@@ -256,8 +256,10 @@ def test_shorten_never_cuts_a_figure(text, limit, expected):
 @every_design
 def test_memo_holds_every_finding_quote_and_question(sample, tmp_path, design):
     text = memo_text(sample, tmp_path, design)
+    before = text.split("How each finding was checked")[0]
     for number, f in sample.numbered(calculated=False):
-        assert any(line.split()[:1] == [str(number)] and f.title in line for line in text.split("\n")) or design == "front-page"
+        # The number is before the title, or in a badge next to it. The table of checks at the end has both, so it does not count.
+        assert re.search(rf"^{number}\b\.?\s*{re.escape(f.title)}", before, re.M) or design == "front-page"
         assert f.title in text and f.explanation in text
     for f in sample.findings:
         assert f.title in text and f.follow_up in text and all(f"“{c.quote}”" in text for c in f.citations)
@@ -479,10 +481,10 @@ def test_redline_says_how_many_findings_did_not_fit_on_page_1(sample, tmp_path):
     assert re.search(rf"[1-5] findings? {more}", text)
 
 
-def test_swiss_grid_keeps_the_start_of_a_long_table_together(sample, tmp_path):
+def test_a_short_table_of_checks_stays_on_one_page(sample, tmp_path):
     d = docx.Document(build_memo(sample, "swiss-grid", tmp_path))
-    box = next(r for t in d.tables for r in t.rows if r.cells[0].text == "Warning signs")
-    assert len(box.cells[1].tables[0].rows) == 3 and box._tr.trPr.xpath("w:cantSplit")
+    checks = next(t for t in d.tables if [c.text for c in t.rows[0].cells][-2:] == ["Evidence", "Check"])
+    assert all(p.paragraph_format.keep_with_next for row in checks.rows[:-1] for c in row.cells for p in c.paragraphs)
     text = memo_text(sample, tmp_path, "swiss-grid")
     assert all(f.title.split(":")[0] in text for f in sample.findings)
 

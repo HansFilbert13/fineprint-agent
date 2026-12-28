@@ -4,7 +4,7 @@ from __future__ import annotations
 from math import cos, pi, sin
 
 from fineprint.outputs.case import shorten
-from fineprint.outputs.memo_kit import Memo
+from fineprint.outputs.designs.common import AnnualReport
 from fineprint.outputs.slide_kit import Deck
 from fineprint.outputs.story import NO_LOAN, place, signed, year_change
 from fineprint.outputs.widths import fit_size
@@ -136,12 +136,20 @@ class SlideDeck(Deck):
         self.line(zero, 1.72, zero, 1.8 + 0.7 * len(shown), GOLD, 1.5)
 
 
-class PageMemo(Memo):
+class PageMemo(AnnualReport):
     text_style = {"font": "Arial", "size": 10, "color": INK}
     margins = (1.8, 1.8, 1.6, 1.7)
     high, grey = CORAL_INK, SOFT
     subheading_style = {"bold": True, "size": 10.5}
     table_lines = (GOLD_BAR, "DAD9D2")
+
+    accent, body, light, middle = GOLD_INK, "3C4756", SERIF, GOLD_BAR
+    heading, strong, title_look = {}, {"bold": True}, {"font": SERIF, "bold": False, "size": 12.5}
+    group_style = {"size": 13}
+    section_size, rule, shade = 22.0, "DAD9D2", "F6F1E4"
+    quote_style = {"size": 10.5, "font": SERIF, "italic": True}
+    letters = (CORAL_INK, GOLD_INK)
+    badges, versus, chart, colors = True, "bars", "dots", (CORAL_INK, GOLD_BAR)
 
     def setup(self):
         """Dark bands across the top: a tall one on page 1, a thin one on the others."""
@@ -152,7 +160,7 @@ class PageMemo(Memo):
         section.header_distance = Cm(0)
         self.footer(section.first_page_footer)
         self.band(section.first_page_header, 1.1, 0.55, self.top)
-        self.band(section.header, 0.45, 0.4, self.name_and_date)
+        self.band(section.header, 0.75, 0.45, self.name_and_date)
 
     def band(self, header, above: float, below: float, fill) -> None:
         for paragraph in list(header.paragraphs):
@@ -162,7 +170,7 @@ class PageMemo(Memo):
         self.gap(header, 10)
 
     def name_and_date(self, cell) -> None:
-        self.text(cell, (shorten(self.case.borrower, 80), {"font": SERIF, "color": CREAM}), f"\t{self.story.date}", size=9, color=MIST, tab=self.width)
+        self.head_line(cell, {"font": SERIF, "size": 10, "color": GOLD}, {"color": MIST})
 
     def top(self, cell) -> None:
         story, case = self.story, self.case
@@ -178,20 +186,14 @@ class PageMemo(Memo):
             self.text(tally, number, size=28, font=SERIF, color=COLORS[kind], line=0.95)
             self.text(tally, words, size=8.5, color=MIST)
 
-    def head(self, into, words: str, **style) -> None:
+    def title_line(self, into, words: str, **style) -> None:
         self.text(into, words, size=14, font=SERIF, **{"after": 4, "keep": True, **style})
-
-    def section(self, title, new_page=False):
-        if new_page:
-            self.new_page()
-        self.head(self.doc, title, heading=1, before=0 if new_page else 14)
-        return self.doc, self.width
 
     def first_page(self):
         left, right = self.row(
             self.grid(self.doc, [10.6, 6.8]), {"pad": (0, 0, 0, 0.5)}, {"left": (GOLD, 8), "pad": (0, 0.5, 0, 0)}, split=True,
         )
-        self.head(left, "Read these first")
+        self.title_line(left, "Read these first")
         table = self.grid(left, [0.95, 9.1])
         for number, finding, words in self.flags():
             first, second = self.row(table, {"pad": (0.04, 0, 0.2, 0)}, {"pad": (0, 0, 0.2, 0)})
@@ -200,7 +202,7 @@ class PageMemo(Memo):
             self.text(second, words, color=SOFT, line=1.08)
         if more := self.more_flags():
             self.small(left, more)
-        self.head(left, "What this review did not cover", before=8)
+        self.title_line(left, "What this review did not cover", before=8)
         for note in self.story.open_points():
             self.text(left, note, color=SOFT, line=1.08)
         self.side(right)
@@ -208,7 +210,7 @@ class PageMemo(Memo):
     def side(self, into):
         story, top = self.story, self.story.bar_top()
         if story.mismatches:
-            self.head(into, "Claimed and filed")
+            self.title_line(into, "Claimed and filed")
             for m in story.mismatches:
                 self.text(into, (m.label, {"bold": True}), (f"   {m.words}", {"italic": True, "font": SERIF, "color": CORAL_INK}),
                           size=9.5, before=3, after=3, keep=True)
@@ -216,26 +218,11 @@ class PageMemo(Memo):
                     size = fit_size(value, 0.62, 1, 11, 4.5, SERIF)
                     self.value_bar(into, m.share(which, top), value, (4.6, 1.7), 4.5, 0.4, 0.55, color, size=size, font=SERIF)
             self.small(into, ("■ ", {"color": CORAL_INK}), "Application  ", ("■ ", {"color": GOLD_BAR}), "Accounts", before=3, after=9)
-        self.head(into, "Key figures")
+        self.title_line(into, "Key figures")
         if self.case.key_figures:
             self.figures_table(into, 6.3, (2.4, 1.25, 1.35, 1.3), size=8)
         self.small(into, self.figures_note(unit=True), size=7.5, before=3)
 
-    def finding(self, into, width, number, finding, quotes, notes, is_first):
-        if is_first:
-            self.quotes = self.grid(into, [1.0, 7.6, 1.2, 7.6])
-        table = self.quotes
-        (cell,) = self.row(table, {"top": (GOLD_BAR, 6), "pad": (0.2, 0, 0.1, 0)}, span=4)
-        tag = (f"    {finding.severity}", {"bold": True, "font": "Arial", "size": 9, "color": CORAL_INK if finding.severity == "high" else SOFT})
-        self.text(cell, (f"{number}   ", {"color": GOLD_INK}), finding.title, tag, size=13, font=SERIF, keep=True)
-        self.small(cell, self.facts(finding).partition("  |  ")[2], after=2, keep=True)
-        self.text(cell, finding.explanation, keep=bool(quotes))
-        for one, other in self.in_twos(quotes):
-            _, left, _, right = self.row(table, *[{"pad": (0.04, 0, 0.28, 0)}] * 4)
-            for cell, cited in ((left, one), (right, other)):
-                if cited:
-                    self.text(cell, f"“{cited.quote}”", italic=True, font=SERIF, after=1, line=1.05)
-                    self.source(cell, cited)
-        if notes:
-            (cell,) = self.row(table, {"pad": (0, 0, 0.25, 0)}, span=4)
-            self.small(cell, notes)
+    def badge(self, cell, number, finding):
+        """Every finding is a dot, in the colour of its severity."""
+        self.round_badge(cell, number, {"high": CORAL_INK, "medium": GOLD_BAR}.get(finding.severity, SOFT))

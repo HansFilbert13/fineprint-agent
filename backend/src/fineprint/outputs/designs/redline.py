@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from fineprint.outputs.case import shorten, split_result
-from fineprint.outputs.memo_kit import Memo
+from fineprint.outputs.designs.common import AnnualReport
 from fineprint.outputs.slide_kit import Deck
 from fineprint.outputs.story import NO_FINDINGS, NO_LOAN, count, last_sentence, page, place, split_marked
 from fineprint.outputs.widths import count_lines, fit_size
@@ -196,7 +196,7 @@ class SlideDeck(Deck):
             self.text(9.9, y + 0.15, 2.2, 0.4, words, size=17, **look)
 
 
-class PageMemo(Memo):
+class PageMemo(AnnualReport):
     text_style = {"font": "Arial", "size": 10, "color": INK}
     margins = (2.0, 1.6, 1.8, 1.7)
     high, grey = RED, GREY
@@ -206,13 +206,12 @@ class PageMemo(Memo):
     names = {"What does not match, or was left out": "Findings, with the words that prove them"}
     columns = (11.4, 6.0)  # cm: the papers, and the red comments beside them
 
-    def section(self, title, new_page=False):
-        if new_page:
-            self.new_page()
-        line = {"under": INK, "line_width": 8} if new_page else {}
-        self.text(self.doc, self.names.get(title, title), heading=1, size=15, bold=True, before=0 if new_page else 14,
-                  after=6 if new_page else 5, keep=True, **line)
-        return self.doc, self.width
+    accent, body, light, middle = RED, "3A3D42", "Arial", "C98A1B"
+    heading = {"bold": True, "track": -0.3, "under": INK, "line_width": 8}
+    group_style = {"size": 12, "bold": True, "italic": True}
+    section_size, shade, rule = 18.0, "FFF9CC", LINE
+    chart, colors = "none", (RED, INK)
+    result_look = {"fill": "FFF9CC"}
 
     def first_page(self):
         story, case, doc = self.story, self.case, self.doc
@@ -230,7 +229,7 @@ class PageMemo(Memo):
         self.small(doc, self.figures_note(unit=True), before=4)
         self.text(doc, f"Not covered: {' '.join(story.open_points())}", size=9, color=GREY, before=8)
 
-    def beside(self, table, bottom: float = 0.22):
+    def paper(self, table, bottom: float = 0.22):
         """A new row: a piece of paper on the left, a red line and room for a comment on the right."""
         return self.row(table, {"bottom": (LINE, 4), "pad": (0.22, 0, bottom, 0.5)}, {"left": (RED, 12), "pad": (0.26, 0.35, bottom, 0)})
 
@@ -244,7 +243,7 @@ class PageMemo(Memo):
         self.text(left, "What the borrower's papers say", size=8.5, color=GREY)
         self.text(right, "What we found", size=8.5, color=GREY)
 
-        left, right = self.beside(table)
+        left, right = self.paper(table)
         self.text(left, f"{story.loan()}." if story.loan() else NO_LOAN, size=14, font=SERIF)
         if story.loan():
             self.small(left, story.loan_places(), before=2)
@@ -253,7 +252,7 @@ class PageMemo(Memo):
             if split_result(finding.explanation):
                 self.comment(right, f"{finding.title}: {words}")
         for m in story.mismatches:
-            left, right = self.beside(table)
+            left, right = self.paper(table)
             size = 20 if len(m.label + m.claimed + m.actual) < 34 else 15
             self.text(left, f"{m.label}: ", (m.claimed, {"strike": True, "color": FADED}), "  ",
                       (m.actual, {"font": "Arial", "bold": True, "italic": True, "color": RED, "size": size - 1}), size=size, font=SERIF)
@@ -269,7 +268,7 @@ class PageMemo(Memo):
             if left_out or room < 0:
                 left_out += 1
                 continue
-            left, right = self.beside(table)
+            left, right = self.paper(table)
             if quotes:
                 self.text(left, *quoted(quotes[0].quote, finding), size=13, font=SERIF, after=2, line=1.05)
                 self.source(left, quotes[0])
@@ -305,19 +304,26 @@ class PageMemo(Memo):
         return max(left, right) + 13
 
     def finding(self, into, width, number, finding, quotes, notes, is_first):
-        if is_first:
+        if self.group(finding.severity, is_first):
             self.rows = self.grid(into, list(self.columns))
-        left, right = self.beside(self.rows, 0.26)
+        left, right = self.paper(self.rows, 0.26)
         self.text(left, (f"{number}  ", {"color": RED}), finding.title, size=11, bold=True, after=2)
-        self.small(left, self.facts(finding), after=3)
-        self.text(left, finding.explanation, size=9.5, after=4, line=1.05)
+        self.text(left, finding.explanation, size=10, after=5, line=1.05)
+        if self.is_figure(finding, quotes):  # the wrong figure is struck out and the right one is next to it
+            wrong, right_one = (split_marked(c.quote, finding)[1] for c in quotes)
+            self.text(left, (wrong, {"strike": True, "color": FADED}), "  ", (right_one, {"font": "Arial", "bold": True, "italic": True, "color": RED}), size=24, font=SERIF, after=2)
         disagree = finding.type == "contradiction"
         for n, cited in enumerate(quotes):
             if disagree and n % 2:
                 self.comment(right, f"“{cited.quote}”", size=9)
                 self.source(right, cited, after=4)
             else:
-                self.text(left, f"“{cited.quote}”", size=12, font=SERIF, after=2, line=1.05)
+                self.text(left, *quoted(cited.quote, finding), size=12.5, font=SERIF, after=2, line=1.05)
                 self.source(left, cited, after=4 if n < len(quotes) - 1 else 0)
         if notes:
             self.small(right, notes, before=2)
+
+    def head(self, header):
+        """The name of the section in red pen."""
+        self.gap(header, 26)
+        self.head_line(header, {"bold": True, "italic": True, "color": RED}, {"color": GREY}, under=LINE, line_width=6)

@@ -4,7 +4,7 @@ from __future__ import annotations
 from math import ceil
 
 from fineprint.outputs.case import shorten, to_number
-from fineprint.outputs.designs.common import FramedDeck, Letter, difference, gap_title, in_money, unit_size
+from fineprint.outputs.designs.common import AnnualReport, FramedDeck, difference, gap_title, in_money, unit_size
 from fineprint.outputs.story import LIMITS
 from fineprint.outputs.widths import fit_size
 
@@ -148,7 +148,7 @@ class SlideDeck(FramedDeck):
             self.text(x + 0.16, y + h - 0.32, 2.75, 0.24, f"flagged {limit}", size=12, color=color)
 
 
-class PageMemo(Letter):
+class PageMemo(AnnualReport):
     text_style = {"font": FONT, "size": 10, "color": INK}
     high, grey, accent, body = PLUM, GREY, PLUM, BODY
     subheading_style = {"bold": True, "size": 11.5, "color": PLUM}
@@ -157,6 +157,11 @@ class PageMemo(Letter):
     quote_look = {"fill": PALE, "pad": (0.2, 0.25, 0.2, 0.2)}
     other_look = {"fill": PLUM, "pad": (0.2, 0.25, 0.2, 0.2)}
     other_style = {"color": "FFFFFF"}
+
+    light, middle = FONT, MAUVE
+    heading, group_style, title_look = {"bold": True}, {"size": 13, "bold": True}, {"size": 12}
+    section_size, shade, badges = 22.0, PALE, True
+    versus, chart, colors, tile_colors = "squares", "tiles", (PLUM, "FFFFFF"), FILL
 
     def first_page(self):
         doc, story = self.doc, self.story
@@ -179,3 +184,15 @@ class PageMemo(Letter):
         self.number_color = ""
         self.key_figures(doc, 17.4, (7.28, 3.62, 3.24, 3.26), before=8)
         self.not_covered(doc)
+
+    def head(self, header):
+        """A row of tiles, from the darkest to the lightest."""
+        row = self.grid(header, [2.4, 0.12, 1.2, 0.12, 0.6, self.width - 4.44])
+        self.row(row, {"fill": PLUM}, {}, {"fill": MAUVE}, {}, {"fill": PALE}, height=0.6, exact=True)
+        self.gap(header, 7)
+        self.head_line(header, {"bold": True, "color": PLUM}, {"color": GREY})
+
+    def badge(self, cell, number, finding):
+        ground, letters = FILL[finding.severity]
+        tile = {"fill": ground, "valign": "center"}
+        self.text(self.row(self.grid(cell, [1.3]), tile, height=1.3)[0], str(number), size=20, bold=True, color=letters, align="ctr", line=0.95)

@@ -53,6 +53,7 @@ class Memo:
     table_lines = ("111111", "D9D9D9")  # above and below the heading, under the other rows
     table_line_width = 6  # of the heading, in eighths of a point
     footer_line = ""  # colour of a line above the footer
+    unit_first = True  # the unit of the figures is above the findings, not after them
     names: dict[str, str] = {}  # sections that this design calls something else
 
     def __init__(self, case: Case):
@@ -80,6 +81,9 @@ class Memo:
             for key in [k for k in fonts.attrib if k.endswith("Theme")]:
                 del fonts.attrib[key]  # theme fonts would win over ours
             fonts.set(qn("w:eastAsia"), CHINESE_FONT)
+        for setting in self.doc.settings.element.iter(qn("w:compatSetting")):
+            if setting.get(qn("w:name")) == "compatibilityMode":
+                setting.set(qn("w:val"), "15")  # an older mode moves a table to the left by the space inside its first cell
         self.setup()
         self.footer(section.footer)
 
@@ -515,20 +519,28 @@ class Memo:
 
     def findings(self) -> None:
         if self.figures_later:
-            into, width = self.section("Key figures", new_page=True)
-            self.figures_table(into, width, (6, 3.8, 3.8, 3.8))
-            self.small(into, self.story.unit, before=4)
+            self.figures_page()
         into, width = self.section("What does not match, or was left out", new_page=not self.figures_later)
         found = self.case.numbered(calculated=False)
         if not found:
             self.text(into, "Nothing was confirmed.")
             return
+        if self.story.unit and self.unit_first:
+            self.unit_note(into, after=6, keep=True)
         for position, (number, finding) in enumerate(found):
             quotes, notes = self._quotes_and_notes(number, finding)
             self.finding(into, width, number, finding, quotes, notes, position == 0)
-        if self.story.unit:
-            words = f"The accounts are in {self.story.unit}. A figure without a unit is written as the document prints it."
-            self.small(into, words, before=6)
+        if self.story.unit and not self.unit_first:
+            self.unit_note(into, before=6)
+
+    def unit_note(self, into, **style: Any) -> None:
+        self.small(into, f"The accounts are in {self.story.unit}. A figure without a unit is written as the document prints it.", **style)
+
+    def figures_page(self) -> None:
+        """The key figures, if they are not on page 1."""
+        into, width = self.section("Key figures", new_page=True)
+        self.figures_table(into, width, (6, 3.8, 3.8, 3.8))
+        self.small(into, self.story.unit, before=4)
 
     def _quotes_and_notes(self, number: int, finding: Finding) -> tuple[list[Citation], str]:
         case = self.case
@@ -582,7 +594,7 @@ class Memo:
             cells = self.add(table, no, result.title, words, result.limit, severity)
             rule = rules.get(finding.check_id or "")
             if rule and rule.rule_id != "significant_change":
-                assumed = " The appendix says what was assumed." if _assumptions(result, rule, unit) else ""
+                assumed = " The appendix says what was assumed." if assumptions(result, rule, unit) else ""
                 self.small(cells[1], rule.description + assumed)
         words = f"Code worked these out from the accounts. {LIMITS_NOTE} The appendix has the figures and the quotes."
         self.small(into, words, before=4)
@@ -721,7 +733,7 @@ class Memo:
             cells = self.row(table, *[{"bottom": table.line, "pad": table.pad}] * 3)
             self.text(cells[0], (str(number), {"bold": True}), **table.look)
             self.text(cells[1], capital(result.figures) if result else finding.title, **table.look)
-            if result and (assumed := _assumptions(result, rules.get(finding.check_id or ""), unit)):
+            if result and (assumed := assumptions(result, rules.get(finding.check_id or ""), unit)):
                 self.small(cells[1], assumed)
             for where, words in quotes.items():
                 self.text(cells[2], (f"{where}: ", {"bold": True}), "; ".join(words), after=2, **table.look)
@@ -746,7 +758,7 @@ def _twips(cm: float) -> int:
     return round(cm * 1440 / 2.54)
 
 
-def _assumptions(result: Result, rule: Rule | None, unit: str) -> str:
+def assumptions(result: Result, rule: Rule | None, unit: str) -> str:
     """What the ratio step added to the rule's own words, such as an assumed interest rate."""
     note = result.note.replace(rule.description if rule else "", "")
     return note.replace(f"Amounts in {unit}.", "").strip() if unit else note.strip()

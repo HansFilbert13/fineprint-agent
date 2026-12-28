@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from fineprint.outputs.case import shorten
-from fineprint.outputs.designs.common import FramedDeck, Letter
+from fineprint.outputs.designs.common import AnnualReport, FramedDeck
 from fineprint.outputs.photos import photo
 from fineprint.outputs.widths import fit_size
 
@@ -99,7 +99,7 @@ class SlideDeck(FramedDeck):
         self.foot(foot="FFFFFF", mark="FFFFFF", number="FFFFFF")
 
 
-class PageMemo(Letter):
+class PageMemo(AnnualReport):
     text_style = {"font": FONT, "size": 10, "color": INK}
     high, grey, accent, body = GREEN, GREY, GREEN, "3A4A43"
     title_style = {}
@@ -112,6 +112,12 @@ class PageMemo(Letter):
     quote_look = {"fill": "F3F6EA", "pad": (0.16, 0.25, 0.16, 0.25)}
     other_look = {"fill": "E9EFEC", "pad": (0.16, 0.25, 0.16, 0.25)}
 
+    light, middle = FONT, "B7A23C"
+    group_style, title_look = {"size": 14, "italic": True}, {"size": 11.5}
+    section_size, section_color, shade, head_gap = 24.0, "", "F3F6EA", 30
+    letters = ("5F7726", GREEN)
+    versus, chart, colors = "peaks", "peaks", ("7E9A3C", GREEN)
+
     def first_page(self):
         doc = self.doc
         shade = (("down", "FFFFFF", ((0, 0.1), (0.55, 0), (1, 1))), ("across", "FFFFFF", ((0.5, 0), (0.85, 0.85), (1, 1))))
@@ -123,3 +129,10 @@ class PageMemo(Letter):
         self.flags_in_twos(doc, 17.4, {"top": (LINE, 6), "pad": (0.17, 0, 0.18, 0)}, 0.7, 3, size=11.5, bold=True, color=GREEN, body={"size": 9.5})
         self.key_figures(doc, 17.4, (7.5, 3.62, 3.12, 3.16), before=8)
         self.not_covered(doc)
+
+    def head(self, header):
+        """The snow and the trees, faded, behind the head."""
+        shade = (("down", "FFFFFF", ((0, 0.45), (0.45, 0.62), (1, 1))),)
+        self.head_picture(header, (photo("high-ground-3", 21, 2.6, (0, 0.7), shade), 0, 0, 21, 2.6))
+        self.gap(header, 22)
+        self.head_line(header, {"italic": True, "size": 10, "color": INK}, {"color": INK})

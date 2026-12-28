@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from fineprint.outputs.case import shorten
-from fineprint.outputs.memo_kit import Memo
+from fineprint.outputs.designs.common import AnnualReport
 from fineprint.outputs.slide_kit import WIDE, Deck
 from fineprint.outputs.story import NO_LOAN, count_word, place, signed
 from fineprint.outputs.widths import fit_size
@@ -123,12 +123,19 @@ class SlideDeck(Deck):
         self.small(column(4), 6.95, 8.0, self.limits_note, 10.5)
 
 
-class PageMemo(Memo):
+class PageMemo(AnnualReport):
     text_style = {"font": "Arial", "size": 10, "color": INK}
     high, grey = RED, GREY
     table_lines, table_line_width = (INK, "D9D9D9"), 8
     names = {"What does not match, or was left out": "Findings", "Warning signs in the accounts": "Warning signs"}
     label, content = 4.0, 13.4  # cm: the two columns of every page
+
+    accent, body, middle = RED, "3C3C3C", INK
+    heading, title_look = {"bold": True, "track": -0.5}, {"size": 12}
+    group_style = {"size": 11, "color": INK}
+    section_size = 26.0
+    rule, shade = INK, "F2F2F2"
+    badges, versus, chart, colors, bar_height = True, "bars", "middle", (RED, INK), 0.16
 
     def band(self, title: str, bottom: float = 0.4):
         """A line, a label on the left, and room for the content on the right."""
@@ -138,48 +145,7 @@ class PageMemo(Memo):
             {"top": line, "pad": (0.18, 0, 0, 0.3)}, {"top": line, "pad": (0.18, 0, bottom, 0)}, split=True,
         )
         self.text(left, title, bold=True, size=10)
-        self.last_band = right
         return right
-
-    def anchor(self) -> None:
-        """Keep the label, the headings and the first two rows of a long table on one page.
-
-        Word ignores "keep with next" in a table inside a table, so the other rows get a box of their own.
-        """
-        from docx.oxml import OxmlElement
-        from docx.oxml.ns import qn
-
-        cell = self.last_band
-        inner, first = cell.tables[0], cell._tc.getparent()
-        rows = inner._tbl.tr_lst
-        if len(rows) < 5:
-            return
-        outer = self.doc.tables[-1]
-        outer.widths = [self.label, self.content]
-        _, rest = self.row(outer, {}, {"pad": (0, 0, 0.4, 0)}, split=True)
-        table = self.grid(rest, [c.width.cm for c in inner.columns])
-        after = list(inner._tbl.itersiblings())
-        for row in rows[3:]:
-            table._tbl.append(row)
-        for element in after:
-            rest._tc.append(element)
-        first.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
-        cell._tc.tcPr.find(qn("w:tcMar")).find(qn("w:bottom")).set(qn("w:w"), "0")
-
-    def warning_signs(self):
-        super().warning_signs()
-        if self.story.calculated:
-            self.anchor()
-
-    def questions(self):
-        super().questions()
-        if self.case.questions():
-            self.anchor()
-
-    def section(self, title, new_page=False):
-        if new_page and title.startswith("Appendix"):  # the findings follow the key figures
-            self.new_page()
-        return self.band(self.names.get(title, title)), self.content
 
     def first_page(self):
         story, case = self.story, self.case
@@ -203,18 +169,16 @@ class PageMemo(Memo):
         if story.loan():
             self.small(cell, story.loan_places(), before=2)
         if story.mismatches:
-            self.compare(self.band("Figures that do not match"))
+            self.claims(self.band("Figures that do not match"))
         self.read_first(self.band("Read these first"))
         cell = self.band("Not covered")
         for note in story.open_points():
             self.text(cell, note)
-        self.new_page()
-        cell = self.band("Key figures")
-        if case.key_figures:
-            self.figures_table(cell, self.content, (5.6, 2.6, 2.6, 2.6))
-        self.small(cell, self.figures_note(unit=True), before=4)
+        self.figures_later = bool(case.key_figures)
+        if not self.figures_later:
+            self.small(cell, self.figures_note(), before=4)
 
-    def compare(self, into):
+    def claims(self, into):
         """The two figures side by side, each with its bar."""
         table, top = self.grid(into, [3.9, 4.75, 4.75]), self.story.bar_top()
         for cell, words, color in zip(self.row(table), ("", "The application says", "The accounts say"), (INK, RED, INK)):
@@ -239,22 +203,9 @@ class PageMemo(Memo):
         if more := self.more_flags():
             self.small(into, more, before=2)
 
-    def finding(self, into, width, number, finding, quotes, notes, is_first):
-        if is_first:
-            self.halves = self.grid(into, [width / 2, width / 2])
-        table = self.halves
-        look = {"pad": (0, 0, 0.08, 0)} if is_first else {"top": (INK, 6), "pad": (0.18, 0, 0.08, 0)}
-        (cell,) = self.row(table, look, span=2)
-        self.text(cell, f"{number}  ", finding.title, bold=True, size=11.5, keep=True)
-        self.small(cell, self.facts(finding), after=2, keep=True)
-        self.text(cell, finding.explanation, keep=bool(quotes))
-        disagree = finding.type == "contradiction"
-        for n, pair in enumerate(self.in_twos(quotes)):
-            cells = self.row(table, *[{"pad": (0.06, 0, 0.22, 0.3)}] * 2)
-            for m, (cell, cited) in enumerate(zip(cells, pair)):
-                if cited:
-                    self.text(cell, f"“{cited.quote}”", size=9, color=RED if disagree and n == m == 0 else INK)
-                    self.source(cell, cited)
-        if notes:
-            (cell,) = self.row(table, {"pad": (0, 0, 0.22, 0)}, span=2)
-            self.small(cell, notes, size=8.5)
+    def head(self, header):
+        """A black line across the page, as on the slides."""
+        self.gap(header, 26)
+        line = {"top": (INK, 12), "pad": (0.15, 0, 0, 0)}
+        (cell,) = self.row(self.grid(header, [self.width]), line)
+        self.head_line(cell, {"bold": True, "color": INK}, {"color": GREY})

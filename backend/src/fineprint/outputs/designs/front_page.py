@@ -2,14 +2,15 @@
 from __future__ import annotations
 
 from fineprint.outputs.case import shorten, split_result
-from fineprint.outputs.memo_kit import Memo
+from fineprint.outputs.designs.common import AnnualReport
 from fineprint.outputs.slide_kit import Deck
-from fineprint.outputs.story import NO_LOAN, count_word, place, signed
+from fineprint.outputs.story import NO_LOAN, count_word, place, signed, split_marked
 from fineprint.outputs.widths import fit_size
 
 BLACK, PAPER, RED, WHITE, GREY = "101010", "ECEAE3", "D9261C", "FFFFFF", "57554F"
 PALE_GREY, BRIGHT_RED = "BDBAB0", "FF5A4A"
 HEAVY, SERIF, TYPED = "Arial Black", "Georgia", "Courier New"
+PLAIN = "Consolas"  # typed letters that stay dark at a small size on paper
 LEFT, WIDE, HALF = 0.45, 12.433, 6.2165
 EDGE = 2.75  # points
 ROWS = 20  # warning signs that fit on one slide
@@ -174,20 +175,27 @@ class SlideDeck(Deck):
         self.text(9.3, 6.35, 3.4, 0.6, words, size=9, font=TYPED, color=PALE_GREY)
 
 
-class PageMemo(Memo):
+class PageMemo(AnnualReport):
     text_style = {"font": SERIF, "size": 10, "color": BLACK}
     margins = (1.5, 1.5, 1.4, 1.5)
     width = 18.0
-    high, grey = RED, GREY
-    small_style = {"size": 7.5, "font": TYPED}
+    high, grey = RED, "4A4842"
+    small_style = {"size": 7.5, "font": PLAIN}
     subheading_style = {"size": 11, "font": HEAVY}
-    table_style = {"size": 9, "font": TYPED}
+    table_style = {"size": 9, "font": PLAIN}
     table_lines, table_line_width = (BLACK, BLACK), 12
     names = {
-        "What does not match, or was left out": "What does not match", "Warning signs in the accounts": "Warning signs",
+        "What does not match, or was left out": "What does not match",
         "Appendix: figures behind the warning signs": "Behind the warning signs",
     }
+    unit_first = False  # the boxes touch the title
     thick = (BLACK, 18)
+
+    accent, body, light, middle = RED, "2E2D2A", HEAVY, BLACK
+    group_style = {"size": 12, "font": HEAVY}
+    shade, rule = PAPER, BLACK
+    chart, colors, bar_height = "bars", (RED, BLACK), 0.26
+    result_look = {"fill": PAPER}
 
     def edges(self, *sides: str) -> dict:
         return {side: self.thick for side in sides}
@@ -198,8 +206,9 @@ class PageMemo(Memo):
         else:
             self.gap(self.doc, 12)
         (cell,) = self.row(self.grid(self.doc, [18.0]), {**self.edges("top", "left", "bottom", "right"), "fill": BLACK, "pad": (0.15, 0.4, 0.2, 0.4)})
-        words = self.names.get(title, title).upper()
-        self.text(cell, words, size=fit_size(words, 6.7, 1, 19, 12, HEAVY, True), font=HEAVY, color=WHITE, track=-0.5, keep=True)
+        words = self.names.get(title, title).replace(" in the accounts", "").upper()
+        line = self.text(cell, words, size=fit_size(words, 6.7, 1, 22, 12, HEAVY, True), font=HEAVY, color=WHITE, track=-0.5, keep=True)
+        line.style = self.doc.styles["Heading 1"]  # for the head of the page
         if title != "What does not match, or was left out":  # the boxes of the findings touch the title
             self.gap(self.doc, 7 if title in ("What was checked", "How this memo was made") else 1)
         return self.doc, self.width
@@ -212,8 +221,8 @@ class PageMemo(Memo):
             self.grid(doc, [9.0, 9.0]), {**self.edges("left", "bottom"), "fill": PAPER, "pad": (0.1, 0.4, 0.1, 0)},
             {**self.edges("bottom", "right"), "fill": PAPER, "pad": (0.1, 0, 0.1, 0.4)},
         )
-        self.text(left, story.date, size=9, bold=True, font=TYPED)
-        self.text(right, "SAMPLE" if case.is_sample else "Confidential", size=9, bold=True, font=TYPED, color=RED, align="r")
+        self.text(left, story.date, size=9, bold=True, font=PLAIN)
+        self.text(right, "SAMPLE" if case.is_sample else "Confidential", size=9, bold=True, font=PLAIN, color=RED, align="r")
 
         left, right = self.row(
             self.grid(doc, [12.4, 5.6]), {**self.edges("left", "bottom", "right"), "pad": (0.3, 0.4, 0.3, 0.4)},
@@ -278,18 +287,23 @@ class PageMemo(Memo):
         )
         self.text(left, str(number), size=15 if number < 100 else 11, font=HEAVY, color=WHITE, align="ctr", keep=True)
         self.text(title, finding.title, size=12, font=HEAVY, track=-0.2, keep=True)
-        self.small(title, self.facts(finding), after=2, keep=True)
         self.text(title, finding.explanation, keep=bool(rows))
         disagree = finding.type == "contradiction"
+        figures = [split_marked(c.quote, finding)[1] for c in quotes] if self.is_figure(finding, quotes) else []
         for n, pair in enumerate(rows):
             end = {} if notes or n < len(rows) - 1 else last
             middle = {"left": (BLACK, 6)} if pair[1] else {}
+            black = {"fill": BLACK} if figures else {}
             cells = self.row(table, {**self.edges("left"), **end}, {**end, "pad": (0.12, 0.35, 0.25, 0.3)},
-                             {**self.edges("right"), **middle, **end, "pad": (0.12, 0.35, 0.25, 0.3)})
+                             {**self.edges("right"), **middle, **end, **black, "pad": (0.12, 0.35, 0.25, 0.3)})
             for m, (cell, cited) in enumerate(zip(cells[1:], pair)):
                 if cited:
-                    self.text(cell, f"“{cited.quote}”", color=RED if disagree and n == m == 0 else BLACK, after=2, line=1.05)
-                    self.source(cell, cited)
+                    first = RED if disagree and n == m == 0 else BLACK
+                    if figures:
+                        first = WHITE if m else RED
+                        self.text(cell, figures[m], size=26, font=HEAVY, color=first, track=-1, line=0.9)
+                    self.text(cell, f"“{cited.quote}”", color=first, after=2, line=1.05)
+                    self.source(cell, cited, keep=bool(notes), **({"color": PALE_GREY} if figures and m else {}))
         if notes:
             _, cell = self.span_right({**self.edges("left"), **last}, {**self.edges("right"), **last, "pad": (0, 0.35, 0.2, 0.3)})
             self.small(cell, notes)
@@ -303,3 +317,21 @@ class PageMemo(Memo):
         for paragraph in list(whole.paragraphs):
             whole._tc.remove(paragraph._p)
         return [cells[0], whole]
+
+    def signs_chart(self, into, width):
+        """The two worst ratios as headlines, as on the slide, and then the bars."""
+        shown = self.ranked()[:3]
+        if len(shown) > 1:
+            each = width / len(shown)
+            looks = [{"fill": RED if g.severity == "high" else BLACK, "pad": (0.2, 0.35, 0.25, 0.3)} for g in shown]
+            for cell, g in zip(self.row(self.grid(into, [each] * len(shown)), *looks), shown):
+                self.text(cell, signed(g.past), size=30, font=HEAVY, color=WHITE, track=-1, line=0.9)
+                self.text(cell, g.title, size=10.5, bold=True, color=WHITE)
+            self.gap(into, 9)
+        super().signs_chart(into, width)
+
+    def head(self, header):
+        """A strip of the front page: black, with typed words."""
+        self.gap(header, 22)
+        (cell,) = self.row(self.grid(header, [self.width]), {"bottom": (BLACK, 18), "pad": (0, 0, 0.1, 0)})
+        self.head_line(cell, {"font": HEAVY, "size": 8.5, "color": RED}, {"font": PLAIN, "color": BLACK}, date=False)

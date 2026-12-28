@@ -4,8 +4,8 @@ from __future__ import annotations
 from math import ceil
 
 from fineprint.outputs.case import shorten, to_number
-from fineprint.outputs.designs.common import FramedDeck, Letter, in_money, unit_size
-from fineprint.outputs.photos import photo
+from fineprint.outputs.designs.common import AnnualReport, FramedDeck, in_money, unit_size
+from fineprint.outputs.photos import drawing, photo
 from fineprint.outputs.story import place
 from fineprint.outputs.widths import fit_size
 
@@ -121,7 +121,7 @@ class SlideDeck(FramedDeck):
         self.foot(foot="FFFFFF", mark="FFFFFF", number="FFFFFF")
 
 
-class PageMemo(Letter):
+class PageMemo(AnnualReport):
     text_style = {"font": FONT, "size": 9.5, "color": INK}
     high, grey, accent, body = RED, GREY, RED, "33373E"
     small_style = {"size": 7.5}
@@ -133,6 +133,12 @@ class PageMemo(Letter):
     quote_style = {"size": 9}
     quote_look = {"fill": "EEEEF1", "left": (RED, 36), "pad": (0.17, 0.25, 0.17, 0.2)}
     other_look = {"fill": "EEEEF1", "left": (BLUE, 36), "pad": (0.17, 0.25, 0.17, 0.2)}
+
+    light, middle = FONT, AMBER
+    heading, group_style, title_look = {"bold": True}, {"size": 12, "bold": True, "color": INK}, {"size": 10.5}
+    section_size, shade, badges = 20.0, "EEEEF1", True
+    versus, chart, colors = "squares", "tiles", (RED, BLUE)
+    tile_colors = {"high": (RED, "FFFFFF"), "medium": ("EEEEF1", INK), "low": ("FFFFFF", GREY)}
 
     def first_page(self):
         doc = self.doc
@@ -158,3 +164,15 @@ class PageMemo(Letter):
             self.small(doc, more)
         self.key_figures(doc, 17.4, (7.28, 3.57, 3.27, 3.28), before=6)
         self.not_covered(doc)
+
+    def head(self, header):
+        """Four blocks of colour across the page, like stacked containers."""
+        blocks = [(c, ((5.25 * n, 0), (5.25 * n + 5.25, 0), (5.25 * n + 5.25, 0.45), (5.25 * n, 0.45))) for n, c in enumerate((RED, AMBER, GREEN, BLUE))]
+        self.head_picture(header, (drawing(21, 0.45, INK, *blocks), 0, 0, 21, 0.45))
+        self.gap(header, 24)
+        self.head_line(header, {"bold": True, "color": INK}, {"color": GREY})
+
+    def badge(self, cell, number, finding):
+        ground, letters = {"high": (RED, "FFFFFF"), "medium": (AMBER, INK)}.get(finding.severity, (GREEN, "FFFFFF"))
+        block = {"fill": ground, "valign": "center"}
+        self.text(self.row(self.grid(cell, [1.4]), block, height=1.0)[0], str(number), size=17, bold=True, color=letters, align="ctr", line=0.95)

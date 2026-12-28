@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from fineprint.outputs.case import shorten
-from fineprint.outputs.designs.common import FramedDeck, Letter
+from fineprint.outputs.designs.common import AnnualReport, FramedDeck
 from fineprint.outputs.photos import photo
 from fineprint.outputs.widths import fit_size
 
@@ -99,7 +99,7 @@ class SlideDeck(FramedDeck):
         self.foot(end=8.45)
 
 
-class PageMemo(Letter):
+class PageMemo(AnnualReport):
     text_style = {"font": FONT, "size": 10.5, "color": NAVY}
     high, grey, accent, body = BLUE, GREY, BLUE, "33475E"
     small_style = {"size": 8.5}
@@ -111,6 +111,11 @@ class PageMemo(Letter):
     quote_style = {"size": 10}
     quote_look = {"left": (CYAN, 24), "pad": (0.06, 0.25, 0.06, 0.2)}
     other_look = {"left": (NAVY, 24), "pad": (0.06, 0.25, 0.06, 0.2)}
+
+    light, middle = FONT, "E39A1F"
+    heading, group_style, title_look = {"bold": True}, {"size": 14, "bold": True}, {"size": 12}
+    letters = (BLUE, GREY)
+    section_size, shade, versus, chart, colors, track = 24.0, "EAF2F9", "bars", "bars", (BLUE, STEEL), "EEF2F6"
 
     def first_page(self):
         doc = self.doc
@@ -125,3 +130,22 @@ class PageMemo(Letter):
         self.flags_in_twos(doc, 17.4, {"left": (BLUE, 18), "pad": (0.02, 0.35, 0.25, 0.1)}, 0.6, 6, size=12.5, body={"size": 10.5})
         self.key_figures(doc, 17.4, (7.33, 3.45, 3.3, 3.32), before=4, size=10)
         self.not_covered(doc, size=9.5)
+
+    def head(self, header):
+        """The slanted edge of the first page, in the corner."""
+        white = ("FFFFFF", ((0, 0), (0.42, 0), (0.12, 1), (0, 1)))
+        edge = (CYAN, ((0.42, 0), (0.46, 0), (0.16, 1), (0.12, 1)))
+        self.head_picture(header, (photo("glass-house-2", 6, 2.1, (0.35, 0.2), shapes=(white, edge)), 15, 0, 6, 2.1))
+        self.gap(header, 24)
+        self.head_line(header, {"bold": True, "color": BLUE}, {"color": GREY}, 14.0, date=False)
+
+    def compare(self, into, width, quotes, values):
+        """A white panel and a navy one."""
+        half = width / 2
+        line = (STEEL, 6)
+        looks = [{"top": line, "left": line, "bottom": line, "pad": (0.2, 0.3, 0.22, 0.3)}, {"fill": NAVY, "pad": (0.2, 0.3, 0.22, 0.3)}]
+        for cell, cited, value, color, soft in zip(self.row(self.grid(into, [half, half]), *looks), quotes, values, (BLUE, "FFFFFF"), (GREY, "D3DBE4")):
+            self.source(cell, cited, color=soft)
+            self.text(cell, value, size=fit_size(value, (half - 0.8) / 2.54, 1, 26, 11, FONT, True), bold=True, color=color, line=0.95)
+            self.small(cell, f"“{cited.quote}”", color=soft)
+        self.gap(into, 3)
