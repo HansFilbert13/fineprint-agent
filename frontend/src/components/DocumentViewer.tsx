@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import 'react-pdf/dist/Page/TextLayer.css'
 import { api } from '@/lib/api'
 import { useTitle } from '@/lib/titles'
 import { findQuote, pageNumber, type Part } from '@/lib/highlight'
 import { Document, Page } from '@/lib/pdf'
 import type { Citation } from '@/lib/types'
+import { useWidth } from '@/lib/useWidth'
 import { placeWords, readable } from '@/lib/words'
 import FileIcon from './FileIcon'
 import WordSource from './WordSource'
@@ -22,16 +23,8 @@ export default function DocumentViewer({ researchId, citation, pages, onClose }:
   const citedPage = pageNumber(citation.locator) ?? 1
   const [page, setPage] = useState(citedPage)
   const [pieces, setPieces] = useState<string[]>([])
-  const [width, setWidth] = useState(0)
-  const frame = useRef<HTMLDivElement>(null)
+  const { frame, width, settled } = useWidth<HTMLDivElement>()
   const hasScrolled = useRef(false)
-
-  useEffect(() => {
-    if (!frame.current) return
-    const watcher = new ResizeObserver(([entry]) => setWidth(Math.floor(entry.contentRect.width)))
-    watcher.observe(frame.current)
-    return () => watcher.disconnect()
-  }, [])
 
   const isCitedPage = page === citedPage
   const marked = useMemo(
@@ -105,20 +98,22 @@ export default function DocumentViewer({ researchId, citation, pages, onClose }:
           )}
           <div className="paper" ref={frame}>
             {width > 0 && (
-              <Document
-                file={url}
-                loading={<Working>Opening the document…</Working>}
-                error={<p className="hint">This file could not be opened.</p>}
-              >
-                <Page
-                  pageNumber={page}
-                  width={width}
-                  renderAnnotationLayer={false}
-                  onGetTextSuccess={({ items }) => setPieces(items.map((item) => ('str' in item ? item.str : '')))}
-                  customTextRenderer={({ str, itemIndex }) => markPart(str, marked.get(itemIndex))}
-                  onRenderTextLayerSuccess={showQuote}
-                />
-              </Document>
+              <div style={{ zoom: width / settled }}>
+                <Document
+                  file={url}
+                  loading={<Working>Opening the document…</Working>}
+                  error={<p className="hint">This file could not be opened.</p>}
+                >
+                  <Page
+                    pageNumber={page}
+                    width={settled}
+                    renderAnnotationLayer={false}
+                    onGetTextSuccess={({ items }) => setPieces(items.map((item) => ('str' in item ? item.str : '')))}
+                    customTextRenderer={({ str, itemIndex }) => markPart(str, marked.get(itemIndex))}
+                    onRenderTextLayerSuccess={showQuote}
+                  />
+                </Document>
+              </div>
             )}
           </div>
         </>

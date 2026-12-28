@@ -1,6 +1,7 @@
 import dynamic from 'next/dynamic'
 import { useEffect, useRef, useState } from 'react'
 import type { OutputFile } from '@/lib/types'
+import { useWidth } from '@/lib/useWidth'
 import FileIcon from './FileIcon'
 import Working from './Working'
 
@@ -16,17 +17,9 @@ type Props = {
 
 /** Shows the memo or the slides. The browser draws them, so nobody needs Word or PowerPoint. */
 export default function OutputViewer({ file, onClose, onEdit, onUndo }: Props) {
-  const frame = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(0)
+  const { frame, width, settled } = useWidth<HTMLDivElement>()
   const ending = file.file_name.split('.').pop()?.toLowerCase()
   const canEdit = file.kind !== 'report' && ending !== 'pdf' && file.url.startsWith('/api/') // not the files of the saved run
-
-  useEffect(() => {
-    if (!frame.current) return
-    const watcher = new ResizeObserver(([entry]) => setWidth(Math.floor(entry.contentRect.width)))
-    watcher.observe(frame.current)
-    return () => watcher.disconnect()
-  }, [])
 
   return (
     <>
@@ -51,7 +44,11 @@ export default function OutputViewer({ file, onClose, onEdit, onUndo }: Props) {
         <p className="hint">This is a preview. Fonts, page breaks and footers can differ from the file you download.</p>
       )}
       <div className="preview" ref={frame}>
-        {ending === 'pdf' && width > 0 && <PdfPages url={file.url} width={width} />}
+        {ending === 'pdf' && width > 0 && (
+          <div style={{ zoom: width / settled }}>
+            <PdfPages url={file.url} width={settled} />
+          </div>
+        )}
         {ending === 'docx' && <Drawn url={file.url} draw={drawWord} width={width} />}
         {ending === 'pptx' && <Drawn url={file.url} draw={drawSlides} width={width} />}
       </div>
