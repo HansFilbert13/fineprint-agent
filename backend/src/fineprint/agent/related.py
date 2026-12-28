@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 
 from fineprint.agent.state import Evidence, Source
+from fineprint.verify import TOP_LINES
 
 PARTY = r"(?:joint ventures?|associates?|associated compan\w+|related (?:part|compan)\w+|directors?|(?:ultimate |immediate )?holding compan\w+|fellow subsidiar\w+|shareholders?)"
 # A balance row: "Loan to a joint venture (Note b) 66,037 51,492".
@@ -17,6 +18,8 @@ LOAN = re.compile(
     re.I,
 )
 PAID = re.compile(r"\(\d[\d,]*\)")  # money paid out in the year, not a balance
+ALLOWANCE = re.compile(r"allowance|impairment|provision|expected credit loss|撥備|減值", re.I)  # lowers a balance, so it counts
+CASH_FLOWS = re.compile(r"cash flows? statement|statements? of cash flows?|現金流量表|现金流量表", re.I)
 GUARANTEE = re.compile(r"\bguarant(?:ees?|ors?)\b|擔保", re.I)
 # Guarantees that others gave for the borrower, or that are not for a related party.
 OTHER_GUARANTEE = re.compile(r"personal guarantee|suret(?:y|ies)|performance bond|subsidiar|個人擔保|附屬公司", re.I)
@@ -36,6 +39,17 @@ def _guarantees(text: str) -> list[str]:
     """The sentences that name a guarantee and its amount."""
     sentences = re.split(r"(?<=[a-z)])\.\s+|。", " ".join(text.split()))
     return [s for s in sentences if GUARANTEE.search(s) and AMOUNT.search(s) and not OTHER_GUARANTEE.search(s)]
+
+
+def is_movement(quote: str, value: float, page: str) -> bool:
+    """True if a row is money paid or received in the year, not a balance.
+
+    "Advance to a related company (10,000)" would otherwise be taken off the balance it is part of.
+    """
+    if CASH_FLOWS.search("\n".join(page.strip().splitlines()[:TOP_LINES])):
+        return True
+    in_brackets = {float(n.strip("()").replace(",", "")) for n in re.findall(r"\(\d[\d,]*(?:\.\d+)?\)", quote)}
+    return abs(value) in in_brackets and not ALLOWANCE.search(quote)
 
 
 def left_out(evidence: list[Evidence], sources: list[Source]) -> str:

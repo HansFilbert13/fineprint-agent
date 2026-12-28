@@ -14,7 +14,7 @@ from fineprint.agent.balance import sort_rows
 from fineprint.agent.llm import LLM
 from fineprint.agent.loan import Loan, LoanRequest, explain, new_payments, read_loan
 from fineprint.agent.panel import ratio_panel
-from fineprint.agent.related import left_out
+from fineprint.agent.related import is_movement, left_out
 from fineprint.agent.researcher import NO_CLAIMS
 from fineprint.agent.state import Claim, Evidence, RunState, Source
 from fineprint.contract import Rule
@@ -49,6 +49,7 @@ claimed_year and accounts_year are the financial years of those figures, such as
 Fill loan only from the loan application: the amount asked for, the term and any fixed rate.
 related_party_exposure is every amount due from related parties, including loans to joint ventures and
 associates after any loss allowance, plus the full amount of guarantees given for them. Give each as a part, once.
+Use only what is owed on the balance sheet date, never an advance or a repayment from the cash flow statement.
 Every asset row belongs to current_assets or non_current_assets.
 Every liability row belongs to current_liabilities or non_current_liabilities.
 Amounts due from related parties are current assets unless the accounts say otherwise.
@@ -206,8 +207,10 @@ def check_figures(
     for figure in reply.figures:
         if figure.name not in names or figure.name in values:
             continue
-        numbers, quotes = [], []
-        for part in figure.parts:
+        numbers, quotes, parts = [], [], figure.parts
+        if figure.name == "related_party_exposure":  # money paid in the year is already in the balance
+            parts = [p for p in parts if not (1 <= p.source <= len(sources) and is_movement(p.quote, p.value, sources[p.source - 1].text))]
+        for part in parts:
             if not 1 <= part.source <= len(sources) or len(part.quote) > 400:
                 break
             source = sources[part.source - 1]
@@ -224,7 +227,7 @@ def check_figures(
             numbers.append(number)
             citation = source.citation.model_copy(update={"quote": part.quote, "tier": 1})
             quotes.append(Evidence(citation=citation, origin=who_said_it(source, reply.origin, sources), supports=True))
-        if not numbers or len(numbers) != len(figure.parts):
+        if not numbers or len(numbers) != len(parts):
             continue  # Never use half of a total.
 
         total = sum(numbers)

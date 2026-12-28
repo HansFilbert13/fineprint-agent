@@ -92,6 +92,27 @@ def test_exposure_counts_the_loan_and_the_guarantee():
     assert flag.status == "single_source"  # each quote is a different part, not a second opinion
 
 
+@pytest.mark.parametrize("paid", [("Advance to a joint venture (15,000)", 15000, 3), ("Advance to a joint venture (15,000)", -15000, 3)])
+@pytest.mark.parametrize("heading", ["Consolidated Cash Flow Statement", "Other information"])
+def test_money_paid_in_the_year_is_not_taken_off_the_balance(paid, heading):
+    """A real run gave a balance of 16,000 and an advance of (10,000), which made 6,000 and hid the flag."""
+    balance = ("Amount due from a joint venture 40,000 25,000", 40000, 2)
+    pages = (ACCOUNTS, balance[0], f"{heading}\n{paid[0]}")
+    result = run(ASSETS, figure("related_party_exposure", balance, paid), pages=pages)
+    assert "exposure 40,000" in result["flags"]["related_party_exposure_high"].text
+
+
+def test_a_loss_allowance_is_still_taken_off():
+    rows = figure("related_party_exposure", ("Loan to a joint venture (Note b) 60,000 50,000", 60000, 2), ("Less: allowance (40,000) (10,000)", -40000, 2))
+    assert "exposure 20,000" in run(ASSETS, rows, pages=(ACCOUNTS, LOAN))["passed"]["related_party_exposure_high"]
+
+
+def test_only_money_paid_is_not_an_exposure():
+    paid = figure("related_party_exposure", ("Advance to a joint venture (15,000)", 15000, 2))
+    result = run(ASSETS, paid, pages=(ACCOUNTS, "Statement of cash flows\nAdvance to a joint venture (15,000)"))
+    assert "related_party_exposure_high" in result["not_checked"]
+
+
 def test_a_flag_stays_when_a_row_is_still_missing():
     part = figure("related_party_exposure", ("up to HK$90 million", 90, 3))
     result = run(ASSETS, part, pages=(ACCOUNTS, LOAN, GUARANTEE))
