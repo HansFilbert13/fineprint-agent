@@ -508,6 +508,17 @@ def test_a_missing_application_is_named_and_is_no_red_flag():
     assert shown["status"] == "waiting_for_review" and "missing-report" not in [c["claim_id"] for c in shown["claims"]]
 
 
+@pytest.mark.parametrize("missing, words", [
+    (["application"], "no loan application."),
+    (["evidence"], "only a loan application"),
+    (["report"], "no audited annual report"),
+    (["application", "report"], "no loan application and no audited annual report"),
+    ([], "no audited annual report"),  # a research from before the app looked for an application
+])
+def test_the_chat_knows_what_is_missing(missing, words):
+    assert words in server._say_what_is_missing(missing)
+
+
 def test_a_wrong_file_name_does_not_fool_the_check():
     client = TestClient(create_app(make_review=no_model))
     research = create(client)

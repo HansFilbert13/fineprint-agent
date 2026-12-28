@@ -38,7 +38,7 @@ from fineprint.outputs.files import make_files, save_files
 from fineprint.outputs.memo import to_pdf
 from fineprint.outputs.sample import PACKAGE, PreparedReplies
 from fineprint.tools.documents import KINDS, every_text, ignored_files, list_documents
-from fineprint.tools.reports import CannotAdd, download_report, find_reports, likely_borrower, missing_files
+from fineprint.tools.reports import CannotAdd, Missing, download_report, find_reports, likely_borrower, missing_files
 from fineprint.tools.titles import find_titles
 
 REQUEST = "Check this loan application before we lend."
@@ -737,7 +737,7 @@ def _say_where_it_stands(record: Record, unanswered: int) -> str:
     """For the chat, so the agent can say what comes next."""
     match record.status:
         case "waiting_for_accounts":
-            return "The files hold no audited annual report. The user can add it, search for it on the web, or go on without it."
+            return _say_what_is_missing(record.missing)
         case "waiting_for_review" if unanswered:
             return f"The files are read. {unanswered} questions wait for the user's answer in the Review tab. Then the report can be written."
         case "waiting_for_review":
@@ -751,6 +751,16 @@ def _say_where_it_stands(record: Record, unanswered: int) -> str:
     if record.documents:
         return "Not started. The files are here, so the review can start."
     return "Not started. The user must first add the loan application under Sources on the left."
+
+
+def _say_what_is_missing(missing: list[Missing]) -> str:
+    """The same as the screen says, see ReportNeeded.tsx."""
+    if missing == ["application"]:
+        return "The files hold no loan application. The user can add it, or go on without it."
+    found = "only a loan application" if "evidence" in missing else "no audited annual report"
+    if "application" in missing:
+        found = "no loan application and no audited annual report"
+    return f"The files hold {found}. The user can add what is missing, search for the annual report on the web, or go on without it."
 
 
 def _say_card(card: Card | None) -> str:
