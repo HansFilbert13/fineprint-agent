@@ -67,6 +67,7 @@ function show(saved: Saved): Research {
     outputs: saved.outputs,
     design: saved.design,
     is_example: saved.hasFiles,
+    chat_allowed: false,
     documents: saved.hasFiles ? (sample.documents as DocumentInfo[]) : [],
     titles: {},
     ignored: {},

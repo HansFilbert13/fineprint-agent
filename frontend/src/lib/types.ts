@@ -134,6 +134,7 @@ export type Research = {
   outputs: OutputKind[] // the files the user wants
   design: string // how they look, see designs.ts
   is_example: boolean
+  chat_allowed: boolean // the online model may see the chat. False for a review from before the chat was saved
   documents: DocumentInfo[]
   titles: Record<string, string> // a clean name for a file, by doc_id, if code found one
   ignored: Record<string, string> // files that will not be read, and why
