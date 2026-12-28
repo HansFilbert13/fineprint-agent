@@ -2503,8 +2503,9 @@ progress::-moz-progress-bar {
 }
 
 /* A source has one line. Its full name shows below it while it is pointed at. */
+.file,
 .file > span {
-  min-width: 0;
+  min-width: 0; /* or a long name pushes the button to remove it out of the panel */
 }
 
 .file-name {
