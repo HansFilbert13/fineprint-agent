@@ -79,7 +79,7 @@ def test_a_confirmed_claim_stays_in_the_report_if_the_writer_fails(status, check
     result = write(RunState(request="x", claims=confirmed), SlowLLM(fail_on=["number-1"]))
     found = {f.finding_id: f for f in result["findings"]}
     assert found["f-c0"].title == "Written by the model"
-    assert (found["f-c1"].title, found["f-c1"].type) == ("Claim number-1.", kind)
+    assert "Claim number-1." in (found["f-c1"].title, found["f-c1"].explanation) and found["f-c1"].type == kind
     assert list(result["not_checked"]) == ["wording of c1"]
 
 

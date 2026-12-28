@@ -9,6 +9,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 from pydantic_core import to_jsonable_python
 
+from fineprint.agent.directors import compare_directors, use_comparison
 from fineprint.agent.llm import LLM
 from fineprint.agent.reader import read_all, show_notes
 from fineprint.agent.state import Claim, Evidence, RunState, Source
@@ -42,6 +43,7 @@ Set check_id to the check or red flag the claim is about, such as C05 or assets_
 Origin is 'auditor' only for audited financial statements and their notes.
 Make one claim for every statement the borrower makes, even if it is true. Leave none out.
 Set supports to false only for a quote that shows the statement is wrong, not for a related fact.
+Two lists, such as the directors, match only if every name is in both. Look for each name before you say so.
 To show what a law or regulator can do, quote the rule, not a case about others.
 Compare two figures only if the year, currency and unit match. If they do not, say so in the claim.
 Do not name people or companies that have no link to the borrower.
@@ -176,10 +178,14 @@ def run_tool(call: ToolCall, tools: dict, sources: list[Source]) -> str:
         )
     return "\n".join(parts)
 
-def read_uploads(tools: dict, sources: list[Source], problems: dict[str, str], llm: LLM, checks: str) -> str:
+def read_uploads(
+    tools: dict, sources: list[Source], problems: dict[str, str], llm: LLM, checks: str,
+    every_page: dict[str, dict[int, str]],
+) -> str:
     """Read every uploaded page once. The Researcher gets all of them, or the ones that matter if there are too many.
 
-    Whatever could not be read goes into problems, so the user is told.
+    Whatever could not be read goes into problems, so the user is told. The text of every page goes into every_page,
+    also of the pages that the Researcher does not get.
     """
     if "list_documents" not in tools or "get_page" not in tools:
         return ""
@@ -207,7 +213,8 @@ def read_uploads(tools: dict, sources: list[Source], problems: dict[str, str], l
             text = run_tool(ToolCall(tool="get_page", arguments={"doc_id": doc_id, "page": n}), tools, sources)
             pages.append(text)
             given.setdefault(doc_id, {})[n] = text
-    report_unclear_pages(reading.texts if reading else given, problems)
+    every_page.update(reading.texts if reading else given)
+    report_unclear_pages(every_page, problems)
     pages += [f"{d.doc_id} could not be opened." for d in documents.data if not d.pages]
     if reading:
         for doc_id, numbers in reading.unread.items():
@@ -314,7 +321,8 @@ def research(state: RunState, llm: LLM, tools: dict) -> dict:
     )
     sources: list[Source] = []
     problems = dict(state.not_checked)
-    pages = read_uploads(tools, sources, problems, llm, looking_for)
+    every_page: dict[str, dict[int, str]] = {}
+    pages = read_uploads(tools, sources, problems, llm, looking_for, every_page)
     if pages:
         heading = "" if pages.startswith(KEY_PAGES_NOTE) else "Every page of every uploaded document is below.\n\n"
         task += f"\n\n{heading}{pages}"
@@ -338,6 +346,8 @@ def research(state: RunState, llm: LLM, tools: dict) -> dict:
                 pass
             for number, statement in enumerate(missed_statements(first.statements, claims, sources), 1):
                 problems[f"statement {number}"] = f'nobody checked this: "{statement}"'
+        if not limited:
+            claims = use_comparison(claims, compare_directors(every_page, sources))
         if question := names_to_check(first.companies, sources):
             problems["company names"] = question
         used = {e.citation.source_id for claim in claims for e in claim.evidence if e.citation.kind == "web"}

@@ -98,13 +98,32 @@ def name_check(claim: Claim, rules: dict[str, Rule]) -> str:
 
 def plain_draft(claim: Claim, rules: dict[str, Rule]) -> Draft:
     """A finding without the LLM's words. choose_type() corrects the type."""
+    known = claim.unproven or claim.check_id in {*CHECKS, *rules}
     return Draft(
         type="contradiction",
         check_id=claim.check_id,
-        title=claim.text if not claim.unproven else name_check(claim, rules),
-        explanation="See the quotes for this finding.",
-        follow_up="Please explain this point and send supporting documents.",
+        title=name_check(claim, rules) if known else claim.text,
+        explanation=claim.text if known and not claim.unproven else "See the quotes for this finding.",
+        follow_up=FOLLOW_UPS.get(claim.check_id or "", "Please explain this point and send supporting documents."),
     )
+
+
+def keep_proven(draft: Draft, claim: Claim, rules: dict[str, Rule]) -> Draft:
+    """The LLM's words without the sentences that hold a number that is not in the evidence."""
+    allowed, plain = allowed_numbers(claim), plain_draft(claim, rules)
+    # A question may ask about the coming year, which the documents cannot print yet.
+    coming = {str(int(n) + 1) for n in allowed if re.fullmatch(r"20\d\d", n)}
+
+    def proven(text: str, more: set[str] = set()) -> str:
+        sentences = re.split(r"(?<=[.!?])\s+|(?<=。)", text.strip())
+        return " ".join(s for s in sentences if s and not numbers(s) - allowed - more)
+
+    title = draft.title if not numbers(draft.title) - allowed else plain.title
+    return draft.model_copy(update={
+        "title": title,
+        "explanation": proven(draft.explanation) or plain.explanation,
+        "follow_up": proven(draft.follow_up, coming) or plain.follow_up,
+    })
 
 
 FOLLOW_UPS = {
@@ -126,6 +145,8 @@ FOLLOW_UPS = {
     "accounts_do_not_balance": "Can you send the signed original accounts, so we can check the totals?",
     "customer_concentration": "How long is the contract with this customer, and who could replace it?",
     "customer_dependence": "What happens to the business if this customer leaves?",
+    "assets_pledged": "Which assets are charged, to which lender, and what is still free to secure this loan?",
+    "adverse_subsequent_event": "How does this event change your sales, cash flow and repayment plan?",
     "accounts_old_or_unaudited": "Can you send your latest annual report, with the auditor's report?",
     "different_companies": "Which company is borrowing, and how are the other companies linked to it?",
 }
@@ -158,7 +179,7 @@ def write(state: RunState, llm: LLM) -> dict:
         [f"- {i}: {name}" for i, name in CHECKS.items()]
         + [f"- {i}: {rule.title}" for i, rule in rules.items()]
     )
-    findings, passed = [], dict(state.passed)
+    findings, passed, doubted = [], dict(state.passed), 0
     not_checked = dict(state.not_checked)
     to_write = [c for c in state.claims if c.human_decision == "confirmed" and not c.rule_id]
     prompts = [f"{RULES}\n\nChecks and rules:\n{options}\n\n{describe_claim(c)}" for c in to_write]
@@ -178,15 +199,19 @@ def write(state: RunState, llm: LLM) -> dict:
             not_checked[f"wording of {claim.claim_id}"] = f"the model did not answer, so this finding is the claim itself: {draft.title}"
         finding_type = choose_type(claim, draft, rules)
         if finding_type == "no_issue":
+            if claim.skeptic_verdict not in (None, "supports"):
+                doubted += 1
+                not_checked[f"doubted statement {doubted}"] = f"the second AI check did not fully back this statement: {claim.text}"
+                continue
             note = f" (not printed on the quoted pages: {', '.join(claim.unproven)})" if claim.unproven else ""
             passed[claim.claim_id] = claim.text + note  # Listed in the output, never lost.
             continue
 
-        title, explanation, follow_up = draft.title, draft.explanation, draft.follow_up
-        if numbers(f"{title} {explanation} {follow_up}") - allowed_numbers(claim):
-            # The LLM used a number that is not in the evidence, so drop its text.
+        if draft.type == "no_issue":
+            # The LLM explained why there is no issue, but code keeps the finding, so those words would be wrong.
             plain = plain_draft(claim, rules)
-            title, explanation, follow_up = plain.title, plain.explanation, plain.follow_up
+            draft = draft.model_copy(update={"title": plain.title, "explanation": plain.explanation})
+        draft = keep_proven(draft, claim, rules)
 
         check_id = claim.check_id or draft.check_id
         if check_id not in {*CHECKS, *rules}:
@@ -196,13 +221,13 @@ def write(state: RunState, llm: LLM) -> dict:
             Finding(
                 finding_id=f"f-{claim.claim_id}",
                 type=finding_type,
-                title=title,
-                explanation=explanation,
+                title=draft.title,
+                explanation=draft.explanation,
                 severity=(rule.severity if rule else CHECK_SEVERITY.get(check_id or "")) or DEFAULT_SEVERITY,
                 status=claim.status,
                 citations=[e.citation for e in claim.evidence],
                 documents_searched=state.documents_read,
-                follow_up=follow_up,
+                follow_up=draft.follow_up,
                 check_id=check_id,
             )
         )

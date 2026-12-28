@@ -66,9 +66,36 @@ def test_llm_cannot_invent_a_contradiction_or_a_rule():
 
 
 def test_text_with_an_invented_number_is_replaced():
-    finding = run([make_claim()], draft(explanation="Property of 99,000 is charged."))[0]
-    assert "99,000" not in finding.explanation
+    finding = run([make_claim()], draft(title="Property of 99,000", explanation="Property of 99,000 is charged."))[0]
+    assert "99,000" not in finding.title + finding.explanation
     assert finding.title == "Property is pledged to a bank"
+
+
+def test_only_the_sentence_with_an_invented_number_is_dropped():
+    """A real run lost a good title and explanation because of one difference that the model had worked out."""
+    finding = run([make_claim()], draft(explanation="Property of 55,000 is charged. That is 25,000 more than stated."))[0]
+    assert (finding.title, finding.explanation) == ("Property is pledged", "Property of 55,000 is charged.")
+    assert finding.follow_up == "Which bank holds the charge?"
+
+
+def test_a_question_may_ask_about_the_coming_year():
+    claim = make_claim().model_copy(update={"text": "Property is pledged in 2025"})
+    assert "2026" in run([claim], draft(follow_up="What will change in 2026?"))[0].follow_up
+    assert "2029" not in run([claim], draft(follow_up="What will change in 2029?"))[0].follow_up
+    assert "2026" not in run([claim], draft(explanation="It is charged in 2026."))[0].explanation
+
+
+def test_a_finding_never_says_that_there_is_no_issue():
+    claim = make_claim().model_copy(update={"check_id": "assets_pledged"})
+    words = {"title": "Consistent with the note", "explanation": "There is no disagreement to flag."}
+    finding = run([claim], draft(type="no_issue", **words))[0]
+    assert (finding.title, finding.explanation) == ("Assets pledged as security", "Property is pledged to a bank")
+
+
+def test_a_doubted_claim_does_not_pass():
+    claim = make_claim().model_copy(update={"skeptic_verdict": "partly_supports"})
+    result = write(RunState(request="Check ABC Ltd", claims=[claim]), FakeLLM({"writer": [draft(type="no_issue")]}))
+    assert result["passed"] == {} and claim.text in result["not_checked"]["doubted statement 1"]
 
 
 def test_high_severity_comes_first():
