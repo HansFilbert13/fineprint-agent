@@ -593,3 +593,62 @@ def test_a_photo_is_cut_to_size_and_shaded():
     dark = Image.open(BytesIO(photos.photo("harbour-dusk-1", 16, 9, shades=(("down", "000000", ((0, 1), (1, 1))),))))
     assert abs(plain.width / plain.height - 16 / 9) < 0.01 and plain.width <= photos.WIDEST
     assert max(high for _, high in dark.getextrema()) < 8 < max(high for _, high in plain.getextrema())
+
+
+def test_a_pair_shows_the_total_and_not_a_part_of_it():
+    quotes = ["Total borrowings: 78", "Due within one year 92 55", "Total borrowings 110"]
+    citations = [cite(quotes[0], "form.pdf"), *(cite(q, "accounts.pdf") for q in quotes[1:])]
+    known = KeyFigure(
+        label="Total borrowings", current="110", citation=citations[2],
+        claimed=Claimed(text="78", citation=citations[0], differs=True),
+    )
+    case = Case(run_id="r", findings=[finding(type="contradiction", citations=citations)], key_figures=[known])
+    assert Story(case).pairs[0].other.quote == "Total borrowings 110"
+    # Without the figure, the first quote of the other document is shown, as before.
+    assert Story(case.model_copy(update={"key_figures": []})).pairs[0].other.quote == quotes[1]
+
+
+def test_unrelated_findings_do_not_share_a_question():
+    same = "Please explain this point and send supporting documents."
+    case = Case(run_id="r", findings=[
+        finding(finding_id="f-c1", check_id="C02", follow_up=same),
+        finding(finding_id="f-c2", check_id="adverse_subsequent_event", follow_up=same),
+        finding(finding_id="f-c3", check_id="significant_change", follow_up="Why?"),
+        finding(finding_id="f-c4", check_id="significant_change", follow_up="Why?"),
+    ])
+    assert case.questions() == [([1], same), ([2], same), ([3, 4], "Why?")]
+
+
+def test_a_finding_without_words_of_the_writer_gets_a_short_title(log, tmp_path):
+    long = "The borrower states total borrowings of 78,000, but the accounts show 110,000."
+
+    def change(event):
+        for f in event.get("findings", []):
+            if f["check_id"] == "C02":
+                f |= {"title": long, "explanation": "See the quotes for this finding."}
+
+    case = Case.from_log(changed(log, tmp_path, change))
+    found = next(f for f in case.findings if f.check_id == "C02")
+    assert found.title == "Borrowings: loan application vs balance sheet vs notes" and found.explanation == long
+
+
+def test_a_doubted_statement_is_not_listed_as_checked(log, tmp_path):
+    def change(event):
+        if event["event"] == "waiting_for_human":
+            next(c for c in event["claims"] if c["text"] == "Ms Demo Chan is the chairperson")["skeptic_verdict"] = "partly_supports"
+
+    text = "Ms Demo Chan is the chairperson"
+    assert text in Case.from_log(log).passed.values()
+    case = Case.from_log(changed(log, tmp_path, change))
+    assert text not in case.passed.values()
+    assert any(text in reason for reason in case.not_checked.values())
+
+
+def changed(log, folder, change):
+    """A copy of a log with some events changed."""
+    events = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    for event in events:
+        change(event)
+    path = folder / "changed.jsonl"
+    path.write_text("\n".join(json.dumps(e) for e in events), encoding="utf-8")
+    return path

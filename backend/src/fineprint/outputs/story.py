@@ -10,7 +10,7 @@ import re
 from pydantic import BaseModel
 
 from fineprint.contract import Citation, Finding
-from fineprint.outputs.case import Case, KeyFigure, split_result, to_number
+from fineprint.outputs.case import Case, KeyFigure, prints, split_result, to_number
 
 COUNT_WORDS = (
     "none one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
@@ -399,9 +399,18 @@ def _pairs(case: Case) -> list[Pair]:
     for number, finding in case.numbered(calculated=False):
         if finding.type == "contradiction" and len(finding.citations) > 1:
             one = finding.citations[0]
-            other = next((c for c in finding.citations if c.source_id != one.source_id), finding.citations[1])
+            others = [c for c in finding.citations if c.source_id != one.source_id] or finding.citations[1:]
+            other = _same_figure(case, one, others) or others[0]
             pairs.append(Pair(number=number, finding=finding, one=one, other=other))
     return pairs
+
+
+def _same_figure(case: Case, one: Citation, others: list[Citation]) -> Citation | None:
+    """The quote with the figure that the application's figure is compared with, such as the total and not a part of it."""
+    for figure in case.key_figures:
+        if figure.claimed and prints([one], figure.claimed.text, figure.claimed.citation):
+            return next((c for c in others if prints([c], figure.current, figure.citation)), None)
+    return None
 
 
 def _gauges(calculated: list[tuple[int, Finding]]) -> list[Gauge]:

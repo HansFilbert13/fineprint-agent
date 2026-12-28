@@ -16,6 +16,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field, PrivateAttr
 
 from fineprint import config
+from fineprint.agent.checks import CHECKS
 from fineprint.agent.ratios import Figures, figure_names, find_figures, find_unit, needed_figures
 from fineprint.agent.researcher import ToolCall, run_tool
 from fineprint.agent.state import Evidence, Source
@@ -56,6 +57,7 @@ KEY_ROWS = (
     ("Cash", "cash", ("cash and cash equivalents", "現金及現金等價物")),
 )
 MAX_TABLES = 5  # tables to read on one page
+NO_WORDS = "See the quotes for this finding."  # what the Writer gives when it had to drop the model's text
 REMOVED = "removed by the reviewer: "  # how the Writer marks a rejected result
 FILE_NOTES = ("file ", "scan ", "hidden text ", "pages of ")  # notes about one uploaded file
 
@@ -154,8 +156,9 @@ class Case(BaseModel):
         rules = load_rules()
         sources = _sources(events)
         accounts = _accountant(events, sources)
-        findings = [Finding.model_validate(f) for f in done["findings"]]
-        not_checked = dict(done.get("not_checked") or {})
+        findings = [_with_a_title(Finding.model_validate(f), rules) for f in done["findings"]]
+        passed, in_doubt = _split_passed(done.get("passed") or {}, events)
+        not_checked = dict(done.get("not_checked") or {}) | in_doubt
 
         with _upload_folder(folder or settings.get("folder")):
             figures, unsure = _key_figures(accounts, sources)
@@ -176,7 +179,7 @@ class Case(BaseModel):
             loan=loan,
             key_figures=figures,
             files=files,
-            passed=done.get("passed") or {},
+            passed=passed,
             not_checked={k: v for k, v in not_checked.items() if not k.startswith(FILE_NOTES) and not v.startswith(REMOVED)},
             removed=[v.removeprefix(REMOVED) for v in not_checked.values() if v.startswith(REMOVED)],
             measures=done.get("measures") or {},
@@ -214,11 +217,14 @@ class Case(BaseModel):
         return [n for n, f in read.items() if n != number and _share_a_quote(f, read[number])]
 
     def questions(self) -> list[tuple[list[int], str]]:
-        """Each question for the borrower once, with the findings it is about."""
-        found: dict[str, list[int]] = {}
+        """Each question for the borrower once, with the findings it is about.
+
+        Findings share a question only if they are about the same check. A general question can be under unrelated ones.
+        """
+        found: dict[tuple[str, str], list[int]] = {}
         for number, finding in self.numbered():
-            found.setdefault(finding.follow_up.strip(), []).append(number)
-        return [(numbers, question) for question, numbers in found.items()]
+            found.setdefault((finding.check_id or finding.finding_id, finding.follow_up.strip()), []).append(number)
+        return [(numbers, question) for (_, question), numbers in found.items()]
 
     def unread_files(self) -> list[FileRead]:
         return [f for f in self.files if f.pages_read < f.pages or not f.pages]
@@ -401,6 +407,26 @@ def _doubted(events: list[dict]) -> list[str]:
     return sorted({f"f-{c['claim_id']}" for c in claims if c.get("skeptic_verdict") not in (None, "supports")})
 
 
+def _split_passed(passed: dict[str, str], events: list[dict]) -> tuple[dict[str, str], dict[str, str]]:
+    """(what passed, what did not). A statement that the second AI check did not back has not passed."""
+    doubted = _doubted(events)
+    in_doubt = {k: v for k, v in passed.items() if f"f-{k}" in doubted}
+    notes = {
+        f"doubted statement {number}": f"the second AI check did not fully back this statement: {text}"
+        for number, text in enumerate(in_doubt.values(), 1)
+    }
+    return {k: v for k, v in passed.items() if k not in in_doubt}, notes
+
+
+def _with_a_title(finding: Finding, rules: dict[str, Rule]) -> Finding:
+    """If the Writer had no words of its own, the title is a whole sentence. Name the check and explain with the sentence."""
+    rule = rules.get(finding.check_id or "")
+    name = rule.title if rule else CHECKS.get(finding.check_id or "", "")
+    if finding.explanation != NO_WORDS or not name or finding.title == name:
+        return finding
+    return finding.model_copy(update={"title": name, "explanation": finding.title})
+
+
 def _handling(events: list[dict]) -> dict[str, str]:
     claims = [c for e in events if e["event"] == "waiting_for_human" for c in e["claims"]]
     return {f"f-{c['claim_id']}": c.get("handling") or "ask" for c in claims}
@@ -421,11 +447,11 @@ def _mark_dismissed(figures: list[KeyFigure], events: list[dict], findings: list
     for figure in figures:
         if claimed := figure.claimed:
             both = ((claimed.text, claimed.citation), (figure.current, figure.citation))
-            about = [[all(_prints(quotes, *one) for one in both) for quotes in group] for group in (removed, kept)]
+            about = [[all(prints(quotes, *one) for one in both) for quotes in group] for group in (removed, kept)]
             claimed.dismissed = any(about[0]) and not any(about[1])
 
 
-def _prints(quotes: list[Citation], figure: str, at: Citation) -> bool:
+def prints(quotes: list[Citation], figure: str, at: Citation) -> bool:
     whole = re.compile(rf"(?<![\d.,]){re.escape(figure)}(?![\d]|[.,]\d)")
     return any(c.source_id == at.source_id and whole.search(c.quote) for c in quotes)
 
